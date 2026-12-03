@@ -787,6 +787,32 @@ pub async fn merge_routes(
     Ok(())
 }
 
+/// Soft-delete a route and unlink its chapters, endings, and play sessions so
+/// playtime and progress are preserved.
+///
+/// # Errors
+/// `not_found` for an unknown or already-deleted route, or a database failure.
+#[tauri::command]
+pub async fn delete_route(state: State<'_, AppState>, route_id: String) -> CommandResult<()> {
+    let id = EntityId::parse(&route_id)?;
+    let pool = state.db().pool();
+    let Some(mut row) = queries::route_by_id(pool, id).await? else {
+        return Err(CommandError::new("not_found", "No such route"));
+    };
+    if row.meta.deleted {
+        return Err(CommandError::new("not_found", "No such route"));
+    }
+    let timestamp = now()?;
+    let mut tx = pool.begin().await.map_err(crate::db::DbError::from)?;
+    queries::unlink_route_children(&mut tx, id).await?;
+    row.meta.deleted = true;
+    row.meta.updated_at = timestamp;
+    row.meta.device_id_device = vn_core::model::DeviceTag::new(state.device());
+    queries::upsert_route(&mut *tx, &row).await?;
+    tx.commit().await.map_err(crate::db::DbError::from)?;
+    Ok(())
+}
+
 /// Point a chapter at a route, or at none.
 ///
 /// # Errors

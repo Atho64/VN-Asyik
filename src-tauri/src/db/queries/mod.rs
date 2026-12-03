@@ -236,6 +236,28 @@ pub async fn reassign_route_children(
     Ok(())
 }
 
+/// Unlink a route's children when the route is deleted, keeping chapters, endings,
+/// and play sessions intact under the game's unlinked bucket.
+pub async fn unlink_route_children(
+    tx: &mut sqlx::Transaction<'_, Sqlite>,
+    route_id: EntityId,
+) -> Result<(), DbError> {
+    let route = route_id.to_string();
+    sqlx::query("UPDATE chapters SET route_id = NULL WHERE route_id = ?")
+        .bind(&route)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query("UPDATE endings SET route_id = NULL WHERE route_id = ?")
+        .bind(&route)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query("UPDATE play_sessions SET route_id = NULL WHERE route_id = ?")
+        .bind(&route)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
 /// Routes for a game, in display order, tombstones included.
 ///
 /// Sync needs the tombstones: a delete has to travel, or the row returns on the next

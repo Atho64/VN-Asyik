@@ -121,9 +121,31 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
         }
       });
 
+    const onWalkthroughChanged = (event: Event) => {
+      const detail = (event as CustomEvent<{ gameId?: string }>).detail;
+      if (detail?.gameId && detail.gameId !== gameId) return;
+      void api
+        .walkthroughGet(gameId, vnId)
+        .then((res: WalkthroughView | null) => {
+          if (cancelled || !res) return;
+          setData(res);
+          const gKey = `google_${targetLang}`;
+          if (res.translations[`manual_${targetLang}`]) {
+            setLangMode("manual");
+          } else if (res.translations[gKey]) {
+            setLangMode("google");
+          } else {
+            setLangMode("original");
+          }
+        })
+        .catch(() => undefined);
+    };
+    window.addEventListener("vn:walkthrough-changed", onWalkthroughChanged);
+
     return () => {
       cancelled = true;
       translationEpoch.current += 1;
+      window.removeEventListener("vn:walkthrough-changed", onWalkthroughChanged);
     };
   }, [gameId, vnId, targetLang, pushToast, t]);
 
@@ -278,36 +300,45 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
     ? data.checkedItems.filter((id) => allChoiceIds.includes(id)).length
     : 0;
 
+  const renderGuideEntry = (entry: WalkthroughIndexEntry, actionLabel: string) => {
+    const badge = getPlatformBadge(entry.url);
+    return (
+      <div key={entry.url} className="wt__result-row">
+        <div className="wt__result-main">
+          <div className="wt__result-title-row">
+            <span
+              className={
+                badge.isConsole
+                  ? "wt__platform-badge wt__platform-badge--console"
+                  : "wt__platform-badge"
+              }
+            >
+              {badge.label}
+            </span>
+            <span className="wt__result-title">{entry.title}</span>
+          </div>
+          <div className="wt__result-slug">{formatUrlSlug(entry.url)}</div>
+        </div>
+        <Button
+          variant="primary"
+          onClick={() => void handleFetch(entry.url)}
+          disabled={fetching}
+        >
+          {fetching ? t("walkthrough.fetching") : actionLabel}
+        </Button>
+      </div>
+    );
+  };
+
   const renderSearchSection = (inSwitchMode = false) => (
     <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: "var(--space-3)",
-        ...(inSwitchMode
-          ? {
-              padding: "var(--space-3)",
-              background: "var(--color-surface-raised)",
-              border: "1px solid var(--color-border)",
-              borderRadius: "var(--radius-md)",
-              marginBottom: "var(--space-3)",
-            }
-          : {}),
-      }}
+      className={
+        inSwitchMode ? "wt__search-panel wt__search-panel--switch" : "wt__search-panel"
+      }
     >
       {inSwitchMode && (
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "var(--space-2)",
-          }}
-        >
-          <span style={{ fontSize: "var(--font-size-xs)", fontWeight: 600 }}>
-            {t("walkthrough.searchOtherGuide")}
-          </span>
+        <div className="wt__switch-head">
+          <span className="wt__switch-title">{t("walkthrough.searchOtherGuide")}</span>
           <Button
             size="icon"
             variant="ghost"
@@ -324,39 +355,18 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
           e.preventDefault();
           void handleSearch(searchQuery);
         }}
-        style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}
+        className="wt__form-row"
       >
-        <div style={{ position: "relative", flex: 1, minWidth: "8rem" }}>
+        <div className="wt__search-field">
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t("walkthrough.searchPlaceholder")}
             aria-label={t("walkthrough.searchLabel")}
-            style={{
-              width: "100%",
-              padding: "var(--space-2) var(--space-3) var(--space-2) 32px",
-              background: inSwitchMode
-                ? "var(--color-surface)"
-                : "var(--color-surface-raised)",
-              border: "1px solid var(--color-border)",
-              borderRadius: "var(--radius-md)",
-              color: "var(--color-text)",
-              fontSize: "var(--font-size-sm)",
-            }}
+            className="wt__search-input"
           />
-          <div
-            style={{
-              position: "absolute",
-              left: "10px",
-              top: "50%",
-              transform: "translateY(-50%)",
-              color: "var(--color-text-dim)",
-              pointerEvents: "none",
-              display: "flex",
-              alignItems: "center",
-            }}
-          >
+          <div className="wt__search-icon">
             <Icon name="search" size={14} />
           </div>
         </div>
@@ -371,277 +381,43 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
 
       {searchResults !== null ? (
         searchResults.length === 0 ? (
-          <div
-            style={{
-              padding: "var(--space-3)",
-              textAlign: "center",
-              color: "var(--color-text-dim)",
-              fontSize: "var(--font-size-xs)",
-              background: inSwitchMode
-                ? "var(--color-surface)"
-                : "var(--color-surface-raised)",
-              border: "1px dashed var(--color-border)",
-              borderRadius: "var(--radius-md)",
-            }}
-          >
-            {t("walkthrough.noResults")}
-          </div>
+          <div className="wt__no-results">{t("walkthrough.noResults")}</div>
         ) : (
-          <div
-            style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}
-          >
-            <span
-              style={{
-                fontSize: "var(--font-size-xs)",
-                fontWeight: 600,
-                color: "var(--color-text-dim)",
-              }}
-            >
+          <div className="wt__results">
+            <span className="wt__results-label">
               {t("walkthrough.searchResults", { count: String(searchResults.length) })}
             </span>
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: "var(--space-2)",
-                maxHeight: "280px",
-                overflowY: "auto",
-              }}
-            >
-              {searchResults.map((entry) => (
-                <div
-                  key={entry.url}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    flexWrap: "wrap",
-                    padding: "var(--space-2) var(--space-3)",
-                    background: inSwitchMode
-                      ? "var(--color-surface)"
-                      : "var(--color-surface-raised)",
-                    border: "1px solid var(--color-border)",
-                    borderRadius: "var(--radius-md)",
-                    gap: "var(--space-2)",
-                  }}
-                >
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "var(--space-2)",
-                        minWidth: 0,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: "10px",
-                          fontWeight: 600,
-                          padding: "1px 6px",
-                          borderRadius: "var(--radius-sm)",
-                          background: getPlatformBadge(entry.url).isConsole
-                            ? "var(--accent-soft)"
-                            : "var(--success-soft)",
-                          color: getPlatformBadge(entry.url).isConsole
-                            ? "var(--accent)"
-                            : "var(--success)",
-                          letterSpacing: "0.03em",
-                          flexShrink: 0,
-                        }}
-                      >
-                        {getPlatformBadge(entry.url).label}
-                      </span>
-                      <span
-                        style={{
-                          fontWeight: 500,
-                          fontSize: "var(--font-size-sm)",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                        }}
-                      >
-                        {entry.title}
-                      </span>
-                    </div>
-                    <div
-                      style={{
-                        fontSize: "var(--font-size-xs)",
-                        color: "var(--color-text-dim)",
-                        fontFamily: "monospace",
-                        paddingLeft: "var(--space-1)",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {formatUrlSlug(entry.url)}
-                    </div>
-                  </div>
-                  <Button
-                    variant="primary"
-                    onClick={() => void handleFetch(entry.url)}
-                    disabled={fetching}
-                  >
-                    {fetching ? t("walkthrough.fetching") : t("walkthrough.select")}
-                  </Button>
-                </div>
-              ))}
+            <div className="wt__results-list">
+              {searchResults.map((entry) =>
+                renderGuideEntry(entry, t("walkthrough.select")),
+              )}
             </div>
           </div>
         )
       ) : null}
 
       {!searchResults && candidates.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-            }}
-          >
-            <span
-              style={{
-                fontSize: "var(--font-size-xs)",
-                fontWeight: 600,
-                color: "var(--color-accent)",
-              }}
-            >
+        <div className="wt__results">
+          <div className="wt__results-head">
+            <span className="wt__results-label wt__results-label--accent">
               {t("walkthrough.candidatesFound", { count: String(candidates.length) })}
             </span>
-            <span
-              style={{
-                fontSize: "10px",
-                color: "var(--color-accent)",
-                fontWeight: 600,
-                letterSpacing: "0.02em",
-              }}
-            >
-              {t("walkthrough.matchSource")}
-            </span>
+            <span className="wt__results-source">{t("walkthrough.matchSource")}</span>
           </div>
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: "var(--space-2)",
-              maxHeight: "240px",
-              overflowY: "auto",
-            }}
-          >
-            {candidates.map((cand) => (
-              <div
-                key={cand.url}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  flexWrap: "wrap",
-                  padding: "var(--space-2) var(--space-3)",
-                  background: inSwitchMode
-                    ? "var(--color-surface)"
-                    : "var(--color-surface-raised)",
-                  border: "1px solid var(--color-border)",
-                  borderRadius: "var(--radius-md)",
-                  gap: "var(--space-2)",
-                }}
-              >
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "var(--space-2)",
-                      minWidth: 0,
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: "10px",
-                        fontWeight: 600,
-                        padding: "1px 6px",
-                        borderRadius: "var(--radius-sm)",
-                        background: getPlatformBadge(cand.url).isConsole
-                          ? "var(--accent-soft)"
-                          : "var(--success-soft)",
-                        color: getPlatformBadge(cand.url).isConsole
-                          ? "var(--accent)"
-                          : "var(--success)",
-                        letterSpacing: "0.03em",
-                        flexShrink: 0,
-                      }}
-                    >
-                      {getPlatformBadge(cand.url).label}
-                    </span>
-                    <span
-                      style={{
-                        fontWeight: 500,
-                        fontSize: "var(--font-size-sm)",
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      }}
-                    >
-                      {cand.title}
-                    </span>
-                  </div>
-                  <div
-                    style={{
-                      fontSize: "var(--font-size-xs)",
-                      color: "var(--color-text-dim)",
-                      fontFamily: "monospace",
-                      paddingLeft: "var(--space-1)",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {formatUrlSlug(cand.url)}
-                  </div>
-                </div>
-                <Button
-                  variant="primary"
-                  onClick={() => void handleFetch(cand.url)}
-                  disabled={fetching}
-                >
-                  {fetching ? t("walkthrough.fetching") : t("walkthrough.fetch")}
-                </Button>
-              </div>
-            ))}
+          <div className="wt__results-list">
+            {candidates.map((cand) => renderGuideEntry(cand, t("walkthrough.fetch")))}
           </div>
         </div>
       )}
 
-      <div
-        style={{
-          borderTop: "1px solid var(--color-border)",
-          paddingTop: "var(--space-2)",
-        }}
-      >
+      <div className="wt__manual-url">
         {!showInput ? (
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: "var(--space-2)",
-            }}
-          >
-            <Button
-              variant="ghost"
-              onClick={() => setShowInput(true)}
-              style={{ color: "var(--color-text-dim)", fontSize: "var(--font-size-xs)" }}
-            >
+          <div className="wt__manual-url-row">
+            <Button variant="ghost" onClick={() => setShowInput(true)}>
               <Icon name="plus" size={12} />
               {t("walkthrough.orManualUrl")}
             </Button>
-            <span
-              style={{ fontSize: "var(--font-size-xs)", color: "var(--color-text-dim)" }}
-            >
-              {t("walkthrough.autoSearchTip")}
-            </span>
+            <span className="wt__tip">{t("walkthrough.autoSearchTip")}</span>
           </div>
         ) : (
           <form
@@ -654,7 +430,7 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
               }
               void handleFetch(trimmed);
             }}
-            style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}
+            className="wt__form-row"
           >
             <input
               type="url"
@@ -662,18 +438,7 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
               onChange={(e) => setCustomUrl(e.target.value)}
               placeholder={t("walkthrough.customUrlPlaceholder")}
               aria-label={t("walkthrough.customUrlLabel")}
-              style={{
-                flex: 1,
-                minWidth: "10rem",
-                padding: "var(--space-2) var(--space-3)",
-                background: inSwitchMode
-                  ? "var(--color-surface)"
-                  : "var(--color-surface-raised)",
-                border: "1px solid var(--color-border)",
-                borderRadius: "var(--radius-md)",
-                color: "var(--color-text)",
-                fontSize: "var(--font-size-sm)",
-              }}
+              className="wt__url-input"
               required
             />
             <Button
@@ -698,21 +463,8 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
         title={t("walkthrough.title")}
         aside={
           data ? (
-            <div
-              style={{
-                display: "flex",
-                gap: "var(--space-2)",
-                alignItems: "center",
-                flexWrap: "wrap",
-              }}
-            >
-              <span
-                style={{
-                  fontSize: "var(--font-size-xs)",
-                  color: "var(--color-text-dim)",
-                  fontWeight: 500,
-                }}
-              >
+            <div className="wt__header-actions">
+              <span className="wt__progress">
                 {t("walkthrough.progress", {
                   checked: String(completedChoices),
                   total: String(totalChoices),
@@ -736,56 +488,25 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
                 title={t("walkthrough.reload")}
                 aria-label={t("walkthrough.reload")}
               >
-                <Icon name="spark" size={14} />
+                <Icon name="sync" size={14} />
               </Button>
             </div>
           ) : null
         }
       />
 
-      <p
-        style={{
-          color: "var(--color-text-dim)",
-          margin: "0 0 var(--space-3) 0",
-          fontSize: "var(--font-size-xs)",
-          lineHeight: 1.5,
-        }}
-      >
-        {t("walkthrough.intro")}
-      </p>
+      <p className="wt__intro">{t("walkthrough.intro")}</p>
 
       {loading ? (
-        <div
-          style={{
-            padding: "var(--space-4)",
-            textAlign: "center",
-            color: "var(--color-text-dim)",
-          }}
-        >
+        <div className="wt__loading" role="status">
           {t("walkthrough.fetching")}
         </div>
       ) : !data ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-          <p
-            style={{
-              color: "var(--color-text-dim)",
-              margin: 0,
-              fontSize: "var(--font-size-sm)",
-            }}
-          >
-            {t("walkthrough.empty")}
-          </p>
+        <div className="wt__empty">
+          <p className="wt__empty-text">{t("walkthrough.empty")}</p>
 
           {searchingCandidate && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "var(--space-2)",
-                fontSize: "var(--font-size-xs)",
-                color: "var(--color-text-dim)",
-              }}
-            >
+            <div className="wt__searching" role="status">
               <Icon name="search" size={13} />
               <span>{t("walkthrough.searchingDirectory")}</span>
             </div>
@@ -794,50 +515,21 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
           {renderSearchSection(false)}
         </div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+        <div className="wt__content">
           {showSwitchSearch && renderSearchSection(true)}
 
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "var(--space-2)",
-              alignItems: "center",
-              justifyContent: "space-between",
-              paddingBottom: "var(--space-2)",
-              borderBottom: "1px solid var(--color-border)",
-            }}
-          >
-            <div
-              style={{
-                display: "inline-flex",
-                flexWrap: "wrap",
-                gap: "2px",
-                borderRadius: "var(--radius-md)",
-                background: "var(--color-surface-raised)",
-                padding: "2px",
-              }}
-            >
+          <div className="wt__toolbar">
+            <div className="wt__lang-group">
               <button
                 type="button"
                 onClick={() => setLangMode("original")}
                 disabled={editing}
                 aria-pressed={langMode === "original"}
-                style={{
-                  minHeight: "var(--touch-target)",
-                  padding: "var(--space-1) var(--space-3)",
-                  borderRadius: "var(--radius-sm)",
-                  border: "none",
-                  fontSize: "var(--font-size-xs)",
-                  cursor: "pointer",
-                  fontWeight: langMode === "original" ? 600 : 400,
-                  background:
-                    langMode === "original" ? "var(--color-surface)" : "transparent",
-                  color:
-                    langMode === "original"
-                      ? "var(--color-text)"
-                      : "var(--color-text-dim)",
-                }}
+                className={
+                  langMode === "original"
+                    ? "wt__lang-btn wt__lang-btn--active"
+                    : "wt__lang-btn"
+                }
               >
                 {t("walkthrough.langOriginal")}
               </button>
@@ -853,19 +545,11 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
                 }}
                 disabled={translating || editing}
                 aria-pressed={langMode === "google"}
-                style={{
-                  minHeight: "var(--touch-target)",
-                  padding: "var(--space-1) var(--space-3)",
-                  borderRadius: "var(--radius-sm)",
-                  border: "none",
-                  fontSize: "var(--font-size-xs)",
-                  cursor: translating ? "not-allowed" : "pointer",
-                  fontWeight: langMode === "google" ? 600 : 400,
-                  background:
-                    langMode === "google" ? "var(--color-surface)" : "transparent",
-                  color:
-                    langMode === "google" ? "var(--color-text)" : "var(--color-text-dim)",
-                }}
+                className={
+                  langMode === "google"
+                    ? "wt__lang-btn wt__lang-btn--active"
+                    : "wt__lang-btn"
+                }
               >
                 {t("walkthrough.langGoogle")}
               </button>
@@ -902,13 +586,7 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
               </Button>
               {glossaryCount > 0 ? (
                 <span
-                  style={{
-                    fontSize: "var(--font-size-xs)",
-                    color: "var(--color-text-dim)",
-                    padding: "2px var(--space-2)",
-                    borderRadius: "var(--radius-sm)",
-                    background: "var(--color-surface-raised)",
-                  }}
+                  className="wt__glossary"
                   title={Object.entries(data.characterGlossary)
                     .map(([k, v]) => `${k} -> ${v}`)
                     .join(", ")}
@@ -918,13 +596,7 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
               ) : null}
 
               {translating ? (
-                <span
-                  role="status"
-                  style={{
-                    fontSize: "var(--font-size-xs)",
-                    color: "var(--color-accent)",
-                  }}
-                >
+                <span role="status" className="wt__translating">
                   {t("walkthrough.translating")}
                 </span>
               ) : null}
@@ -943,14 +615,7 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
           ) : (
             <>
               {currentRoutes.length > 1 ? (
-                <div
-                  style={{
-                    display: "flex",
-                    gap: "var(--space-1)",
-                    overflowX: "auto",
-                    paddingBottom: "var(--space-1)",
-                  }}
-                >
+                <div className="wt__route-tabs">
                   <Button
                     variant={selectedRouteId === "all" ? "primary" : "ghost"}
                     onClick={() => setSelectedRouteId("all")}
@@ -969,58 +634,18 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
                 </div>
               ) : null}
 
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "var(--space-4)",
-                }}
-              >
+              <div className="wt__routes">
                 {displayedRoutes.map((route) => (
-                  <div
-                    key={route.id}
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "var(--space-2)",
-                      background: "var(--color-surface-raised)",
-                      padding: "var(--space-3)",
-                      borderRadius: "var(--radius-md)",
-                      border: "1px solid var(--color-border)",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        flexWrap: "wrap",
-                        gap: "var(--space-2)",
-                        borderBottom: "1px solid var(--color-border)",
-                        paddingBottom: "var(--space-2)",
-                      }}
-                    >
-                      <span style={{ fontWeight: 600, fontSize: "var(--font-size-sm)" }}>
-                        {route.title}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: "var(--font-size-xs)",
-                          color: "var(--color-text-dim)",
-                        }}
-                      >
+                  <div key={route.id} className="wt__route">
+                    <div className="wt__route-head">
+                      <span className="wt__route-title">{route.title}</span>
+                      <span className="wt__route-count">
                         {route.items.filter((i) => i.kind === "choice").length}{" "}
                         {t("walkthrough.kind.choice")}
                       </span>
                     </div>
 
-                    <div
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "var(--space-1)",
-                      }}
-                    >
+                    <div className="wt__items">
                       {route.items.map((item) => (
                         <WalkthroughItemRow
                           key={item.id}
@@ -1037,18 +662,7 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
             </>
           )}
 
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: "var(--space-2)",
-              paddingTop: "var(--space-2)",
-              borderTop: "1px solid var(--color-border)",
-              fontSize: "var(--font-size-xs)",
-            }}
-          >
+          <div className="wt__footer">
             <a
               href={data.sourceUrl}
               target="_blank"
@@ -1057,7 +671,7 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
                 e.preventDefault();
                 void api.openExternal(data.sourceUrl);
               }}
-              style={{ color: "var(--color-text-dim)", textDecoration: "none" }}
+              className="wt__source-link"
             >
               {t("walkthrough.source", { title: data.title })}
             </a>
@@ -1091,161 +705,47 @@ function WalkthroughItemRow({
 }) {
   if (item.kind === "choice") {
     return (
-      <label
-        style={{
-          display: "flex",
-          alignItems: "center",
-          minHeight: "var(--touch-target)",
-          gap: "var(--space-2)",
-          padding: "var(--space-2)",
-          borderRadius: "var(--radius-sm)",
-          cursor: "pointer",
-          background: isChecked ? "var(--color-surface)" : "transparent",
-          opacity: isChecked ? 0.65 : 1,
-          transition: "opacity 120ms ease, background 120ms ease",
-        }}
-      >
+      <label className={isChecked ? "wt__choice wt__choice--checked" : "wt__choice"}>
         <input
           type="checkbox"
           checked={isChecked}
           onChange={onToggle}
-          style={{
-            marginTop: "3px",
-            accentColor: "var(--color-accent)",
-            cursor: "pointer",
-          }}
+          className="wt__choice-box"
         />
-        <span
-          style={{
-            fontSize: "var(--font-size-sm)",
-            lineHeight: "1.4",
-            color: "var(--color-text)",
-            textDecoration: isChecked ? "line-through" : "none",
-          }}
-        >
-          {item.text}
-        </span>
+        <span className="wt__choice-text">{item.text}</span>
       </label>
     );
   }
 
   if (item.kind === "save") {
     return (
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "var(--space-2)",
-          margin: "var(--space-1) 0",
-          padding: "var(--space-1) var(--space-2)",
-        }}
-      >
-        <span
-          style={{
-            display: "inline-block",
-            fontSize: "var(--font-size-xs)",
-            fontWeight: 700,
-            color: "var(--danger)",
-            background: "var(--danger-soft)",
-            padding: "2px 6px",
-            borderRadius: "var(--radius-sm)",
-            letterSpacing: "0.03em",
-          }}
-        >
+      <div className="wt__marker">
+        <span className="wt__marker-badge wt__marker-badge--save">
           {t("walkthrough.kind.save")}
         </span>
-        <span
-          style={{
-            fontSize: "var(--font-size-sm)",
-            fontWeight: 600,
-            color: "var(--color-text)",
-          }}
-        >
-          {item.text}
-        </span>
+        <span className="wt__marker-text">{item.text}</span>
       </div>
     );
   }
 
   if (item.kind === "ending") {
     return (
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "var(--space-2)",
-          margin: "var(--space-1) 0",
-          padding: "var(--space-1) var(--space-2)",
-        }}
-      >
-        <span
-          style={{
-            display: "inline-block",
-            fontSize: "var(--font-size-xs)",
-            fontWeight: 700,
-            color: "var(--accent)",
-            background: "var(--accent-soft)",
-            padding: "2px 6px",
-            borderRadius: "var(--radius-sm)",
-            letterSpacing: "0.03em",
-          }}
-        >
+      <div className="wt__marker">
+        <span className="wt__marker-badge wt__marker-badge--ending">
           {t("walkthrough.kind.ending")}
         </span>
-        <span
-          style={{
-            fontSize: "var(--font-size-sm)",
-            fontWeight: 600,
-            color: "var(--color-text)",
-          }}
-        >
-          {item.text}
-        </span>
+        <span className="wt__marker-text">{item.text}</span>
       </div>
     );
   }
 
   if (item.kind === "date") {
-    return (
-      <div
-        style={{
-          fontSize: "var(--font-size-xs)",
-          color: "var(--color-text-dim)",
-          fontWeight: 600,
-          padding: "var(--space-1) var(--space-2)",
-          borderTop: "1px dashed var(--color-border)",
-          marginTop: "var(--space-1)",
-        }}
-      >
-        {item.text}
-      </div>
-    );
+    return <div className="wt__date">{item.text}</div>;
   }
 
   if (item.kind === "action") {
-    return (
-      <div
-        style={{
-          fontSize: "var(--font-size-xs)",
-          color: "var(--color-text-dim)",
-          padding: "2px var(--space-2)",
-          fontStyle: "italic",
-        }}
-      >
-        ↳ {item.text}
-      </div>
-    );
+    return <div className="wt__action">↳ {item.text}</div>;
   }
 
-  return (
-    <div
-      style={{
-        fontSize: "var(--font-size-xs)",
-        color: "var(--color-text-dim)",
-        padding: "2px var(--space-2)",
-      }}
-    >
-      {item.text}
-    </div>
-  );
+  return <div className="wt__note">{item.text}</div>;
 }

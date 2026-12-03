@@ -759,6 +759,8 @@ export const trackingStatusSchema = z.object({
   active_ms: z.number(),
   afk_ms: z.number(),
   chapter_id: z.string().nullable(),
+  /** Session the open run will be saved as; lets the journal link notes before it ends. */
+  session_id: z.string().nullish(),
   candidates: processCandidateSchema.array(),
 });
 export type TrackingStatus = z.infer<typeof trackingStatusSchema>;

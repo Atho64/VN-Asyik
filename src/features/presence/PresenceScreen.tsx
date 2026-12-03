@@ -6,15 +6,13 @@ export function PresenceScreen() {
   const { t } = useI18n();
 
   return (
-    <div className="settings">
+    <div className="presence-screen">
       <header className="page-head">
         <h1 className="page-title">{t("presence.title")}</h1>
         <p className="page-sub">{t("presence.sub")}</p>
       </header>
 
-      <section className="settings__group">
-        <PresencePanel />
-      </section>
+      <PresencePanel />
     </div>
   );
 }

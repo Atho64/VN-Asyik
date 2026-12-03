@@ -462,22 +462,28 @@ export function GameDetailScreen() {
                 type="button"
                 className="detail__art-edit-btn"
                 onClick={() => void pickCustomCover()}
+                aria-label={
+                  game.custom_cover_path ? t("detail.coverChange") : t("detail.coverAdd")
+                }
                 title={
                   game.custom_cover_path ? t("detail.coverChange") : t("detail.coverAdd")
                 }
               >
                 <Icon name="image" size={14} />
-                {game.custom_cover_path ? t("detail.coverChange") : t("detail.coverAdd")}
+                <span className="detail__art-edit-label">
+                  {game.custom_cover_path ? t("detail.coverChange") : t("detail.coverAdd")}
+                </span>
               </button>
               {game.custom_cover_path ? (
                 <button
                   type="button"
                   className="detail__art-edit-btn detail__art-edit-btn--quiet"
                   onClick={() => void clearCustomCover()}
+                  aria-label={t("detail.coverRemove")}
                   title={t("detail.coverRemove")}
                 >
                   <Icon name="trash" size={14} />
-                  {t("detail.coverRemove")}
+                  <span className="detail__art-edit-label">{t("detail.coverRemove")}</span>
                 </button>
               ) : null}
             </div>
@@ -618,7 +624,7 @@ export function GameDetailScreen() {
       )}
 
       <div className="detail__columns">
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+        <div className="detail__main">
           {/* Place executable mapping first since it powers the Play action; keep the add form collapsed. */}
           {id ? (
             <Card className="detail__executable">
@@ -628,21 +634,14 @@ export function GameDetailScreen() {
                   {executables.map((entry) => (
                     <li key={entry.id} className="tracking__row tracking__row--divided">
                       <Icon name="play" size={14} />
-                      <span style={{ minWidth: 0, flex: 1 }}>
+                      <span className="detail__exe-info">
                         <span
                           className="row__title"
                           title={entry.exe_path ?? entry.exe_name}
                         >
                           {entry.exe_path ?? entry.exe_name}
                           {entry.runner_kind ? (
-                            <span
-                              className="chip"
-                              style={{
-                                fontSize: "var(--font-size-xs)",
-                                padding: "2px 6px",
-                                marginLeft: "var(--space-2)",
-                              }}
-                            >
+                            <span className="chip detail__runner-badge">
                               {entry.runner_kind.toUpperCase()}
                             </span>
                           ) : null}
@@ -720,12 +719,12 @@ export function GameDetailScreen() {
                 }
               />
               {vndb.description ? (
-                <p className="body" style={{ marginBottom: "var(--space-3)" }}>
+                <p className="body detail__description">
                   {stripFormatting(vndb.description)}
                 </p>
               ) : null}
               {vndb.tags.length > 0 ? (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                <div className="detail__tags">
                   {vndb.tags
                     .filter((tag) => (tag.spoiler ?? 0) === 0)
                     .slice(0, 12)
@@ -737,7 +736,7 @@ export function GameDetailScreen() {
                 </div>
               ) : null}
               {vndb.votecount ? (
-                <p className="caption" style={{ marginTop: "var(--space-3)" }}>
+                <p className="caption detail__votes">
                   {t("detail.vndbVotes", { count: vndb.votecount })}
                 </p>
               ) : null}
@@ -760,6 +759,7 @@ export function GameDetailScreen() {
           {id ? (
             <RoutesCard
               gameId={id}
+              vnId={game.vndb_id}
               onAddTime={() => setSessionOpen(true)}
               onAdjustPlaytime={() => setAdjustOpen(true)}
             />

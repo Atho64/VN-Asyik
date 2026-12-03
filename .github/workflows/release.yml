@@ -37,26 +37,27 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
           RELEASE_NOTES: |
-            ## What's new
+            ## What's new in v0.2.9
 
-            - **Achievements.** 65 milestones earned automatically from your reading
-              history: playtime, daily and streak records, finishes, routes, endings,
-              journal notes and screenshots. Locked achievements show live progress;
-              unlocked ones keep their date. History is scanned on first run, and
-              unlocks sync across your devices.
-            - **Reading goals.** Custom targets for playtime or finished VNs over a
-              day, week, month or year, or a one-time all-time target, plus manual
-              targets with your own unit.
-            - **Notes and auto-resume.** A cross-game notes panel alongside the
-              per-session journal, and the route/chapter timer can auto-resume your
-              last route when you relaunch a game.
-            - **AI features removed.** The experimental companion, VN chat, Ask AI
-              and Luna hooking stack was archived and removed. Discover
-              recommendations and walkthrough translation remain, using VNDB data
-              and Google Translate without an AI model.
-            - Fixes: marking an ending achieved keeps its route link; goal cards use
-              the themed surface; achievement progress reads in hours, days or counts
-              instead of raw milliseconds.
+            - **Visual stats charts.** Interactive donut charts (status breakdown and
+              playtime share), a 12-month reading trend chart, weekday activity bars,
+              and a 1-10 score distribution histogram on Stats > Overview.
+            - **Fullscreen screenshots & media import.** Improved Windows capture for
+              Exclusive Fullscreen, DPI resizes, and HDR monitors. Import your own
+              screenshots (PNG/JPEG/WebP) and videos (MP4/WebM/MOV/MKV) per game,
+              filter media, edit scene captions, browse with Previous/Next, or open
+              unsupported video codecs in the system player.
+            - **Folder-aware process detection.** Executable tracking matches exact
+              paths and unique game folders so shared engine binaries (like
+              `SiglusEngine.exe`) in different folders never cross-attribute playtime.
+            - **Big Picture scroll wheel.** Browse the Big Picture rail with a mouse
+              wheel or trackpad.
+            - **Walkthrough & journal upgrades.** Import routes from cached
+              Seiya-Saiga walkthroughs, delete routes, and write journal notes into
+              live running sessions.
+            - **UI & bug fixes.** Refined mobile VN detail hero, ReadingCard buttons,
+              Discover, Discord Rich Presence custom buttons, Settings, `startup_prefs_set`
+              IPC fix, Taste tag decoding, and removed the outdated `/guide` page.
 
             ## Downloads
 
@@ -74,13 +75,9 @@ jobs:
               notifications, and ends after one image. Android 14+ can share one app;
               older versions share the whole display. Protected content may be blank.
               Live device capture remains unverified.
-            - Achievements and goals are computed locally, with no telemetry or
-              analytics. Cumulative achievement thresholds date to when the scan first
-              observed them, not an invented historical moment.
-            - Build, lint, TypeScript, Rust workspace tests (1069 passed), Clippy and
-              Android ARM64 compilation passed during implementation; frontend tests
-              (688 passed) passed. Release preparation reused those results. No
-              performance benchmark is claimed.
+            - All stats, achievements, and goals are computed locally with no telemetry.
+            - Frontend typecheck, ESLint (0 warnings), and Vitest (67 files, 702 tests)
+              passed before tagging; CI builds and checks Rust/Android/desktop targets.
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "release already exists"

@@ -17,8 +17,7 @@ export interface NavEntry {
     | "nav.recommend"
     | "nav.achievements"
     | "nav.settings"
-    | "nav.presence"
-    | "nav.guide";
+    | "nav.presence";
   icon: IconName;
 }
 

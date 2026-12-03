@@ -47,8 +47,20 @@ pub async fn reading_session_context(
 #[tauri::command]
 pub async fn reading_save(
     state: State<'_, AppState>,
-    input: reading::SaveReadingInput,
+    mut input: reading::SaveReadingInput,
 ) -> CommandResult<ReadingEntry> {
+    // A new note may only claim the run that is open for its game right now. Edits keep
+    // the id the note was created with.
+    if input.id.is_none() && input.live_session_id.is_some() {
+        let live = state.tracker().live_session_id(input.game_id).await;
+        if live != input.live_session_id {
+            return Err(CommandError::new(
+                "live_session_ended",
+                "That session is no longer running.",
+            ));
+        }
+        input.session_id = None;
+    }
     reading::save(state.db().pool(), state.device(), input).await
 }
 

@@ -292,6 +292,7 @@ export interface Api {
   createRoute(gameId: string, name: string): Promise<string>;
   renameRoute(routeId: string, name: string): Promise<void>;
   mergeRoutes(sourceId: string, targetId: string): Promise<void>;
+  deleteRoute(routeId: string): Promise<void>;
   setChapterRoute(chapterId: string, routeId: string | null): Promise<void>;
   setEndingRoute(endingId: string, routeId: string | null): Promise<void>;
   createEnding(input: EndingInput): Promise<Ending>;
@@ -394,6 +395,9 @@ export interface Api {
   }): Promise<AppearanceView>;
   screenshotStatus(): Promise<CaptureStatus>;
   screenshotCapture(gameId?: string): Promise<ScreenshotCard>;
+  screenshotImport(gameId: string, paths: string[]): Promise<ScreenshotCard[]>;
+  screenshotUpdateCaption(id: string, caption: string): Promise<void>;
+  screenshotOpenFile(id: string): Promise<void>;
   screenshotList(gameId: string): Promise<ScreenshotCard[]>;
   screenshotListAll(): Promise<ScreenshotFeedCard[]>;
   screenshotImage(id: string): Promise<string>;
@@ -595,6 +599,7 @@ export const api: Api = {
   renameRoute: (routeId, name) => call("rename_route", voidSchema, { routeId, name }),
   mergeRoutes: (sourceId, targetId) =>
     call("merge_routes", voidSchema, { sourceId, targetId }),
+  deleteRoute: (routeId) => call("delete_route", voidSchema, { routeId }),
   setChapterRoute: (chapterId, routeId) =>
     call("set_chapter_route", voidSchema, { chapterId, routeId }),
   setEndingRoute: (endingId, routeId) =>
@@ -733,6 +738,11 @@ export const api: Api = {
   screenshotStatus: () => call("screenshot_status", captureStatusSchema),
   screenshotCapture: (gameId) =>
     call("screenshot_capture", screenshotCardSchema, { gameId: gameId ?? null }),
+  screenshotImport: (gameId, paths) =>
+    call("screenshot_import", z.array(screenshotCardSchema), { gameId, paths }),
+  screenshotUpdateCaption: (id, caption) =>
+    call("screenshot_update_caption", voidSchema, { id, caption }),
+  screenshotOpenFile: (id) => call("screenshot_open_file", voidSchema, { id }),
   screenshotList: (gameId) =>
     call("screenshot_list", z.array(screenshotCardSchema), { gameId }),
   screenshotListAll: () => call("screenshot_list_all", z.array(screenshotFeedCardSchema)),
@@ -874,7 +884,7 @@ export const api: Api = {
   windowLaunchCapture: () => call("window_launch_capture", windowLaunchViewSchema),
   startupPrefsGet: () => call("startup_prefs_get", startupPrefsViewSchema),
   startupPrefsSet: (patch) =>
-    call("startup_prefs_set", startupPrefsViewSchema, { patch }),
+    call("startup_prefs_set", startupPrefsViewSchema, { input: patch }),
   windowSetFullscreen: (fullscreen) =>
     call("window_set_fullscreen", voidSchema, { fullscreen }),
 };

@@ -247,143 +247,150 @@ export function ForYouPanel() {
 
   return (
     <section className="foryou" aria-busy={busy}>
-      <header className="foryou__head">
-        <div>
-          <h2 className="foryou__title">{t("recommend.foryou.title")}</h2>
-          <p className="page-sub">
-            {t("recommend.foryou.subtitle", { count: profile.considered })}
-          </p>
-        </div>
-        <Button variant="ghost" onClick={() => void refresh()}>
-          <Icon name="sync" size={14} />
-          {t("recommend.foryou.refresh")}
-        </Button>
-      </header>
+      <div className="foryou__controls">
+        <header className="foryou__head">
+          <div>
+            <h2 className="foryou__title">{t("recommend.foryou.title")}</h2>
+            <p className="page-sub">
+              {t("recommend.foryou.subtitle", { count: profile.considered })}
+            </p>
+          </div>
+          <Button variant="ghost" onClick={() => void refresh()}>
+            <Icon name="sync" size={14} />
+            {t("recommend.foryou.refresh")}
+          </Button>
+        </header>
 
-      {profile.tags.length > 0 && (
-        <div className="foryou__taste">
-          <span className="foryou__taste-label">{t("recommend.foryou.taste")}</span>
-          {profile.tags.map((tag) => (
-            <Chip key={tag.id}>
-              {tag.name}
-              <span className="foryou__taste-count">{tag.count}</span>
-            </Chip>
+        {profile.tags.length > 0 && (
+          <div className="foryou__taste">
+            <span className="foryou__taste-label">{t("recommend.foryou.taste")}</span>
+            {profile.tags.map((tag) => (
+              <Chip key={tag.id}>
+                {tag.name}
+                <span className="foryou__taste-count">{tag.count}</span>
+              </Chip>
+            ))}
+          </div>
+        )}
+
+        <div className="foryou__filters">
+          <label className="field">
+            <span className="foryou__filter-label">{t("recommend.foryou.length")}</span>
+            <select
+              className="select"
+              value={filters.length}
+              onChange={(event) =>
+                setFilters({ ...filters, length: Number(event.target.value) })
+              }
+            >
+              {LENGTHS.map(([value, key]) => (
+                <option key={value} value={value}>
+                  {t(key)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="foryou__filter-label">{t("recommend.foryou.rating")}</span>
+            <select
+              className="select"
+              value={filters.ratingMin}
+              onChange={(event) =>
+                setFilters({ ...filters, ratingMin: Number(event.target.value) })
+              }
+            >
+              {RATINGS.map(([value, key]) => (
+                <option key={value} value={value}>
+                  {t(key)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="foryou__filter-label">{t("recommend.foryou.released")}</span>
+            <select
+              className="select"
+              value={filters.released}
+              onChange={(event) =>
+                setFilters({
+                  ...filters,
+                  released: event.target.value as Filters["released"],
+                })
+              }
+            >
+              {RELEASED.map(([value, key]) => (
+                <option key={value} value={value}>
+                  {t(key)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="foryou__filter-label">{t("recommend.foryou.language")}</span>
+            <select
+              className="select"
+              value={filters.language}
+              onChange={(event) =>
+                setFilters({ ...filters, language: event.target.value })
+              }
+            >
+              {LANGUAGES.map(([value, key]) => (
+                <option key={value} value={value}>
+                  {t(key)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="foryou__filter-label">
+              {t("recommend.foryou.popularity")}
+            </span>
+            <select
+              className="select"
+              value={filters.votesMin}
+              onChange={(event) =>
+                setFilters({ ...filters, votesMin: Number(event.target.value) })
+              }
+            >
+              {VOTES.map(([value, key]) => (
+                <option key={value} value={value}>
+                  {t(key)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span className="foryou__filter-label">{t("recommend.foryou.sort")}</span>
+            <select
+              className="select"
+              value={filters.sort}
+              onChange={(event) =>
+                setFilters({ ...filters, sort: event.target.value as ForYouSort })
+              }
+            >
+              {SORTS.map(([value, key]) => (
+                <option key={value} value={value}>
+                  {t(key)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="tabs" role="tablist" aria-label={t("recommend.foryou.title")}>
+          {SOURCE_TABS.map(([value, key]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={source === value}
+              className="tabs__tab"
+              onClick={() => setSource(value)}
+            >
+              {t(key)}
+            </button>
           ))}
         </div>
-      )}
-
-      <div className="foryou__filters">
-        <label className="field" style={{ gap: 4 }}>
-          <span className="foryou__filter-label">{t("recommend.foryou.length")}</span>
-          <select
-            className="select"
-            value={filters.length}
-            onChange={(event) =>
-              setFilters({ ...filters, length: Number(event.target.value) })
-            }
-          >
-            {LENGTHS.map(([value, key]) => (
-              <option key={value} value={value}>
-                {t(key)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field" style={{ gap: 4 }}>
-          <span className="foryou__filter-label">{t("recommend.foryou.rating")}</span>
-          <select
-            className="select"
-            value={filters.ratingMin}
-            onChange={(event) =>
-              setFilters({ ...filters, ratingMin: Number(event.target.value) })
-            }
-          >
-            {RATINGS.map(([value, key]) => (
-              <option key={value} value={value}>
-                {t(key)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field" style={{ gap: 4 }}>
-          <span className="foryou__filter-label">{t("recommend.foryou.released")}</span>
-          <select
-            className="select"
-            value={filters.released}
-            onChange={(event) =>
-              setFilters({ ...filters, released: event.target.value as Filters["released"] })
-            }
-          >
-            {RELEASED.map(([value, key]) => (
-              <option key={value} value={value}>
-                {t(key)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field" style={{ gap: 4 }}>
-          <span className="foryou__filter-label">{t("recommend.foryou.language")}</span>
-          <select
-            className="select"
-            value={filters.language}
-            onChange={(event) =>
-              setFilters({ ...filters, language: event.target.value })
-            }
-          >
-            {LANGUAGES.map(([value, key]) => (
-              <option key={value} value={value}>
-                {t(key)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field" style={{ gap: 4 }}>
-          <span className="foryou__filter-label">{t("recommend.foryou.popularity")}</span>
-          <select
-            className="select"
-            value={filters.votesMin}
-            onChange={(event) =>
-              setFilters({ ...filters, votesMin: Number(event.target.value) })
-            }
-          >
-            {VOTES.map(([value, key]) => (
-              <option key={value} value={value}>
-                {t(key)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field" style={{ gap: 4 }}>
-          <span className="foryou__filter-label">{t("recommend.foryou.sort")}</span>
-          <select
-            className="select"
-            value={filters.sort}
-            onChange={(event) =>
-              setFilters({ ...filters, sort: event.target.value as ForYouSort })
-            }
-          >
-            {SORTS.map(([value, key]) => (
-              <option key={value} value={value}>
-                {t(key)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-
-      <div className="tabs" role="tablist" aria-label={t("recommend.foryou.title")}>
-        {SOURCE_TABS.map(([value, key]) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={source === value}
-            className="tabs__tab"
-            onClick={() => setSource(value)}
-          >
-            {t(key)}
-          </button>
-        ))}
       </div>
 
       {error && (
@@ -442,6 +449,11 @@ interface CardProps {
   onOpen: () => void;
 }
 
+function formatPreviewList(items: string[], max: number): string {
+  if (items.length <= max) return items.join(", ");
+  return `${items.slice(0, max).join(", ")} +${items.length - max}`;
+}
+
 function ForYouCardView({ card, rank, nsfw, onOpen }: CardProps) {
   const { t } = useI18n();
   const hidden = isExplicitHit(card, nsfw);
@@ -461,12 +473,12 @@ function ForYouCardView({ card, rank, nsfw, onOpen }: CardProps) {
 
   return (
     <li className="foryou-card">
-      <span className="foryou-card__rank" aria-hidden>
-        {rank}
-      </span>
       <div className="foryou-card__art">
+        <span className="foryou-card__rank" aria-hidden="true">
+          {rank}
+        </span>
         {hidden || card.imageUrl === null ? (
-          <div className="foryou-card__art-fallback" aria-hidden>
+          <div className="foryou-card__art-fallback" aria-hidden="true">
             <Icon name="image" size={20} />
           </div>
         ) : (
@@ -475,7 +487,9 @@ function ForYouCardView({ card, rank, nsfw, onOpen }: CardProps) {
       </div>
       <div className="foryou-card__body">
         <div className="foryou-card__head">
-          <h3 className="foryou-card__title">{card.title}</h3>
+          <h3 className="foryou-card__title" title={card.title}>
+            {card.title}
+          </h3>
           <button
             type="button"
             className="foryou-card__open"
@@ -492,18 +506,24 @@ function ForYouCardView({ card, rank, nsfw, onOpen }: CardProps) {
           </p>
         )}
         {card.creators.length > 0 && (
-          <p className="foryou-card__match">
-            {t("recommend.foryou.creators", { names: card.creators.join(", ") })}
+          <p className="foryou-card__match" title={card.creators.join(", ")}>
+            {t("recommend.foryou.creators", {
+              names: formatPreviewList(card.creators, 3),
+            })}
           </p>
         )}
         {card.themes.length > 0 && (
-          <p className="foryou-card__match">
-            {t("recommend.foryou.themes", { names: card.themes.join(", ") })}
+          <p className="foryou-card__match" title={card.themes.join(", ")}>
+            {t("recommend.foryou.themes", {
+              names: formatPreviewList(card.themes, 4),
+            })}
           </p>
         )}
         {card.voices.length > 0 && (
-          <p className="foryou-card__match">
-            {t("recommend.foryou.voicesLiked", { names: card.voices.join(", ") })}
+          <p className="foryou-card__match" title={card.voices.join(", ")}>
+            {t("recommend.foryou.voicesLiked", {
+              names: formatPreviewList(card.voices, 3),
+            })}
           </p>
         )}
       </div>

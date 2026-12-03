@@ -636,7 +636,7 @@ pub async fn tracking_manual_stop(state: State<'_, AppState>) -> CommandResult<M
     let (active, away) = run.finish(finished, afk);
     if active + away > 0 {
         let segment = vn_core::tracker::Segment {
-            session_id: EntityId::new(),
+            session_id: run.session_id,
             game_id: run.game_id,
             chapter_id: run.chapter_id,
             route_id: run.route_id,
@@ -1354,6 +1354,7 @@ mod presence_target_tests {
             active_ms: 90_000,
             afk_ms: 0,
             chapter_id: None,
+            session_id: None,
             candidates: Vec::new(),
         }
     }
@@ -1666,14 +1667,21 @@ pub async fn stats_derived(
         })
         .collect();
 
-    // Reuse the chapter panel's sum and join `games` (`AGENTS.md` §5): orphan chapters from deleted games must not inflate route stats.
+    // Match `wrapped::library_route` and `journey::session_routes`: include route-timed
+    // sessions (`ps.route_id`), chapter-linked routes (`c.route_id`), and legacy chapter
+    // route labels (`c.route_name`), joined to live games (`AGENTS.md` §5).
     let route_rows = sqlx::query(
-        "SELECT c.route_name AS name, SUM(ps.counted_ms) AS playtime_ms \
-         FROM chapters c \
-         JOIN games g ON g.id = c.game_id AND g.deleted = 0 \
-         JOIN play_sessions ps ON ps.chapter_id = c.id AND ps.deleted = 0 \
-         WHERE c.deleted = 0 AND c.route_name IS NOT NULL \
-         GROUP BY c.route_name",
+        "SELECT COALESCE(r.name, cr.name, c.route_name) AS name, \
+                SUM(ps.counted_ms) AS playtime_ms \
+         FROM play_sessions ps \
+         JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
+         LEFT JOIN routes r ON r.id = ps.route_id AND r.deleted = 0 \
+         LEFT JOIN chapters c ON c.id = ps.chapter_id AND c.deleted = 0 \
+         LEFT JOIN routes cr ON cr.id = c.route_id AND cr.deleted = 0 \
+         WHERE ps.deleted = 0 \
+           AND COALESCE(r.name, cr.name, c.route_name) IS NOT NULL \
+           AND TRIM(COALESCE(r.name, cr.name, c.route_name)) <> '' \
+         GROUP BY COALESCE(r.name, cr.name, c.route_name)",
     )
     .fetch_all(pool)
     .await

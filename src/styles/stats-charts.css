@@ -1,0 +1,379 @@
+/* Visual charts for the Stats overview: donuts, monthly trend, weekday bars, and score histogram. */
+
+.stats-charts__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.stats-chart--wide {
+  grid-column: 1 / -1;
+}
+
+.stats-chart__readout {
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+/* Donut chart */
+.donut {
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.donut__ring {
+  position: relative;
+  width: 136px;
+  height: 136px;
+  flex: none;
+}
+
+.donut__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.donut__track {
+  stroke: var(--surface-2);
+}
+
+.donut__slice {
+  cursor: pointer;
+  transition:
+    stroke-width var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease);
+}
+
+.donut__center {
+  position: absolute;
+  inset: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+  gap: 2px;
+  padding: 0 4px;
+}
+
+.donut__value {
+  max-width: 100%;
+  font-family: var(--font-display);
+  font-size: 0.925rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.donut__label {
+  max-width: 100%;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.donut__legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.donut__legend-item {
+  width: 100%;
+  min-height: 30px;
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr) auto 3.2ch;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 3px var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-xs);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+
+.donut__legend-item:hover,
+.donut__legend-item[data-active="true"] {
+  background: var(--surface-1);
+  border-color: var(--border);
+}
+
+.donut__legend-item:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.donut__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+}
+
+.donut__legend-label {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+
+.donut__legend-val {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.donut__legend-pct {
+  color: var(--text-faint);
+  text-align: end;
+}
+
+/* Monthly vertical column + trend line (fixed compact height so labels stay crisp on wide screens) */
+.monthly-chart {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.monthly-chart__plot {
+  position: relative;
+  min-width: 380px;
+  height: 156px;
+}
+
+.monthly-chart__overlay {
+  position: absolute;
+  inset: 0 0 24px;
+  width: 100%;
+  height: calc(100% - 24px);
+  pointer-events: none;
+}
+
+.bar-chart__grid {
+  stroke: var(--border);
+  stroke-dasharray: 3 4;
+  stroke-width: 1;
+}
+
+.bar-chart__trend {
+  stroke: var(--accent-strong);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.72;
+}
+
+.monthly-chart__cols {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--space-1);
+  height: 100%;
+}
+
+.monthly-chart__col {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.monthly-chart__col:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.monthly-chart__bar-wrap {
+  width: 100%;
+  max-width: 26px;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+}
+
+.monthly-chart__bar {
+  width: 100%;
+  border-radius: 5px 5px 0 0;
+  background: color-mix(in srgb, var(--accent) 58%, transparent);
+  transition:
+    background var(--dur-fast) var(--ease),
+    height var(--dur-normal) var(--ease);
+}
+
+.monthly-chart__bar[data-empty="true"] {
+  background: var(--surface-2);
+}
+
+.monthly-chart__col:hover .monthly-chart__bar,
+.monthly-chart__col:focus-visible .monthly-chart__bar,
+.monthly-chart__col[data-active="true"] .monthly-chart__bar {
+  background: var(--accent);
+}
+
+.monthly-chart__label {
+  height: 18px;
+  line-height: 18px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.monthly-chart__col[data-active="true"] .monthly-chart__label,
+.monthly-chart__col:hover .monthly-chart__label {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Compact HTML/CSS column charts (weekday + rating distribution) */
+.col-chart {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--space-2);
+  height: 154px;
+  padding-top: var(--space-2);
+}
+
+.col-chart--dense {
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.col-chart__item {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 2px 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.col-chart__item:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.col-chart__count {
+  font-size: 11px;
+  line-height: 1;
+  min-height: 11px;
+  color: var(--text-muted);
+}
+
+.col-chart__track {
+  width: 100%;
+  max-width: 28px;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  border-radius: var(--radius-s);
+  background: var(--surface-1);
+  overflow: hidden;
+}
+
+.col-chart__fill {
+  width: 100%;
+  border-radius: var(--radius-s) var(--radius-s) 0 0;
+  background: color-mix(in srgb, var(--accent) 62%, transparent);
+  transition:
+    background var(--dur-fast) var(--ease),
+    height var(--dur-normal) var(--ease);
+}
+
+.col-chart__fill--rating {
+  background: color-mix(in srgb, #7aa2f7 70%, transparent);
+}
+
+.col-chart__item[data-peak="true"] .col-chart__fill,
+.col-chart__item[data-active="true"] .col-chart__fill,
+.col-chart__item:hover .col-chart__fill {
+  background: var(--accent);
+}
+
+.col-chart__item[data-active="true"] .col-chart__fill--rating,
+.col-chart__item:hover .col-chart__fill--rating {
+  background: #7aa2f7;
+}
+
+.col-chart__label {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.col-chart__item[data-active="true"] .col-chart__label,
+.col-chart__item[data-peak="true"] .col-chart__label {
+  color: var(--text);
+  font-weight: 600;
+}
+
+@media (max-width: 899px) {
+  .stats-charts__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 599px) {
+  .donut {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: var(--space-4);
+  }
+
+  .donut__ring {
+    width: 156px;
+    height: 156px;
+  }
+
+  .donut__legend {
+    width: 100%;
+  }
+
+  .monthly-chart__plot {
+    min-width: 320px;
+    height: 152px;
+  }
+
+  .monthly-chart__cols {
+    gap: 2px;
+  }
+
+  .monthly-chart__label {
+    font-size: 11px;
+  }
+
+  .col-chart {
+    height: 144px;
+  }
+}

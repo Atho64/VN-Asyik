@@ -18,6 +18,10 @@ pub struct ManualRun {
     pub route_id: Option<EntityId>,
     /// The game it belongs to, so a second game cannot start a competing timer.
     pub game_id: EntityId,
+    /// Id the session gets when this run is saved, so a note written while the timer
+    /// runs can already point at it.
+    #[serde(default = "EntityId::new")]
+    pub session_id: EntityId,
     /// When the user pressed start.
     pub started_at: Timestamp,
     /// Counted time, classified the way playtime is.
@@ -89,6 +93,7 @@ impl ManualRun {
             chapter_id,
             route_id,
             game_id,
+            session_id: EntityId::new(),
             started_at: now,
             active_ms: 0,
             afk_ms: 0,

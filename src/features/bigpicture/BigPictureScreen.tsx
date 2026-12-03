@@ -12,7 +12,15 @@ import { formatDuration } from "@/lib/time";
 import type { GameCard } from "@/lib/ipc/types";
 import appIcon from "@/assets/vn-asyik.svg";
 
-import { moveFor, nextIndex, readPad, type PadMove } from "./navigation";
+import {
+  INITIAL_WHEEL_STATE,
+  moveFor,
+  nextIndex,
+  readPad,
+  wheelMove,
+  type PadMove,
+  type WheelState,
+} from "./navigation";
 
 /** Full-route Big Picture cover rail navigable by mouse, keyboard (arrows/WASD), and gamepad. */
 export function BigPictureScreen() {
@@ -29,8 +37,10 @@ export function BigPictureScreen() {
     move: null,
     button: null,
   });
+  const rootRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const wheelState = useRef<WheelState>(INITIAL_WHEEL_STATE);
 
   /* Playing and paused games first: Big Picture is opened when the user wants to
    * continue something, and those are the ones worth reaching with one press. */
@@ -141,6 +151,31 @@ export function BigPictureScreen() {
     return () => window.removeEventListener("keydown", onKey);
   }, [columns, games.length, launch, leave, openDetails]);
 
+  /* Mouse wheel and trackpad scrolling walk the cover rail without scrolling the fixed viewport. */
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || games.length <= 1) return undefined;
+    const onWheel = (event: WheelEvent): void => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey) return;
+      const result = wheelMove(
+        {
+          deltaX: event.deltaX,
+          deltaY: event.deltaY,
+          deltaMode: event.deltaMode,
+          now: performance.now(),
+        },
+        wheelState.current,
+      );
+      wheelState.current = result.state;
+      event.preventDefault();
+      if (!result.move) return;
+      const move = result.move;
+      setFocus((current) => nextIndex(move, current, games.length, columns));
+    };
+    root.addEventListener("wheel", onWheel, { passive: false });
+    return () => root.removeEventListener("wheel", onWheel);
+  }, [columns, games.length]);
+
   /* Gamepad polling. One direction held is one move: the pad is read every frame,
    * and the previous direction is remembered so a thumb resting on the stick does
    * not walk the whole grid. */
@@ -176,7 +211,7 @@ export function BigPictureScreen() {
   }, [columns, games.length, launch, leave]);
 
   return (
-    <div className="bp">
+    <div className="bp" ref={rootRef}>
       <header className="bp__bar">
         <div className="bp__brand">
           <img src={appIcon} alt="" />

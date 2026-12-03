@@ -23,6 +23,7 @@ struct EntryRow {
     route_name: String,
     chapter_name: String,
     photo_image_id: String,
+    live_session_id: Option<String>,
     updated_at: i64,
     device_id: String,
     deleted: bool,
@@ -52,6 +53,7 @@ impl TryFrom<EntryRow> for ReadingEntry {
             route_name: row.route_name,
             chapter_name: row.chapter_name,
             photo_image_id: row.photo_image_id,
+            live_session_id: row.live_session_id.as_deref().map(parse).transpose()?,
         })
     }
 }
@@ -308,22 +310,28 @@ where
     entry.validate().map_err(DbError::Corrupt)?;
     let changed = sqlx::query(
         "INSERT INTO reading_entries
-         (id, game_id, session_id, created_at, played_at, note, save_slot, route_name, chapter_name, photo_image_id, updated_at, device_id, deleted)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+         (id, game_id, session_id, created_at, played_at, note, save_slot, route_name, chapter_name, photo_image_id, live_session_id, updated_at, device_id, deleted)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
          WHERE EXISTS (SELECT 1 FROM games WHERE id = ?)
            AND (? IS NULL OR EXISTS (SELECT 1 FROM play_sessions WHERE id = ? AND game_id = ?))
-         ON CONFLICT(id) DO UPDATE SET note = excluded.note, save_slot = excluded.save_slot,
+         ON CONFLICT(id) DO UPDATE SET
+           session_id = COALESCE(reading_entries.session_id, excluded.session_id),
+           played_at = COALESCE(reading_entries.played_at, excluded.played_at),
+           note = excluded.note, save_slot = excluded.save_slot,
            route_name = excluded.route_name, chapter_name = excluded.chapter_name,
            photo_image_id = excluded.photo_image_id,
            updated_at = excluded.updated_at, device_id = excluded.device_id, deleted = excluded.deleted
          WHERE reading_entries.game_id = excluded.game_id
-           AND reading_entries.session_id IS excluded.session_id
+           AND reading_entries.live_session_id IS excluded.live_session_id
            AND reading_entries.created_at = excluded.created_at
-           AND reading_entries.played_at IS excluded.played_at",
+           AND (reading_entries.session_id IS excluded.session_id
+                OR reading_entries.session_id IS NULL
+                OR excluded.session_id IS NULL)",
     ).bind(entry.meta.id.to_string()).bind(entry.game_id.to_string())
         .bind(entry.session_id.map(|id| id.to_string())).bind(entry.created_at.as_millis())
         .bind(entry.played_at.map(Timestamp::as_millis)).bind(&entry.note).bind(&entry.save_slot)
         .bind(&entry.route_name).bind(&entry.chapter_name).bind(&entry.photo_image_id)
+        .bind(entry.live_session_id.map(|id| id.to_string()))
         .bind(entry.meta.updated_at.as_millis())
         .bind(entry.meta.device_id_device.device().as_str()).bind(entry.meta.deleted)
         .bind(entry.game_id.to_string()).bind(entry.session_id.map(|id| id.to_string()))
@@ -343,6 +351,9 @@ pub struct SaveReadingInput {
     pub expected_updated_at: Option<i64>,
     pub game_id: EntityId,
     pub session_id: Option<EntityId>,
+    /// Session still running when a new note is written; the caller has verified it.
+    #[serde(default)]
+    pub live_session_id: Option<EntityId>,
     pub note: String,
     pub save_slot: String,
     pub route_name: String,
@@ -416,6 +427,11 @@ pub async fn save(
             route_name: String::new(),
             chapter_name: String::new(),
             photo_image_id: String::new(),
+            live_session_id: if input.session_id.is_some() {
+                None
+            } else {
+                input.live_session_id
+            },
         }
     };
     entry.note = input.note.trim().to_owned();
@@ -459,4 +475,36 @@ pub async fn delete(
         return Err(conflict());
     }
     Ok(())
+}
+
+/// Link notes written during a live session once that session exists in play_sessions.
+///
+/// Runs inside the promote transaction. Only unlinked notes of the same game carrying
+/// this live id move; the bump to updated_at lets the link win the sync merge.
+pub async fn link_live_entries<'e, E>(
+    executor: E,
+    game: EntityId,
+    session: EntityId,
+    ended_at: Timestamp,
+    device: &DeviceId,
+    now: Timestamp,
+) -> Result<u64, DbError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
+    let changed = sqlx::query(
+        "UPDATE reading_entries
+         SET session_id = ?, played_at = ?, updated_at = MAX(updated_at + 1, ?), device_id = ?
+         WHERE live_session_id = ? AND session_id IS NULL AND game_id = ?",
+    )
+    .bind(session.to_string())
+    .bind(ended_at.as_millis())
+    .bind(now.as_millis())
+    .bind(device.as_str())
+    .bind(session.to_string())
+    .bind(game.to_string())
+    .execute(executor)
+    .await?
+    .rows_affected();
+    Ok(changed)
 }

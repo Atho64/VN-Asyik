@@ -32,6 +32,11 @@ pub struct ReadingEntry {
     /// Only the id syncs (bytes live in the disposable cache); defaulted for legacy rows.
     #[serde(default)]
     pub photo_image_id: String,
+    /// Session that was still running when this note was written. The note is saved
+    /// unlinked (session_id is None) and linked when that session is promoted into
+    /// play_sessions. Defaulted for legacy rows.
+    #[serde(default)]
+    pub live_session_id: Option<EntityId>,
 }
 
 impl ReadingEntry {
@@ -178,6 +183,7 @@ mod tests {
             route_name: String::new(),
             chapter_name: String::new(),
             photo_image_id: String::new(),
+            live_session_id: None,
         };
         let mut peer = entry.clone();
         peer.meta.device_id_device = DeviceTag::new(&DeviceId::parse("b").unwrap());

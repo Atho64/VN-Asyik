@@ -1,7 +1,9 @@
-//! One-shot single-window capture via `Windows.Graphics.Capture` and D3D11.
+//! One-shot game-window capture via `Windows.Graphics.Capture` and D3D11.
 //!
-//! No monitor capture and no process-memory API. All COM objects stay on the
-//! calling capture thread and release before `RoUninitialize`.
+//! Uses single-window capture by default, with a foreground-verified monitor
+//! fallback for Exclusive Fullscreen DirectX/OpenGL games whose swapchain
+//! bypasses DWM window composition. No process-memory API is used, and all COM
+//! objects stay on the calling capture thread and release before `RoUninitialize`.
 #![allow(unsafe_code)]
 
 use std::sync::{
@@ -17,7 +19,7 @@ use windows::{
         SizeInt32,
     },
     Win32::{
-        Foundation::{CloseHandle, FILETIME, HMODULE, HWND, LPARAM},
+        Foundation::{CloseHandle, FILETIME, HMODULE, HWND, LPARAM, RECT},
         Graphics::{
             Direct3D::D3D_DRIVER_TYPE_HARDWARE,
             Direct3D11::{
@@ -27,13 +29,12 @@ use windows::{
                 ID3D11Texture2D,
             },
             Dxgi::{
-                Common::{
-                    DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709, DXGI_FORMAT_B8G8R8A8_UNORM,
-                    DXGI_SAMPLE_DESC,
-                },
-                CreateDXGIFactory1, IDXGIDevice, IDXGIFactory1, IDXGIOutput6,
+                Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC},
+                IDXGIDevice,
             },
-            Gdi::{HMONITOR, MONITOR_DEFAULTTONULL, MonitorFromWindow},
+            Gdi::{
+                GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromWindow,
+            },
         },
         System::{
             Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
@@ -44,8 +45,9 @@ use windows::{
             },
         },
         UI::WindowsAndMessaging::{
-            EnumWindows, GetDesktopWindow, GetShellWindow, GetWindowDisplayAffinity,
-            GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible,
+            EnumWindows, GetDesktopWindow, GetForegroundWindow, GetShellWindow,
+            GetWindowDisplayAffinity, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
+            IsIconic, IsWindow, IsWindowVisible,
         },
     },
     core::{BOOL, Interface},
@@ -55,34 +57,74 @@ use super::{Captured, ScreenshotError};
 
 const MAX_PIXELS: u64 = 16_777_216;
 const ONCE_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1500);
+const MIN_UNTITLED_AREA: i64 = 200 * 200;
 
-/// Capture the top-level window owned by `pid`.
+/// Capture the top-level window owned by `pid`, falling back to foreground-verified
+/// monitor capture for Exclusive Fullscreen games when window capture times out or
+/// yields a blank frame.
 ///
 /// # Errors
 /// `WindowUnavailable` when the process has no capturable window (closed,
 /// minimised, or replaced), `Protected` when the window excludes capture,
-/// `Timeout` when no frame arrives, and `Unsupported` on HDR or missing WGC.
+/// `Timeout` when no frame arrives, and `Unsupported` on missing WGC.
 pub fn capture_game_window(pid: u32) -> Result<Captured, ScreenshotError> {
-    let target = list()?
-        .into_iter()
-        .find(|candidate| candidate.pid == pid)
-        .ok_or(ScreenshotError::WindowUnavailable)?;
-    let mut capture = Capture::start(target)?;
-    let deadline = std::time::Instant::now() + ONCE_TIMEOUT;
-    loop {
-        match capture.next()? {
-            Some(pixels) => {
+    let target = pick_target(pid)?;
+    let hwnd = HWND(target.handle as *mut _);
+    let window_attempt = capture_once(target.clone(), CaptureMode::Window);
+    match window_attempt {
+        Ok(pixels) if !is_blank(&pixels.rgba) => {
+            return Ok(Captured {
+                width: pixels.width,
+                height: pixels.height,
+                rgba: pixels.rgba,
+                source: "windows_window",
+            });
+        }
+        Err(ScreenshotError::Protected) => return Err(ScreenshotError::Protected),
+        other => {
+            // Exclusive Fullscreen (DX9/DX11/OpenGL) often bypasses DWM window composition,
+            // causing CreateForWindow to time out or return a solid black frame. Fall back
+            // to monitor capture only when the game window itself owns the full monitor.
+            if let Some(monitor) = is_fullscreen_foreground(hwnd)
+                && let Ok(pixels) = capture_once(target, CaptureMode::Monitor(monitor))
+                && !is_blank(&pixels.rgba)
+            {
                 return Ok(Captured {
                     width: pixels.width,
                     height: pixels.height,
                     rgba: pixels.rgba,
-                    source: "windows_window",
+                    source: "windows_fullscreen",
                 });
             }
+            match other {
+                Ok(pixels) => Ok(Captured {
+                    width: pixels.width,
+                    height: pixels.height,
+                    rgba: pixels.rgba,
+                    source: "windows_window",
+                }),
+                Err(err) => Err(err),
+            }
+        }
+    }
+}
+
+fn capture_once(target: Target, mode: CaptureMode) -> Result<Pixels, ScreenshotError> {
+    let mut capture = Capture::start(target, mode)?;
+    let deadline = std::time::Instant::now() + ONCE_TIMEOUT;
+    loop {
+        match capture.next()? {
+            Some(pixels) => return Ok(pixels),
             None if std::time::Instant::now() >= deadline => return Err(ScreenshotError::Timeout),
             None => std::thread::sleep(std::time::Duration::from_millis(16)),
         }
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum CaptureMode {
+    Window,
+    Monitor(HMONITOR),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,6 +133,7 @@ struct Target {
     pid: u32,
     created: u64,
     title: String,
+    area: i64,
 }
 
 impl Target {
@@ -132,6 +175,14 @@ impl Target {
             if affinity != 0 {
                 return Err(ScreenshotError::Protected);
             }
+            let mut rect = RECT::default();
+            let area = if GetWindowRect(hwnd, &raw mut rect).is_ok() {
+                let w = i64::from((rect.right - rect.left).max(0));
+                let h = i64::from((rect.bottom - rect.top).max(0));
+                w.saturating_mul(h)
+            } else {
+                0
+            };
             let mut title = [0u16; 512];
             let len = GetWindowTextW(hwnd, &mut title);
             Ok(Self {
@@ -140,6 +191,7 @@ impl Target {
                 created: (u64::from(created.dwHighDateTime) << 32)
                     | u64::from(created.dwLowDateTime),
                 title: String::from_utf16_lossy(&title[..usize::try_from(len).unwrap_or(0)]),
+                area,
             })
         }
     }
@@ -153,23 +205,89 @@ impl Target {
     }
 }
 
-fn list() -> Result<Vec<Target>, ScreenshotError> {
+/// Prefer the foreground window if it belongs to `pid`; otherwise select the largest
+/// visible window owned by `pid` so fullscreen/borderless windows win over tiny helpers.
+fn pick_target(pid: u32) -> Result<Target, ScreenshotError> {
+    let fg = unsafe { GetForegroundWindow() };
+    if !fg.is_invalid()
+        && let Ok(target) = Target::inspect(fg.0 as usize)
+        && target.pid == pid
+        && target.pid != std::process::id()
+        && target.area > 0
+    {
+        return Ok(target);
+    }
+    list_for_pid(pid)?
+        .into_iter()
+        .max_by_key(|candidate| candidate.area)
+        .ok_or(ScreenshotError::WindowUnavailable)
+}
+
+fn list_for_pid(pid: u32) -> Result<Vec<Target>, ScreenshotError> {
+    struct State {
+        pid: u32,
+        targets: Vec<Target>,
+    }
     unsafe extern "system" fn collect(hwnd: HWND, data: LPARAM) -> BOOL {
-        // EnumWindows calls synchronously with this live Vec pointer.
-        let targets = unsafe { &mut *(data.0 as *mut Vec<Target>) };
-        if targets.len() < 100
+        // EnumWindows calls synchronously with this live State pointer.
+        let state = unsafe { &mut *(data.0 as *mut State) };
+        if state.targets.len() < 100
             && let Ok(target) = Target::inspect(hwnd.0 as usize)
+            && target.pid == state.pid
             && target.pid != std::process::id()
-            && !target.title.trim().is_empty()
+            && (!target.title.trim().is_empty() || target.area >= MIN_UNTITLED_AREA)
         {
-            targets.push(target);
+            state.targets.push(target);
         }
         BOOL(1)
     }
-    let mut targets = Vec::<Target>::new();
-    unsafe { EnumWindows(Some(collect), LPARAM((&raw mut targets) as isize)) }
+    let mut state = State {
+        pid,
+        targets: Vec::new(),
+    };
+    unsafe { EnumWindows(Some(collect), LPARAM((&raw mut state) as isize)) }
         .map_err(|_| ScreenshotError::Unsupported)?;
-    Ok(targets)
+    Ok(state.targets)
+}
+
+fn is_fullscreen_foreground(hwnd: HWND) -> Option<HMONITOR> {
+    unsafe {
+        if GetForegroundWindow() != hwnd {
+            return None;
+        }
+        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL);
+        if monitor.is_invalid() {
+            return None;
+        }
+        let mut info = MONITORINFO {
+            cbSize: u32::try_from(std::mem::size_of::<MONITORINFO>()).ok()?,
+            ..Default::default()
+        };
+        if !GetMonitorInfoW(monitor, &raw mut info).as_bool() {
+            return None;
+        }
+        let mut rect = RECT::default();
+        GetWindowRect(hwnd, &raw mut rect).ok()?;
+        let mon = info.rcMonitor;
+        // Allow a 2px tolerance for borderless fullscreen windows with DPI rounding.
+        if rect.left <= mon.left + 2
+            && rect.top <= mon.top + 2
+            && rect.right >= mon.right - 2
+            && rect.bottom >= mon.bottom - 2
+        {
+            Some(monitor)
+        } else {
+            None
+        }
+    }
+}
+
+fn is_blank(rgba: &[u8]) -> bool {
+    // Sample every 16th pixel for fast blank-frame detection on 4K buffers.
+    !rgba
+        .chunks_exact(4)
+        .step_by(16)
+        .any(|px| px[0] > 8 || px[1] > 8 || px[2] > 8)
 }
 
 struct Apartment;
@@ -195,41 +313,45 @@ struct Capture {
     closed: Arc<AtomicBool>,
     device: ID3D11Device,
     context: ID3D11DeviceContext,
+    direct: IDirect3DDevice,
     size: SizeInt32,
     target: Target,
+    mode: CaptureMode,
     last_time: i64,
-    sdr_monitor: HMONITOR,
     // Last field: COM objects release before the apartment is uninitialized.
     _apartment: Apartment,
 }
 
 impl Capture {
-    fn start(target: Target) -> Result<Self, ScreenshotError> {
+    fn start(target: Target, mode: CaptureMode) -> Result<Self, ScreenshotError> {
         Self::confirm_binding(&target)?;
         unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.map_err(|_| ScreenshotError::Unsupported)?;
         let apartment = Apartment;
-        check_sdr(HWND(target.handle as *mut _))?;
-        Self::create(target, apartment).map_err(|_| ScreenshotError::Unsupported)
+        Self::create(target, mode, apartment).map_err(|_| ScreenshotError::Unsupported)
     }
 
     fn confirm_binding(target: &Target) -> Result<(), ScreenshotError> {
         let actual = Target::inspect(target.handle)?;
-        if actual.pid != target.pid
-            || actual.created != target.created
-            || actual.title != target.title
-        {
+        if actual.pid != target.pid || actual.created != target.created {
             return Err(ScreenshotError::WindowUnavailable);
         }
         Ok(())
     }
 
-    fn create(target: Target, apartment: Apartment) -> windows::core::Result<Self> {
+    fn create(
+        target: Target,
+        mode: CaptureMode,
+        apartment: Apartment,
+    ) -> windows::core::Result<Self> {
         if !GraphicsCaptureSession::IsSupported()? {
             return Err(windows::core::Error::empty());
         }
         let hwnd = HWND(target.handle as *mut _);
         let interop = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
-        let item: GraphicsCaptureItem = unsafe { interop.CreateForWindow(hwnd)? };
+        let item: GraphicsCaptureItem = match mode {
+            CaptureMode::Window => unsafe { interop.CreateForWindow(hwnd)? },
+            CaptureMode::Monitor(monitor) => unsafe { interop.CreateForMonitor(monitor)? },
+        };
         let size = item.Size()?;
         if !valid_size(size) {
             return Err(windows::core::Error::empty());
@@ -278,30 +400,27 @@ impl Capture {
             closed,
             device,
             context,
+            direct,
             size,
             target,
+            mode,
             last_time: -1,
-            sdr_monitor: HMONITOR::default(),
             _apartment: apartment,
         })
     }
 
     fn next(&mut self) -> Result<Option<Pixels>, ScreenshotError> {
         self.target.validate()?;
+        if matches!(self.mode, CaptureMode::Monitor(_)) {
+            let hwnd = HWND(self.target.handle as *mut _);
+            if unsafe { GetForegroundWindow() } != hwnd {
+                return Err(ScreenshotError::WindowUnavailable);
+            }
+        }
         unsafe { self.device.GetDeviceRemovedReason() }
             .map_err(|_| ScreenshotError::Unsupported)?;
-        if self.item.Size().map_err(|_| ScreenshotError::Unsupported)? != self.size {
-            return Err(ScreenshotError::WindowUnavailable);
-        }
         if self.closed.load(Ordering::Acquire) {
             return Err(ScreenshotError::WindowUnavailable);
-        }
-        // Re-check SDR only when the window moves to another monitor.
-        let monitor =
-            unsafe { MonitorFromWindow(HWND(self.target.handle as *mut _), MONITOR_DEFAULTTONULL) };
-        if monitor != self.sdr_monitor {
-            check_sdr(HWND(self.target.handle as *mut _))?;
-            self.sdr_monitor = monitor;
         }
         let mut newest = None;
         for _ in 0..2 {
@@ -318,8 +437,17 @@ impl Capture {
             let size = frame
                 .ContentSize()
                 .map_err(|_| ScreenshotError::Unsupported)?;
-            if size != self.size || !valid_size(size) {
+            if !valid_size(size) {
                 return Err(ScreenshotError::WindowUnavailable);
+            }
+            if size != self.size {
+                self.size = size;
+                let _ = self.pool.Recreate(
+                    &self.direct,
+                    DirectXPixelFormat::B8G8R8A8UIntNormalized,
+                    2,
+                    size,
+                );
             }
             let time = frame
                 .SystemRelativeTime()
@@ -447,39 +575,6 @@ fn valid_size(size: SizeInt32) -> bool {
             .unwrap_or(u64::MAX)
             .saturating_mul(u64::try_from(size.Height).unwrap_or(u64::MAX))
             <= MAX_PIXELS
-}
-
-fn check_sdr(hwnd: HWND) -> Result<(), ScreenshotError> {
-    // Metadata-only output enumeration; never creates a desktop capture.
-    unsafe {
-        let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL);
-        let factory: IDXGIFactory1 =
-            CreateDXGIFactory1().map_err(|_| ScreenshotError::Unsupported)?;
-        for a in 0..16 {
-            let Ok(adapter) = factory.EnumAdapters1(a) else {
-                break;
-            };
-            for o in 0..16 {
-                let Ok(output) = adapter.EnumOutputs(o) else {
-                    break;
-                };
-                let Ok(output): windows::core::Result<IDXGIOutput6> = output.cast() else {
-                    continue;
-                };
-                let Ok(desc) = output.GetDesc1() else {
-                    continue;
-                };
-                if desc.Monitor == monitor {
-                    return if desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709 {
-                        Ok(())
-                    } else {
-                        Err(ScreenshotError::Unsupported)
-                    };
-                }
-            }
-        }
-        Err(ScreenshotError::Unsupported)
-    }
 }
 
 #[cfg(test)]

@@ -233,7 +233,7 @@ pub async fn screenshot_list_all(
         .collect())
 }
 
-/// One capture as a data URL, ready for `background-image` / `src`.
+/// One capture as a data URL, ready for `<img>` or `<video>`.
 ///
 /// The webview has no filesystem access, and granting it one for this would give
 /// it far more than the feature needs.
@@ -251,7 +251,180 @@ pub async fn screenshot_image(state: State<'_, AppState>, id: String) -> Command
         .read(&row.relative_path)
         .await
         .map_err(|err| capture_error(&err))?;
-    Ok(data_url(&bytes))
+    let mime = screenshots::mime_for_relative_path(&row.relative_path);
+    Ok(media_data_url(mime, &bytes))
+}
+
+const MAX_IMPORT_IMAGE_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_IMPORT_VIDEO_BYTES: u64 = 100 * 1024 * 1024;
+const MAX_IMPORT_BATCH: usize = 20;
+const MAX_CAPTION_CHARS: usize = 300;
+
+/// Import one or more user-selected screenshots (PNG/JPEG/WebP) or videos
+/// (MP4/WebM/MOV/MKV) into a game's local media gallery.
+///
+/// # Errors
+/// `not_found` when the game does not exist, `file_too_large` past size caps,
+/// `invalid_file` for unsupported formats, `document` on unreadable paths, or DB failure.
+#[tauri::command]
+pub async fn screenshot_import(
+    state: State<'_, AppState>,
+    game_id: String,
+    paths: Vec<String>,
+) -> CommandResult<Vec<ScreenshotCard>> {
+    let parsed_id = vn_core::ids::EntityId::parse(&game_id)?;
+    let pool = state.db().pool();
+    let Some(_) = crate::db::queries::get_game(pool, parsed_id).await? else {
+        return Err(CommandError::new("not_found", "game not found"));
+    };
+
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    if paths.len() > MAX_IMPORT_BATCH {
+        return Err(CommandError::new(
+            "invalid",
+            format!("Import at most {MAX_IMPORT_BATCH} files at once"),
+        ));
+    }
+
+    let store = ScreenshotStore::new(state.data_dir());
+    let game_key = parsed_id.to_string();
+    let mut imported = Vec::with_capacity(paths.len());
+
+    for path in paths {
+        let resolved = tauri::async_runtime::spawn_blocking(move || {
+            crate::platform::storage::resolve_document_uri(&path)
+        })
+        .await
+        .map_err(|err| CommandError::new("document", err.to_string()))?
+        .map_err(|err| CommandError::new("document", err))?;
+
+        let meta = tokio::fs::metadata(resolved.path())
+            .await
+            .map_err(|err| CommandError::new("document", err.to_string()))?;
+        if meta.len() > MAX_IMPORT_VIDEO_BYTES {
+            return Err(CommandError::new(
+                "file_too_large",
+                "File exceeds 100 MiB limit",
+            ));
+        }
+
+        let display_name = resolved.display_name().to_owned();
+        let bytes = tokio::fs::read(resolved.path())
+            .await
+            .map_err(|err| CommandError::new("document", err.to_string()))?;
+        drop(resolved);
+
+        let id = vn_core::ids::EntityId::new().to_string();
+        let captured_at = now_ms()?;
+
+        let row = if let Some(video_ext) = screenshots::detect_video_ext(&bytes, &display_name) {
+            let relative = store
+                .write_with_ext(&game_key, &id, video_ext, &bytes)
+                .await
+                .map_err(|err| capture_error(&err))?;
+            ScreenshotRow {
+                id,
+                game_id: game_key.clone(),
+                relative_path: relative,
+                width: 1280,
+                height: 720,
+                captured_at,
+                source: "imported_video".to_owned(),
+                caption: String::new(),
+            }
+        } else {
+            if bytes.len() as u64 > MAX_IMPORT_IMAGE_BYTES {
+                return Err(CommandError::new(
+                    "file_too_large",
+                    "Image exceeds 32 MiB limit",
+                ));
+            }
+            let (jpeg, width, height) = tauri::async_runtime::spawn_blocking(move || {
+                screenshots::encode_imported_image(&bytes)
+            })
+            .await
+            .map_err(|err| CommandError::new("invalid_file", err.to_string()))?
+            .map_err(|_| {
+                CommandError::new(
+                    "invalid_file",
+                    "Choose a PNG, JPEG, WebP image or MP4/WebM/MOV/MKV video",
+                )
+            })?;
+            let relative = store
+                .write(&game_key, &id, &jpeg)
+                .await
+                .map_err(|err| capture_error(&err))?;
+            ScreenshotRow {
+                id,
+                game_id: game_key.clone(),
+                relative_path: relative,
+                width: i64::from(width),
+                height: i64::from(height),
+                captured_at,
+                source: "imported_image".to_owned(),
+                caption: String::new(),
+            }
+        };
+
+        if let Err(err) = screenshots::insert(pool, &row).await {
+            store.remove(&row.relative_path).await;
+            return Err(CommandError::new("db", err.to_string()));
+        }
+        imported.push(ScreenshotCard::from(row));
+    }
+
+    Ok(imported)
+}
+
+/// Update the optional caption on a screenshot or imported video.
+///
+/// # Errors
+/// `not_found` when the capture does not exist, or DB failure.
+#[tauri::command]
+pub async fn screenshot_update_caption(
+    state: State<'_, AppState>,
+    id: String,
+    caption: String,
+) -> CommandResult<()> {
+    let trimmed: String = caption.trim().chars().take(MAX_CAPTION_CHARS).collect();
+    let updated = screenshots::update_caption(state.db().pool(), &id, &trimmed)
+        .await
+        .map_err(|err| CommandError::new("db", err.to_string()))?;
+    if !updated {
+        return Err(CommandError::new("not_found", "that screenshot is gone"));
+    }
+    Ok(())
+}
+
+/// Open a stored screenshot or imported video with the OS default viewer/player.
+///
+/// Useful when an imported video uses a codec (such as HEVC/H.265 or MKV) that
+/// the embedded WebView cannot decode natively.
+///
+/// # Errors
+/// `not_found` when the capture does not exist, `io` when the path is invalid,
+/// or `open_failed` when the OS opener rejects it.
+#[tauri::command]
+pub async fn screenshot_open_file(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> CommandResult<()> {
+    use tauri_plugin_opener::OpenerExt as _;
+
+    let row = screenshots::get(state.db().pool(), &id)
+        .await
+        .map_err(|err| CommandError::new("db", err.to_string()))?
+        .ok_or_else(|| CommandError::new("not_found", "that screenshot is gone"))?;
+    let store = ScreenshotStore::new(state.data_dir());
+    let path = store
+        .resolve(&row.relative_path)
+        .ok_or_else(|| CommandError::new("io", "the path is not a capture"))?;
+    app.opener()
+        .open_path(path.to_string_lossy().into_owned(), None::<&str>)
+        .map_err(|err| CommandError::new("open_failed", err.to_string()))
 }
 
 /// Save the image currently painted by a screenshot surface through the native picker.
@@ -382,10 +555,10 @@ fn capture_error(error: &screenshots::ScreenshotError) -> CommandError {
     CommandError::new(code, error.to_string())
 }
 
-fn data_url(bytes: &[u8]) -> String {
+fn media_data_url(mime: &str, bytes: &[u8]) -> String {
     use base64::Engine as _;
     let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
-    format!("data:image/jpeg;base64,{encoded}")
+    format!("data:{mime};base64,{encoded}")
 }
 
 fn now_ms() -> CommandResult<i64> {

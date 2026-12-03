@@ -533,7 +533,7 @@ fn underrepresented_voice_ids(voices: &[SeedSignal], unowned_vns: &[Vn]) -> Vec<
 }
 
 /// Field list per result page (cards, taste signals, descriptions); kept lean for `PAGE_RESULTS`.
-const FIELDS: &str = "title,alttitle,released,image.url,image.sexual,image.violence,length,length_minutes,rating,votecount,devstatus,description,tags.id,tags.name,tags.rating,tags.spoiler,developers.id,developers.name,staff.id,staff.name,staff.role,va.staff.id,va.staff.name";
+const FIELDS: &str = "title,alttitle,released,image.url,image.sexual,image.violence,length,length_minutes,rating,votecount,devstatus,description,tags.id,tags.name,tags.category,tags.rating,tags.spoiler,developers.id,developers.name,staff.id,staff.name,staff.role,va.staff.id,va.staff.name";
 
 /// Join candidate metadata with its evidence, then apply the requested order.
 /// VNDB supplies a bounded page in vote order for Taste; merely joining the
@@ -803,6 +803,7 @@ fn candidates_from_vns(vns: &[Vn]) -> Vec<Candidate> {
                 .map(|tag| TagWeight {
                     id: tag.id.clone(),
                     name: tag.name.clone().unwrap_or_default(),
+                    category: tag.category.clone(),
                     rating: tag.rating.unwrap_or(0.0),
                     spoiler: tag.spoiler.unwrap_or(0),
                 })
@@ -1276,6 +1277,7 @@ mod tests {
         let tag = |id: &str, name: &str, rating: f32| TagWeight {
             id: Some(id.to_owned()),
             name: name.to_owned(),
+            category: None,
             rating,
             spoiler: 0,
         };
@@ -1311,6 +1313,7 @@ mod tests {
         let tag = |id: &str, name: &str, rating: f32| TagWeight {
             id: Some(id.to_owned()),
             name: name.to_owned(),
+            category: None,
             rating,
             spoiler: 0,
         };

@@ -67,7 +67,7 @@ export function RatingPicker({
   }
 
   return (
-    <div className="rating">
+    <label className="rating">
       <input
         className="input input--rating tnum"
         inputMode="decimal"
@@ -105,6 +105,6 @@ export function RatingPicker({
           {t("detail.ratingRange")}
         </span>
       ) : null}
-    </div>
+    </label>
   );
 }

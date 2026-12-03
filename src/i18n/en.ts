@@ -43,6 +43,13 @@ export const en = {
   "reading.linkedSession":
     "This entry is linked to the reading session selected when you opened this form.",
   "reading.manualEntry": "Standalone journal entry, without a recorded session.",
+  "reading.liveHint":
+    "A session is running. New notes are written into it, so you don't have to wait for it to end.",
+  "reading.liveSession":
+    "This entry is written in the session that is running now and links to it when it ends.",
+  "reading.liveBadge": "Running session",
+  "reading.liveEnded":
+    "That session is no longer running. Close this form and add the entry again.",
   "reading.guide": "Open walkthrough",
   "reading.history": "All journal entries",
   "reading.hideHistory": "Hide entries",
@@ -650,6 +657,12 @@ export const en = {
   "routes.cancel": "Cancel",
   "routes.rename": "Rename",
   "routes.renameSave": "Save",
+  "routes.merge": "Merge",
+  "routes.remove": "Delete",
+  "routes.removeTitle": "Delete route",
+  "routes.removeConfirm":
+    "Delete \"{{name}}\"? Playtime, chapters, and endings are kept and moved to No route.",
+  "routes.removed": "Route deleted",
   "routes.mergeInto": "Same route as {{into}}",
   "routes.merged": "Merged into {{into}}",
   "routes.unlinked": "No route",
@@ -659,6 +672,22 @@ export const en = {
   "routes.empty": "No routes yet",
   "routes.emptyBody":
     "Chapters and endings appear here as you play. Add a route to group them yourself.",
+  "routes.importSeiya": "From Seiya-Saiga",
+  "routes.seiyaTitle": "Import routes from Seiya-Saiga",
+  "routes.seiyaHint":
+    "Pick route sections from the Seiya-Saiga walkthrough to add them to this game. Routes you already have are skipped.",
+  "routes.seiyaChangeGuide": "Switch guide",
+  "routes.seiyaBackToList": "Back to route list",
+  "routes.seiyaAutoFetch": "Find & fetch from Seiya-Saiga",
+  "routes.seiyaMatches": "Matching guides",
+  "routes.seiyaTranslateNames": "Translate names (Google)",
+  "routes.seiyaSelectAll": "Select all",
+  "routes.seiyaSelectNone": "Clear selection",
+  "routes.seiyaNoRoutes": "No route sections found in this walkthrough.",
+  "routes.seiyaAlreadyAdded": "Already added",
+  "routes.seiyaImportConfirm": "Import {{count}} route(s)",
+  "routes.seiyaImporting": "Importing...",
+  "routes.seiyaImported": "Imported {{count}} route(s) from Seiya-Saiga",
   "endings.mark": "Mark reached",
   "endings.unmark": "Unmark",
   "endings.removed": "Ending removed",
@@ -891,6 +920,19 @@ export const en = {
   "stats.gamesTracked": "Games with recorded time",
   "stats.awayTime": "Recorded away time",
   "stats.byStatus": "By status",
+  "stats.chartStatus": "Library by status",
+  "stats.chartPlaytimeShare": "Playtime share",
+  "stats.chartMonthlyTrend": "Monthly reading trend",
+  "stats.chartWeekday": "Reading by weekday",
+  "stats.chartRatingDist": "Score distribution",
+  "stats.chartOther": "Other ({{count}})",
+  "stats.chartTotalVns": "Total VNs",
+  "stats.chartTotalHours": "Total",
+  "stats.chartAvgRating": "Avg {{value}}",
+  "stats.chartNoRatings": "Rate a few visual novels to see your score distribution.",
+  "stats.chartNoActivity": "No reading sessions recorded in this period yet.",
+  "stats.chartGamesCount_one": "{{count}} VN",
+  "stats.chartGamesCount_other": "{{count}} VNs",
   "stats.heatmap": "Play days, last 12 months",
   "stats.heatmapLegend": "Less",
   "stats.heatmapLegendMore": "More",
@@ -1278,6 +1320,11 @@ export const en = {
   "settings.presenceButtonNumber": "Button {{number}}",
   "settings.presenceButtonLabel": "Button label",
   "settings.presenceButtonUrl": "Button URL",
+  "settings.presenceButtonUrlInvalid": "URL must start with https:// or http:// (or use a token like {vndb_url}).",
+  "settings.presenceButtonsSwap": "Swap 1 & 2",
+  "settings.presenceButtonPresetVndb": "Fill VNDB",
+  "settings.presenceButtonPresetList": "Fill VNDB list",
+  "settings.presenceButtonClear": "Clear",
   "settings.presenceMyVndbLink": "Your VNDB profile",
   "settings.presenceMyVndbLinkHint":
     "Your profile URL, e.g. https://vndb.org/u123456. Shown as the second button.",
@@ -1433,74 +1480,13 @@ export const en = {
   "tray.show": "Show VN Asyik",
   "tray.hide": "Hide to tray",
   "tray.quit": "Quit",
-  "nav.guide": "Guide",
   "nav.presence": "Discord",
   "presence.title": "Discord Rich Presence",
   "presence.sub":
     "What your Discord profile shows while you read. Only the open game leaves this machine.",
-  // The guide is written for the build it ships with, so the screenshots and the
-  // text cannot drift apart without someone noticing.
-  "guide.title": "VN Asyik guide",
-  "guide.intro":
-    "Everything this app does, shown with screenshots of the version you are running.",
-  "guide.library.title": "Library",
-  "guide.library.body": "Every game you imported, with its cover, status and playtime.",
-  "guide.library.p1": "Search, filter by status and sort; results update as you type.",
-  "guide.library.p2":
-    "Three views: Grid, List and Shelf. All virtualized, so thousands of titles still scroll smoothly.",
-  "guide.library.p3": "Explicit art stays blurred until you ask to see a cover.",
-  "guide.tracking.title": "Playtime tracking",
-  "guide.tracking.body":
-    "Time counts while the game window is in front and you are not away.",
-  "guide.tracking.p1":
-    "Automatic tracking on: only focused time counts, and idle time is filed as away per the idle-detection threshold.",
-  "guide.tracking.p2":
-    "Automatic tracking off: every second the game runs counts, away time included; the session stops when the game closes and is not continued.",
-  "guide.tracking.p3":
-    "Scan a folder, then map an executable to a game. Nothing is guessed.",
-  "guide.chapters.title": "Routes, chapters and endings",
-  "guide.chapters.body":
-    "Siglus engines write the chapter into the window title, and the app reads it: a date, a day number or a chapter number, full-width characters included.",
-  "guide.chapters.p1":
-    "The manual timer counts the same way playtime does, and stops by itself when the game closes.",
-  "guide.chapters.p2":
-    "Routes and endings are yours to name; a detected chapter and a manual one can be joined with the offered merge.",
-  "guide.chapters.p3":
-    "If your game writes another shape, use a custom pattern (regex) in Settings, Tracking.",
-  "guide.game.title": "Start from the app",
-  "guide.game.body":
-    "The Play button launches a mapped game and binds that process to it immediately.",
-  "guide.game.p1":
-    "When a Locale Emulator profile is chosen, the game starts through it.",
-  "guide.game.p2": "Once the game runs, the chapter is read from its window title.",
-  "guide.game.p3":
-    "One game is one running session; pressing Play twice does not double the time.",
-  "guide.stats.title": "Stats",
-  "guide.stats.body":
-    "Playtime by game, route and month, computed from the stored sessions.",
-  "guide.stats.p1": "Active time and away time are tracked separately.",
-  "guide.stats.p2": "A session under a minute is still shown in seconds.",
-  "guide.stats.p3":
-    "The range can be changed; figures without underlying data display as not recorded.",
-  "guide.discover.title": "Discover",
-  "guide.discover.body":
-    "Browse VNDB suggestions matched against your library's themes, studios, writers, artists and voice actors.",
-  "guide.discover.p1":
-    "Computed directly from your local library ratings and VNDB metadata, with no API key.",
-  "guide.discover.p2":
-    "Filter by length, rating, release window, language, popularity and source category.",
-  "guide.discover.p3":
-    "Each suggestion explains which themes, creators or voice actors matched.",
-  "guide.settings.title": "Settings",
-  "guide.settings.body":
-    "Theme, language, artwork concealment, idle detection, and reading chapters from window titles.",
-  "guide.settings.p1":
-    "Indonesian and English are available; the tray menu follows the chosen language.",
-  "guide.settings.p2":
-    "Backup and transfer use one .vn-asyik-library file with conflict review.",
-  "guide.settings.p3": "VNDB and folder sync are optional. There is no telemetry.",
-  "guide.footer":
-    "Press Ctrl+K anywhere for the command palette: jump screens, find a title, or hide the app to the tray.",
+  "presence.sectionText": "Text & templates",
+  "presence.sectionMedia": "Artwork & icons",
+  "presence.sectionBehavior": "Buttons & behavior",
   "palette.close": "Close",
 
   "common.close": "Close",
@@ -1665,8 +1651,29 @@ export const en = {
   "screenshot.alt": "Screenshot from {{date}}",
   "screenshot.capturedAt": "Captured {{date}}",
   "screenshot.source.windows_window": "game window",
+  "screenshot.source.windows_fullscreen": "fullscreen game",
   "screenshot.source.android_screen": "whole screen",
   "screenshot.source.android_projection": "Android screen sharing",
+  "screenshot.source.imported_image": "imported photo",
+  "screenshot.source.imported_video": "imported video",
+  "screenshot.import": "Import photo / video",
+  "screenshot.importing": "Importing…",
+  "screenshot.importPickTitle": "Choose screenshots or videos",
+  "screenshot.importFilter": "Photos and videos",
+  "screenshot.imported_one": "1 item imported",
+  "screenshot.imported_other": "{{count}} items imported",
+  "screenshot.filterAll": "All",
+  "screenshot.filterPhotos": "Photos",
+  "screenshot.filterVideos": "Videos",
+  "screenshot.videoBadge": "Video",
+  "screenshot.previous": "Previous item",
+  "screenshot.next": "Next item",
+  "screenshot.captionPlaceholder": "Add a caption for this scene…",
+  "screenshot.captionSave": "Save caption",
+  "screenshot.captionSaved": "Caption saved",
+  "screenshot.openExternal": "Open in system player",
+  "screenshot.videoCodecHint":
+    "This video's codec (such as HEVC/H.265 or MKV) cannot render in the built-in player. Use \"Open in system player\" below.",
   "screenshot.error.screenshot_cancelled": "Screen sharing was cancelled.",
   "screenshot.error.screenshot_notifications":
     "Allow VN Asyik notifications in Android Settings so the Capture and Cancel actions are available.",

@@ -244,27 +244,25 @@ export function SyncScreen() {
   const summary = pull ? summarize(pull) : null;
 
   return (
-    <div style={{ display: "grid", gap: "var(--space-5)", maxWidth: "72ch" }}>
+    <div className="sync-screen">
       {error ? (
-        <p role="alert" style={{ color: "var(--danger)", fontSize: 12 }}>
+        <p className="notice notice--danger" role="alert">
           {error}
         </p>
       ) : null}
 
       <Card>
         <CardHeader title={t("sync.title")} />
-        <p className="body" style={{ marginBottom: "var(--space-4)" }}>
-          {t("sync.intro")}
-        </p>
+        <p className="card__intro">{t("sync.intro")}</p>
 
         {!status.storage_supported ? (
-          <p className="body" style={{ color: "var(--warning)" }}>
+          <p className="notice notice--warn" role="status">
             {t("sync.tokenUnsupported")}
           </p>
         ) : account ? (
-          <div style={{ display: "grid", gap: "var(--space-3)" }}>
+          <div className="sync-stack">
             <p className="h3">{t("sync.connectedAs", { username: account.username })}</p>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <div className="sync-actions">
               <Chip selected={account.permissions.includes("listread")}>
                 {t("sync.permRead")}
               </Chip>
@@ -289,7 +287,7 @@ export function SyncScreen() {
                   : t("sync.never")}
               </span>
             </div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <div className="sync-actions">
               <Button
                 variant="primary"
                 onClick={() => void runPull()}

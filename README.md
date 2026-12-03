@@ -5,8 +5,6 @@ Windows, Android and Linux (Beta). Your collection stays on your device and work
 
 **English** · [Bahasa Indonesia](README.id.md)
 
-![VN Asyik library with game covers and playtime](src/assets/guide/library.jpg)
-
 ## Download
 
 Get the latest prerelease from [GitHub Releases](https://github.com/Atho64/VN-Asyik/releases).
@@ -14,8 +12,6 @@ Get the latest prerelease from [GitHub Releases](https://github.com/Atho64/VN-As
 - Windows: `.exe` or `.msi` installer. Both are unsigned, so SmartScreen may show a warning.
 - Android: the signed `app-universal-release.apk`.
 - Linux (Beta): `.AppImage`. Make it executable, then run it.
-
-Open **Guide** inside the app for setup help.
 
 ## Features
 

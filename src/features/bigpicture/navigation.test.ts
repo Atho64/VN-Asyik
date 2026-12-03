@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { moveFor, nextIndex, readPad } from "./navigation";
+import {
+  INITIAL_WHEEL_STATE,
+  moveFor,
+  nextIndex,
+  readPad,
+  wheelMove,
+} from "./navigation";
 
 describe("big picture movement", () => {
   it("maps arrows, WASD and the jump keys", () => {
@@ -87,5 +93,43 @@ describe("gamepad reading", () => {
     expect(readPad([pad([1])]).button).toBe("b");
     expect(readPad([null, undefined]).button).toBeNull();
     expect(readPad([]).move).toBeNull();
+  });
+});
+
+describe("wheelMove", () => {
+  it("steps immediately on a discrete mouse wheel notch and respects cooldown", () => {
+    const first = wheelMove(
+      { deltaX: 0, deltaY: 100, deltaMode: 0, now: 1000 },
+      INITIAL_WHEEL_STATE,
+    );
+    expect(first.move).toEqual({ kind: "step", delta: 1 });
+
+    // Within cooldown, momentum events do not double-step.
+    const duringCooldown = wheelMove(
+      { deltaX: 0, deltaY: 100, deltaMode: 0, now: 1040 },
+      first.state,
+    );
+    expect(duringCooldown.move).toBeNull();
+
+    // After cooldown, the next notch steps backward cleanly.
+    const next = wheelMove(
+      { deltaX: 0, deltaY: -100, deltaMode: 0, now: 1120 },
+      duringCooldown.state,
+    );
+    expect(next.move).toEqual({ kind: "step", delta: -1 });
+  });
+
+  it("accumulates small trackpad deltas and handles horizontal scrolling", () => {
+    const first = wheelMove(
+      { deltaX: 25, deltaY: 2, deltaMode: 0, now: 500 },
+      INITIAL_WHEEL_STATE,
+    );
+    expect(first.move).toBeNull();
+
+    const second = wheelMove(
+      { deltaX: 25, deltaY: 2, deltaMode: 0, now: 520 },
+      first.state,
+    );
+    expect(second.move).toEqual({ kind: "step", delta: 1 });
   });
 });

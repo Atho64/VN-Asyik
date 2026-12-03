@@ -393,7 +393,7 @@ export function TrackingScreen() {
                     (!usageAccess?.applicable || entry.runner_kind !== "custom") ? (
                       <span
                         className="chip"
-                        style={{ fontSize: "var(--font-size-xs)", padding: "2px 6px" }}
+                        style={{ fontSize: "var(--text-xs)", padding: "2px 6px" }}
                       >
                         {entry.runner_kind.toUpperCase()}
                       </span>

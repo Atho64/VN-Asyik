@@ -54,6 +54,9 @@ pub struct TrackingStatus {
     pub afk_ms: i64,
     /// Chapter, when the adapter knows one.
     pub chapter_id: Option<String>,
+    /// Session the open run will be saved as: the manual timer's when it owns the game,
+    /// otherwise the detected run's. Lets the journal link notes before the session ends.
+    pub session_id: Option<String>,
     /// Running processes that match a known executable but are not tracked yet.
     pub candidates: Vec<ProcessCandidate>,
 }
@@ -153,6 +156,8 @@ struct RunSnapshot {
     active_ms: i64,
     afk_ms: i64,
     chapter_id: Option<EntityId>,
+    /// Session id of the open automatic run, which play_sessions only gets on close.
+    session_id: Option<EntityId>,
     phase: Phase,
 }
 
@@ -165,6 +170,7 @@ impl Default for RunSnapshot {
             active_ms: 0,
             afk_ms: 0,
             chapter_id: None,
+            session_id: None,
             phase: Phase::Idle,
         }
     }
@@ -450,7 +456,29 @@ impl TrackingService {
                 .as_ref()
                 .map_or(snapshot.chapter_id, |run| run.chapter_id)
                 .map(|id| id.to_string()),
+            session_id: manual
+                .as_ref()
+                .map(|run| run.session_id)
+                .or(snapshot.session_id)
+                .map(|id| id.to_string()),
             candidates,
+        }
+    }
+
+    /// The session game_id is currently being saved as, when a run is open for it.
+    pub async fn live_session_id(&self, game_id: EntityId) -> Option<EntityId> {
+        if let Some(run) = self
+            .manual_state()
+            .await
+            .filter(|run| run.game_id == game_id)
+        {
+            return Some(run.session_id);
+        }
+        let snapshot = self.snapshot.read().await;
+        if snapshot.game_id == Some(game_id) {
+            snapshot.session_id
+        } else {
+            None
         }
     }
 
@@ -601,6 +629,7 @@ impl TrackingService {
             snapshot.game_id = tracker.target().map(|target| target.game_id);
             snapshot.exe_path = tracker.target().map(|target| target.exe_path.clone());
             snapshot.pid = tracker.target().map(|target| target.pid);
+            snapshot.session_id = tracker.peek(now).map(|open| open.session_id);
             if let Some(open) = tracker.peek(now) {
                 snapshot.active_ms = open.active_ms;
                 snapshot.afk_ms = open.afk_ms;
@@ -943,7 +972,7 @@ impl TrackingService {
             return Ok(());
         }
         let segment = vn_core::tracker::Segment {
-            session_id: EntityId::new(),
+            session_id: run.session_id,
             game_id: run.game_id,
             chapter_id: run.chapter_id,
             route_id: run.route_id,
@@ -1081,6 +1110,7 @@ impl TrackingService {
             snapshot.active_ms = 0;
             snapshot.afk_ms = 0;
             snapshot.chapter_id = None;
+            snapshot.session_id = None;
         }
         Ok(segments)
     }

@@ -741,6 +741,10 @@ async fn collect_screenshots(
     let store = crate::screenshots::ScreenshotStore::new(data_dir);
     let mut out = Vec::with_capacity(rows.len());
     for row in rows {
+        // Imported videos stay local and are excluded from JSON backups to avoid huge files.
+        if row.source == "imported_video" {
+            continue;
+        }
         // Derived, not stored: `write` uses the same rule, so the path cannot
         // drift from the file the capture was saved under.
         let relative = crate::screenshots::ScreenshotStore::relative(&row.game_id, &row.id);

@@ -70,6 +70,33 @@ export function ReadingCard({
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const sessionRequest = useRef(0);
+  const [liveSessionId, setLiveSessionId] = useState<string | null>(null);
+
+  // The open run for this game, so a note can be written before the session ends.
+  useEffect(() => {
+    let alive = true;
+    const poll = () => {
+      if (document.visibilityState === "hidden") return;
+      void Promise.resolve()
+        .then(() => api.trackingStatus())
+        .then((status) => {
+          if (!alive) return;
+          const live = status.game_id === gameId && status.phase !== "idle";
+          setLiveSessionId(live ? (status.session_id ?? null) : null);
+        })
+        .catch(() => {
+          if (alive) setLiveSessionId(null);
+        });
+    };
+    poll();
+    const timer = window.setInterval(poll, 5000);
+    window.addEventListener("focus", poll);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", poll);
+    };
+  }, [gameId]);
 
   const loadSession = useCallback(
     (offset = 0) => {
@@ -181,6 +208,16 @@ export function ReadingCard({
     };
   }, [load, sessionVersion]);
 
+  // When the run ends, its notes are linked to the saved session: show them as such.
+  const hadLive = useRef<string | null>(null);
+  useEffect(() => {
+    if (hadLive.current && hadLive.current !== liveSessionId) {
+      void load();
+      void loadSession();
+    }
+    hadLive.current = liveSessionId;
+  }, [liveSessionId, load, loadSession]);
+
   const latest = data?.latestSession;
   const latestEntry = data?.entries[0];
   const reload = (offset = 0) => {
@@ -203,7 +240,10 @@ export function ReadingCard({
   const edit = (entry?: ReadingEntry) => {
     if (!entry && selectedSessionId && (!selected || sessionLoading || sessionError))
       return;
-    const target = selectedSessionId ? selected?.session : latest;
+    // A new note from the card (not from a past session's sheet) goes into the run that
+    // is open right now, if there is one.
+    const live = !entry && !selectedSessionId ? liveSessionId : null;
+    const target = live ? undefined : selectedSessionId ? selected?.session : latest;
     setFormError(null);
     setSaved(false);
     setDraftPlayedAt(entry ? entry.played_at : (target?.endedAt ?? null));
@@ -212,6 +252,7 @@ export function ReadingCard({
       expected_updated_at: entry?.meta.updated_at ?? null,
       game_id: gameId,
       session_id: entry ? entry.session_id : (target?.id ?? null),
+      live_session_id: entry ? (entry.live_session_id ?? null) : live,
       note: entry?.note ?? "",
       save_slot: entry?.save_slot ?? "",
       route_name: entry?.route_name ?? target?.routeName ?? "",
@@ -268,7 +309,9 @@ export function ReadingCard({
       setFormError(
         caught instanceof IpcError && caught.code === "reading_conflict"
           ? t("reading.conflict")
-          : t("reading.saveError"),
+          : caught instanceof IpcError && caught.code === "live_session_ended"
+            ? t("reading.liveEnded")
+            : t("reading.saveError"),
       );
     } finally {
       saving.current = false;
@@ -283,6 +326,9 @@ export function ReadingCard({
 
   const entryBody = (entry: ReadingEntry) => (
     <>
+      {entry.live_session_id && !entry.session_id && (
+        <p className="caption reading__live-badge">{t("reading.liveBadge")}</p>
+      )}
       {entry.photo_image_id && (
         <JournalPhoto vnId={vnId} imageId={entry.photo_image_id} title={title} />
       )}
@@ -314,11 +360,16 @@ export function ReadingCard({
 
   const entryActions = (entry: ReadingEntry) => (
     <div className="reading__entry-actions">
-      <Button variant="ghost" onClick={() => edit(entry)}>
+      <Button
+        variant="secondary"
+        className="reading__action-btn"
+        onClick={() => edit(entry)}
+      >
         {t("reading.edit")}
       </Button>
       <Button
         variant="ghost"
+        className="reading__action-btn reading__action-btn--danger"
         onClick={() => {
           setFormError(null);
           setDeleting(entry);
@@ -353,6 +404,11 @@ export function ReadingCard({
               {t("reading.retry")}
             </Button>
           </div>
+        )}
+        {liveSessionId && !selectedSessionId && (
+          <p className="caption reading__live" role="status">
+            {t("reading.liveHint")}
+          </p>
         )}
         {data && (
           <>
@@ -406,11 +462,16 @@ export function ReadingCard({
               </div>
             </div>
             <div className="reading__actions">
-              <button type="button" className="reading__guide" onClick={onWalkthrough}>
-                {t("reading.guide")}
-              </button>
               <Button
-                variant="ghost"
+                variant="secondary"
+                className="reading__footer-btn"
+                onClick={onWalkthrough}
+              >
+                {t("reading.guide")}
+              </Button>
+              <Button
+                variant="secondary"
+                className="reading__footer-btn"
                 onClick={() => setExportOpen(true)}
                 disabled={data.entries.length === 0}
               >
@@ -418,7 +479,8 @@ export function ReadingCard({
               </Button>
               {(data.entries.length > 1 || data.hasMore) && (
                 <Button
-                  variant="ghost"
+                  variant="secondary"
+                  className="reading__footer-btn"
                   aria-expanded={historyOpen}
                   onClick={() => setHistoryOpen(!historyOpen)}
                 >
@@ -652,7 +714,11 @@ export function ReadingCard({
               )}
             </div>
             <p className="caption">
-              {draft.session_id ? t("reading.linkedSession") : t("reading.manualEntry")}
+              {draft.session_id
+                ? t("reading.linkedSession")
+                : draft.live_session_id
+                  ? t("reading.liveSession")
+                  : t("reading.manualEntry")}
             </p>
             {draftPlayedAt !== null && (
               <p className="caption">

@@ -14,10 +14,41 @@ pub struct TagWeight {
     #[serde(default)]
     pub id: Option<String>,
     pub name: String,
+    /// VNDB tag category (`cont`, `ero`, `tech`), when known.
+    #[serde(default)]
+    pub category: Option<String>,
     /// VNDB weight (0 to 3) for how strongly this tag defines the work.
     pub rating: f32,
     /// VNDB spoiler level: 0 none, 1 mild, 2 major (> 0 excluded).
     pub spoiler: u8,
+}
+
+/// Minimum VNDB rating (0..3) for a content/ero tag to count as a taste signal.
+pub const CONTENT_TAG_MIN_RATING: f32 = 2.0;
+
+impl TagWeight {
+    /// Whether this tag describes the reader's taste rather than medium boilerplate
+    /// or a plot spoiler.
+    ///
+    /// When `category` is present from VNDB:
+    /// - `"tech"` tags (`ADV`, `Multiple Endings`, `Built-in Encyclopedia`) are
+    ///   always excluded as medium boilerplate, regardless of rating.
+    /// - `"cont"` / `"ero"` tags count from [`CONTENT_TAG_MIN_RATING`] (`2.0`)
+    ///   upward, so games with moderate VNDB vote counts are not dropped.
+    ///
+    /// When `category` is absent (legacy rows or fixtures), falls back to
+    /// [`BOILERPLATE_BELOW`].
+    #[must_use]
+    pub fn is_taste_signal(&self) -> bool {
+        if self.spoiler != 0 {
+            return false;
+        }
+        match self.category.as_deref() {
+            Some("tech") => false,
+            Some(_) => self.rating >= CONTENT_TAG_MIN_RATING,
+            None => self.rating >= BOILERPLATE_BELOW,
+        }
+    }
 }
 
 /// One named person or company identified by its stable VNDB id (`p8`, `s123`),
@@ -125,10 +156,7 @@ pub fn profile(games: &[ProfiledGame]) -> TasteProfile {
         .collect::<Vec<_>>();
 
     for game in games {
-        let has_tags = game
-            .tags
-            .iter()
-            .any(|tag| tag.spoiler == 0 && tag.rating >= BOILERPLATE_BELOW);
+        let has_tags = game.tags.iter().any(TagWeight::is_taste_signal);
         if has_tags {
             usable.push(game);
         } else {
@@ -140,9 +168,9 @@ pub fn profile(games: &[ProfiledGame]) -> TasteProfile {
     for game in &usable {
         let mut seen_here: Vec<&str> = Vec::new();
         for tag in &game.tags {
-            // Spoiler tags reveal plot, and low-rated tags describe the medium
+            // Spoiler tags reveal plot, and technical/low-rated tags describe the medium
             // rather than the reader's preference.
-            if tag.spoiler != 0 || tag.rating < BOILERPLATE_BELOW {
+            if !tag.is_taste_signal() {
                 continue;
             }
             // One game counts once per tag, however many times it lists it.
@@ -193,6 +221,7 @@ mod tests {
         TagWeight {
             id: None,
             name: name.to_owned(),
+            category: None,
             rating,
             spoiler: 0,
         }
@@ -202,6 +231,7 @@ mod tests {
         TagWeight {
             id: None,
             name: name.to_owned(),
+            category: None,
             rating: 2.5,
             spoiler: 2,
         }
@@ -457,5 +487,41 @@ mod tests {
         let built = profile(&games);
         let names: Vec<&str> = built.themes.iter().map(|t| t.name.as_str()).collect();
         assert!(names.contains(&"Rare"), "got {names:?}");
+    }
+
+    #[test]
+    fn content_tags_rated_at_least_two_count_while_tech_tags_stay_excluded() {
+        let content = |name: &str, rating: f32| TagWeight {
+            id: None,
+            name: name.to_owned(),
+            category: Some("cont".to_owned()),
+            rating,
+            spoiler: 0,
+        };
+        let tech = |name: &str, rating: f32| TagWeight {
+            id: None,
+            name: name.to_owned(),
+            category: Some("tech".to_owned()),
+            rating,
+            spoiler: 0,
+        };
+        let games = vec![
+            game(
+                "1",
+                "Haruoto Alice * Gram",
+                vec![content("Magic", 2.5), tech("ADV", 3.0)],
+            ),
+            game(
+                "2",
+                "Another VN",
+                vec![content("Magic", 2.4), tech("ADV", 3.0)],
+            ),
+        ];
+        let built = profile(&games);
+        assert_eq!(built.considered, 2);
+        assert!(built.undetermined.is_empty());
+        let names: Vec<&str> = built.themes.iter().map(|t| t.name.as_str()).collect();
+        assert!(names.contains(&"Magic"), "got {names:?}");
+        assert!(!names.contains(&"ADV"), "tech tags must be excluded");
     }
 }

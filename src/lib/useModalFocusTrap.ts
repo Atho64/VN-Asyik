@@ -14,6 +14,11 @@ export function useModalFocusTrap(
   initialFocusRef?: RefObject<HTMLElement | null>,
 ): void {
   const previouslyFocused = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -27,7 +32,7 @@ export function useModalFocusTrap(
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== "Tab" || !panel) return;
@@ -52,5 +57,5 @@ export function useModalFocusTrap(
       document.removeEventListener("keydown", onKeyDown);
       previouslyFocused.current?.focus();
     };
-  }, [initialFocusRef, onClose, open, panelRef]);
+  }, [initialFocusRef, open, panelRef]);
 }

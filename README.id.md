@@ -6,8 +6,6 @@ internet.
 
 [English](README.md) · **Bahasa Indonesia**
 
-![Koleksi VN Asyik dengan kover game dan waktu baca](src/assets/guide/library.jpg)
-
 ## Unduh
 
 Ambil prarilis terbaru di [GitHub Releases](https://github.com/Atho64/VN-Asyik/releases).
@@ -16,8 +14,6 @@ Ambil prarilis terbaru di [GitHub Releases](https://github.com/Atho64/VN-Asyik/r
   mungkin menampilkan peringatan.
 - Android: `app-universal-release.apk` yang sudah ditandatangani.
 - Linux (Beta): `.AppImage`. Beri izin eksekusi, lalu jalankan.
-
-Buka **Panduan** di dalam aplikasi untuk bantuan pengaturan.
 
 ## Fitur
 

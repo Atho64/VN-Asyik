@@ -350,13 +350,57 @@ pub async fn remove_executable(
     Ok(())
 }
 
-/// Every executable mapping matching a process path or name.
+/// Parent directory of a normalized forward-slash path (lowercase, no trailing slash).
+fn parent_dir_normalized(path: &str) -> Option<String> {
+    let normalized = crate::platform::probe::normalize_path(path);
+    let trimmed = normalized.trim_end_matches('/');
+    let (parent, _) = trimmed.rsplit_once('/')?;
+    let parent = parent.trim_end_matches('/');
+    if parent.is_empty() {
+        return None;
+    }
+    Some(parent.to_owned())
+}
+
+/// System/root directories where multiple unrelated programs live side by side,
+/// so folder-based matching must never treat them as a single game's folder.
+fn is_generic_dir(dir: &str) -> bool {
+    let d = dir.trim_end_matches('/');
+    // Drive roots like "c:" or single-segment roots like "/bin".
+    if d.len() <= 2 && d.ends_with(':') {
+        return true;
+    }
+    matches!(
+        d,
+        "/bin"
+            | "/usr/bin"
+            | "/usr/local/bin"
+            | "/opt"
+            | "c:/windows"
+            | "c:/windows/system32"
+            | "c:/windows/syswow64"
+            | "c:/program files"
+            | "c:/program files (x86)"
+    )
+}
+
+/// Every executable mapping matching a process path, game folder, or name.
+///
+/// When the running process's full `exe_path` is known:
+/// 1. Exact normalized `exe_path` matches win immediately.
+/// 2. If a single native game owns mappings in the exact same non-generic folder,
+///    other executables launched from that same folder (e.g. `Start.exe` -> `SiglusEngine.exe`)
+///    attribute to that game.
+/// 3. Name-only fallback only matches rows that have no explicit `exe_path` (so two
+///    different VNs sharing `SiglusEngine.exe` in different folders never cross-match).
 pub async fn executables_for_process(
     pool: &SqlitePool,
     exe_path: Option<&str>,
     exe_name: &str,
 ) -> Result<Vec<GameExecutable>, DbError> {
-    if let Some(path) = exe_path {
+    if let Some(path) = exe_path
+        && !path.trim().is_empty()
+    {
         let normalized = crate::platform::probe::normalize_path(path);
         // Join `games` so soft-deleted games stop accruing unshown sessions
         // while keeping executable rows across restore.
@@ -374,10 +418,58 @@ pub async fn executables_for_process(
         if !rows.is_empty() {
             return Ok(rows.into_iter().map(GameExecutable::from).collect());
         }
+
+        // Folder match: catches launchers that spawn an engine binary (e.g. SiglusEngine.exe)
+        // inside the same VN folder, provided only one live game owns that folder.
+        if let Some(dir) = parent_dir_normalized(path)
+            && !is_generic_dir(&dir)
+        {
+            let native_rows: Vec<ExecutableRow> = sqlx::query_as(
+                "SELECT ge.id, ge.game_id, ge.exe_name, ge.exe_path, ge.enabled, ge.runner_kind, ge.launch_target, ge.title_match, ge.extra_args \
+                 FROM game_executables ge \
+                 JOIN games g ON g.id = ge.game_id AND g.deleted = 0 \
+                 WHERE ge.deleted = 0 AND ge.enabled = 1 \
+                   AND ge.runner_kind = 'native' \
+                   AND ge.exe_path IS NOT NULL AND trim(ge.exe_path) != ''",
+            )
+            .fetch_all(pool)
+            .await?;
+            let same_folder: Vec<GameExecutable> = native_rows
+                .into_iter()
+                .map(GameExecutable::from)
+                .filter(|row| {
+                    row.exe_path
+                        .as_deref()
+                        .and_then(parent_dir_normalized)
+                        .as_deref()
+                        == Some(dir.as_str())
+                })
+                .collect();
+            if let Some(first) = same_folder.first() {
+                let single_game = same_folder.iter().all(|row| row.game_id == first.game_id);
+                if single_game {
+                    return Ok(same_folder);
+                }
+            }
+        }
+
+        // Path is known: only fall back to name-only mappings that did NOT pin a
+        // different folder path (and shared-host runners matched by exe_name + title).
+        let rows: Vec<ExecutableRow> = sqlx::query_as(
+            "SELECT ge.id, ge.game_id, ge.exe_name, ge.exe_path, ge.enabled, ge.runner_kind, ge.launch_target, ge.title_match, ge.extra_args \
+             FROM game_executables ge \
+             JOIN games g ON g.id = ge.game_id AND g.deleted = 0 \
+             WHERE ge.exe_name = ? AND ge.deleted = 0 AND ge.enabled = 1 \
+               AND (ge.exe_path IS NULL OR trim(ge.exe_path) = '' OR ge.runner_kind != 'native')",
+        )
+        .bind(exe_name.to_lowercase())
+        .fetch_all(pool)
+        .await?;
+
+        return Ok(rows.into_iter().map(GameExecutable::from).collect());
     }
 
-    // Same join as the path query: a name match must not resurrect a deleted
-    // game either.
+    // Running process path unavailable: fall back to executable name across all live mappings.
     let rows: Vec<ExecutableRow> = sqlx::query_as(
         "SELECT ge.id, ge.game_id, ge.exe_name, ge.exe_path, ge.enabled, ge.runner_kind, ge.launch_target, ge.title_match, ge.extra_args \
          FROM game_executables ge \
@@ -392,7 +484,7 @@ pub async fn executables_for_process(
 }
 
 /// Find the game an executable belongs to, disambiguating by window caption
-/// when one or more games use a shared-host emulator.
+/// when one or more games use a shared-host emulator or set an explicit `title_match`.
 pub async fn game_for_executable_with_title(
     pool: &SqlitePool,
     exe_path: Option<&str>,
@@ -404,7 +496,12 @@ pub async fn game_for_executable_with_title(
         return Ok(None);
     }
 
-    if candidates.len() == 1 && candidates[0].runner_kind == "native" {
+    let has_explicit_title_filter = candidates[0]
+        .title_match
+        .as_deref()
+        .is_some_and(|text| !text.trim().is_empty());
+    if candidates.len() == 1 && candidates[0].runner_kind == "native" && !has_explicit_title_filter
+    {
         return Ok(Some(candidates[0].clone()));
     }
 
@@ -653,6 +750,17 @@ pub async fn promote_pending_session(
         .bind(segment.session_id.to_string())
         .execute(&mut *tx)
         .await?;
+
+    // Notes written while this session was still running can reference it now.
+    crate::db::reading::link_live_entries(
+        &mut *tx,
+        segment.game_id,
+        segment.session_id,
+        segment.ended_at,
+        device,
+        now,
+    )
+    .await?;
 
     tx.commit().await?;
     Ok(())
@@ -1430,6 +1538,57 @@ mod tests {
             .await
             .expect("lookup")
             .expect("found");
+        assert_eq!(found.game_id, game_id.to_string());
+    }
+
+    #[tokio::test]
+    async fn same_exe_name_in_a_different_folder_is_not_cross_attributed() {
+        let (db, device, game_id) = fixture().await;
+        add_executable(
+            db.pool(),
+            &device,
+            now(),
+            game_id,
+            "D:/Games/Summer Pockets/SiglusEngine.exe",
+        )
+        .await
+        .expect("add");
+
+        // Opening another VN's SiglusEngine.exe from a different folder must not
+        // falsely attribute playtime to Summer Pockets.
+        let found = game_for_executable(
+            db.pool(),
+            Some("D:/Games/Rewrite/SiglusEngine.exe"),
+            "SiglusEngine.exe",
+        )
+        .await
+        .expect("lookup");
+        assert!(found.is_none());
+    }
+
+    #[tokio::test]
+    async fn different_exe_in_the_same_game_folder_matches_that_game() {
+        let (db, device, game_id) = fixture().await;
+        add_executable(
+            db.pool(),
+            &device,
+            now(),
+            game_id,
+            "D:/Games/Rewrite/Start.exe",
+        )
+        .await
+        .expect("add");
+
+        // A launcher in D:/Games/Rewrite/ spawning SiglusEngine.exe in the same folder
+        // attributes cleanly to Rewrite by folder.
+        let found = game_for_executable(
+            db.pool(),
+            Some("D:/Games/Rewrite/SiglusEngine.exe"),
+            "SiglusEngine.exe",
+        )
+        .await
+        .expect("lookup")
+        .expect("folder match");
         assert_eq!(found.game_id, game_id.to_string());
     }
 

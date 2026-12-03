@@ -28,6 +28,41 @@
   gap: var(--space-2);
 }
 
+.appearance__editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--surface-1);
+}
+
+.appearance__range-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.appearance__range-val {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.appearance__range {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.appearance__checkbox {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
 /* Align label, swatch, and hex columns across rows inside the theme grid (the accent row stays inline). */
 .appearance__tokens .appearance__picker {
   display: grid;
@@ -35,6 +70,10 @@
   align-items: center;
   gap: var(--space-2);
   width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-elevated);
 }
 
 /* Compounded with .settings__control to beat its later display: flex declaration; min(18rem, 100%) prevents horizontal overflow on narrow windows. */
@@ -591,7 +630,54 @@
 .detail__facts {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
+}
+
+/* Match status badge shape and height to the sibling fact pills in the hero row. */
+.detail__facts > .status-chip {
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+}
+
+/* Interactive link chips inside the fact row stay 32px visually; button.chip::after preserves the 44px tap area. */
+.detail__facts > button.chip {
+  min-height: 32px;
+  padding-inline: var(--space-3);
+}
+
+.detail__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.detail__exe-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.detail__runner-badge {
+  font-size: var(--text-xs);
+  padding: 2px 6px;
+  margin-left: var(--space-2);
+}
+
+.detail__description {
+  margin-bottom: var(--space-3);
+}
+
+.detail__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.detail__votes {
+  margin-top: var(--space-3);
 }
 
 /* Two-column detail layout giving the aside enough width (up to 400px) to stay readable. */
@@ -603,6 +689,8 @@
 }
 
 .detail__aside {
+  position: sticky;
+  top: var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -619,6 +707,10 @@
   .detail__columns {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .detail__aside {
+    position: static;
+  }
 }
 
 @media (max-width: 599px) {
@@ -628,16 +720,45 @@
 
   /* Keep cover beside title at top, then full-width Play, facts, lowered alternate titles, and status below. */
   .detail__hero {
-    grid-template-columns: minmax(0, 112px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 96px) minmax(0, 1fr);
     align-items: start;
     gap: var(--space-3);
-    padding-top: var(--space-4);
+    padding-top: var(--space-3);
+    padding-bottom: var(--space-2);
   }
 
   .detail__hero > .detail__art {
     grid-column: 1;
     grid-row: auto;
     width: 100%;
+    border-radius: var(--radius-m);
+  }
+
+  /* Compact corner icon trigger on phones so it does not cover the artwork; ::after keeps a 44px tap target. */
+  .detail__art-edit {
+    right: var(--space-1);
+    bottom: var(--space-1);
+    gap: var(--space-1);
+    max-width: calc(100% - var(--space-2));
+  }
+
+  .detail__art-edit-btn {
+    position: relative;
+    width: 32px;
+    min-height: 32px;
+    padding: 0;
+    justify-content: center;
+    border-radius: var(--radius-pill);
+  }
+
+  .detail__art-edit-btn::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+
+  .detail__art-edit-label {
+    display: none;
   }
 
   /* Flatten head container on phones so title stays beside cover while Play, facts, alternate titles, and status span full width. */
@@ -648,6 +769,7 @@
   .detail__intro {
     grid-column: 2;
     grid-row: auto;
+    align-self: center;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -663,6 +785,7 @@
   .detail__hero > .detail__head > .detail__facts {
     grid-column: 1 / -1;
     grid-row: auto;
+    gap: var(--space-2);
   }
 
   .detail__hero > .detail__head > .detail__titles {
@@ -673,6 +796,38 @@
   .detail__hero > .detail__head > .detail__status {
     grid-column: 1 / -1;
     grid-row: auto;
+    min-width: 0;
+    margin-top: var(--space-1);
+    padding-top: var(--space-3);
+  }
+
+  /* Keep the five status chips on one swipeable row on phones instead of wrapping into three uneven lines. */
+  .detail__status-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-block: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .detail__status-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .detail__status-chips > .chip {
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding-inline: var(--space-3);
+    white-space: nowrap;
+  }
+
+  .detail__status-chips > button.chip::after {
+    inset: -4px 0;
+  }
+
+  .detail__aside > .btn {
+    width: 100%;
+    justify-content: center;
   }
 
   .detail__title {
@@ -955,9 +1110,18 @@
   min-width: 0;
 }
 
+/* Give bare settings groups the same elevated card surface as Sync and Transfer tabs. */
+.settings__group:not(:has(> .card)) {
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-elevated);
+}
+
 .settings__group-title {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
+  font-size: var(--text-m);
+  font-weight: 600;
+  color: var(--text);
   padding-bottom: var(--space-2);
   border-bottom: 1px solid var(--border);
 }
@@ -969,6 +1133,11 @@
   justify-content: space-between;
   gap: var(--space-4);
   min-height: var(--touch-target);
+}
+
+.settings__group:not(:has(> .card)) > .settings__row + .settings__row {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
 }
 
 .settings__label {
@@ -1117,10 +1286,29 @@
 
 .data-screen {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-4);
   max-width: var(--settings-width);
+  width: 100%;
   min-width: 0;
   margin-inline: auto;
+}
+
+.sync-screen {
+  display: grid;
+  gap: var(--space-4);
+  width: 100%;
+  min-width: 0;
+}
+
+.sync-stack {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .data-advanced > summary,
@@ -1313,8 +1501,8 @@
 
 .map-exe__window-path {
   overflow-wrap: anywhere;
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
+  color: var(--text);
+  font-size: var(--text-s);
 }
 
 .map-exe--android {
@@ -2209,6 +2397,21 @@
   overflow-wrap: anywhere;
 }
 
+.shots__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.shots__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
 .shots {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -2234,6 +2437,7 @@
 }
 
 .shots__tile {
+  position: relative;
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -2249,6 +2453,42 @@
 .shots__tile:hover,
 .shots__tile:focus-visible {
   border-color: var(--accent);
+}
+
+.shots__video-badge {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.shots__caption-badge {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  padding: 4px var(--space-2);
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--bg) 88%, transparent),
+    transparent
+  );
+  color: var(--text);
+  font-size: 11px;
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
 }
 
 .shots__img {
@@ -2298,30 +2538,114 @@
 
 .lightbox {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-3);
   margin: 0;
   justify-items: center;
 }
 
-.lightbox__img {
+.lightbox__stage {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lightbox__img,
+.lightbox__video {
   width: 100%;
   height: auto;
-  max-height: min(70dvh, 640px);
+  max-height: min(68dvh, 620px);
   object-fit: contain;
   border-radius: var(--radius-m);
   border: 1px solid var(--border);
   background: var(--surface-2);
+}
+
+.lightbox__video {
+  aspect-ratio: 16 / 9;
+  min-height: 240px;
+  background: #000;
+}
+
+.lightbox__codec-hint {
+  text-align: center;
+  color: var(--warning);
+}
+
+.lightbox__img {
   /* Allow zooming screenshots directly without dragging the outer sheet. */
   touch-action: pinch-zoom;
+}
+
+.lightbox__loading {
+  width: 100%;
+  min-height: 220px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-m);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.lightbox__nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+}
+
+.lightbox__nav--prev {
+  left: var(--space-2);
+}
+
+.lightbox__nav--next {
+  right: var(--space-2);
+}
+
+.lightbox__nav-next-icon {
+  transform: rotate(180deg);
 }
 
 .lightbox__caption {
   text-align: center;
 }
 
+.lightbox__caption-form {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.lightbox__caption-form > .input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.lightbox__footer {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.lightbox__footer-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 @media (max-width: 599px) {
   .gallery {
     grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  }
+
+  .shots {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   }
 }
 
@@ -2413,7 +2737,50 @@
   color: var(--accent);
 }
 
-/* Discord Rich Presence panel */
+/* Discord Rich Presence screen & panel */
+
+.presence-screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 72rem;
+  width: 100%;
+  min-width: 0;
+  margin-inline: auto;
+}
+
+.presence-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+  gap: var(--space-4);
+  align-items: start;
+  width: 100%;
+  min-width: 0;
+}
+
+.presence-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.presence-aside {
+  position: sticky;
+  top: var(--space-4);
+  min-width: 0;
+}
+
+@media (max-width: 1023px) {
+  .presence-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .presence-aside {
+    position: static;
+    order: -1;
+  }
+}
 
 .presence-panel {
   display: flex;
@@ -2525,6 +2892,14 @@
   padding-top: var(--space-3);
 }
 
+.presence-buttons-editor__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .presence-buttons-editor__slot {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2539,6 +2914,33 @@
 .presence-buttons-editor__slot legend {
   padding-inline: var(--space-1);
   font-size: var(--text-s);
+}
+
+.presence-buttons-editor__label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.presence-buttons-editor__counter {
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.presence-buttons-editor__counter--over {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.presence-buttons-editor__slot-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--border);
 }
 
 /* Rotation list editor. The list itself is a textarea, so a user can add and
@@ -2828,79 +3230,4 @@
 
 .presence-mode .settings__control {
   flex-wrap: wrap;
-}
-
-/* Guide: side-by-side desktop layout for wide screenshots; stacked vertically on phones. */
-.guide {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  max-width: 78rem;
-}
-
-.guide__head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.guide__section {
-  display: grid;
-  grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
-  gap: var(--space-4);
-  align-items: start;
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-m);
-  background: var(--surface-1);
-}
-
-.guide__shot {
-  display: block;
-  width: 100%;
-  height: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-s);
-  background: var(--surface-2);
-}
-
-.guide__body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.guide__title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-m);
-  font-weight: 600;
-}
-
-.guide__text {
-  margin: 0;
-  color: var(--text-muted);
-  line-height: 1.6;
-}
-
-.guide__points {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin: 0;
-  padding-left: 1.1rem;
-  color: var(--text-muted);
-}
-
-.guide__footer {
-  margin: 0;
-  color: var(--text-faint);
-  font-size: var(--text-s);
-}
-
-@media (max-width: 900px) {
-  .guide__section {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }

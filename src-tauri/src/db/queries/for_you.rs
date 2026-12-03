@@ -24,7 +24,23 @@ pub async fn seeded_games(pool: &SqlitePool) -> Result<Vec<ProfiledGame>, DbErro
     let games: Vec<ProfiledGame> = rows
         .into_iter()
         .map(|row| {
-            let tags: Vec<TagWeight> = decode(&row, "tags_json");
+            let tags: Vec<TagWeight> = decode::<dto::Tag>(&row, "tags_json")
+                .into_iter()
+                .filter(|tag| tag.lie != Some(true))
+                .filter_map(|tag| {
+                    let name = tag.name?.trim().to_owned();
+                    if name.is_empty() {
+                        return None;
+                    }
+                    Some(TagWeight {
+                        id: tag.id,
+                        name,
+                        category: tag.category,
+                        rating: tag.rating.unwrap_or(0.0),
+                        spoiler: tag.spoiler.unwrap_or(0),
+                    })
+                })
+                .collect();
             let developers: Vec<NamedEntity> = decode::<dto::Producer>(&row, "developers_json")
                 .into_iter()
                 .filter_map(|producer| {

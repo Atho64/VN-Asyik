@@ -123,3 +123,66 @@ export function readPad(
   const button = pressed(0) ? "a" : pressed(1) ? "b" : null;
   return { move, held, button };
 }
+
+/** Accumulated wheel gesture state used to debounce trackpad and mouse wheel ticks. */
+export interface WheelState {
+  accumulated: number;
+  lastEventAt: number;
+  lastStepAt: number;
+}
+
+export const INITIAL_WHEEL_STATE: WheelState = {
+  accumulated: 0,
+  lastEventAt: 0,
+  lastStepAt: -Infinity,
+};
+
+export const WHEEL_THRESHOLD_PX = 48;
+export const WHEEL_RESET_MS = 220;
+export const WHEEL_COOLDOWN_MS = 90;
+
+/**
+ * Convert a wheel event delta into a Big Picture step move, debouncing high-frequency
+ * trackpad streams while letting a single discrete mouse notch advance immediately.
+ */
+export function wheelMove(
+  input: { deltaX: number; deltaY: number; deltaMode: number; now: number },
+  state: WheelState,
+): { move: Move | null; state: WheelState } {
+  const scale = input.deltaMode === 1 ? 32 : input.deltaMode === 2 ? 100 : 1;
+  const primary =
+    Math.abs(input.deltaX) > Math.abs(input.deltaY) ? input.deltaX : input.deltaY;
+  const delta = primary * scale;
+  if (delta === 0) {
+    return { move: null, state };
+  }
+
+  const stale = input.now - state.lastEventAt > WHEEL_RESET_MS;
+  const reversed =
+    state.accumulated !== 0 && Math.sign(delta) !== Math.sign(state.accumulated);
+  const base = stale || reversed ? 0 : state.accumulated;
+  const nextAccumulated = base + delta;
+
+  if (
+    Math.abs(nextAccumulated) < WHEEL_THRESHOLD_PX ||
+    input.now - state.lastStepAt < WHEEL_COOLDOWN_MS
+  ) {
+    return {
+      move: null,
+      state: {
+        accumulated: nextAccumulated,
+        lastEventAt: input.now,
+        lastStepAt: state.lastStepAt,
+      },
+    };
+  }
+
+  return {
+    move: { kind: "step", delta: nextAccumulated > 0 ? 1 : -1 },
+    state: {
+      accumulated: 0,
+      lastEventAt: input.now,
+      lastStepAt: input.now,
+    },
+  };
+}

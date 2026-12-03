@@ -42,6 +42,13 @@ export const id: Messages = {
   "reading.linkedSession":
     "Catatan ini terhubung ke sesi baca yang dipilih saat formulir ini dibuka.",
   "reading.manualEntry": "Catatan jurnal mandiri, tanpa sesi baca yang tercatat.",
+  "reading.liveHint":
+    "Sesi sedang berjalan. Catatan baru ditulis ke sesi ini, jadi tidak perlu menunggu sesinya selesai.",
+  "reading.liveSession":
+    "Catatan ini ditulis di sesi yang sedang berjalan dan otomatis tertaut saat sesinya selesai.",
+  "reading.liveBadge": "Sesi berjalan",
+  "reading.liveEnded":
+    "Sesi itu sudah tidak berjalan. Tutup formulir ini lalu tambahkan catatan lagi.",
   "reading.guide": "Buka panduan",
   "reading.history": "Semua catatan",
   "reading.hideHistory": "Sembunyikan catatan",
@@ -653,6 +660,12 @@ export const id: Messages = {
   "routes.cancel": "Batal",
   "routes.rename": "Ubah nama",
   "routes.renameSave": "Simpan",
+  "routes.merge": "Gabung",
+  "routes.remove": "Hapus",
+  "routes.removeTitle": "Hapus rute",
+  "routes.removeConfirm":
+    "Hapus rute \"{{name}}\"? Waktu main, bab, dan ending tetap aman dan dipindah ke Tanpa rute.",
+  "routes.removed": "Rute dihapus",
   "routes.mergeInto": "Rute yang sama dengan {{into}}",
   "routes.merged": "Digabung ke {{into}}",
   "routes.unlinked": "Tanpa rute",
@@ -662,6 +675,22 @@ export const id: Messages = {
   "routes.empty": "Belum ada rute",
   "routes.emptyBody":
     "Bab dan ending muncul di sini saat kamu bermain. Tambah rute untuk mengelompokkannya sendiri.",
+  "routes.importSeiya": "Dari Seiya-Saiga",
+  "routes.seiyaTitle": "Ambil rute dari Seiya-Saiga",
+  "routes.seiyaHint":
+    "Pilih bagian rute dari panduan Seiya-Saiga untuk ditambahkan ke game ini. Rute yang sudah ada akan dilewati.",
+  "routes.seiyaChangeGuide": "Ganti panduan",
+  "routes.seiyaBackToList": "Kembali ke daftar rute",
+  "routes.seiyaAutoFetch": "Cari & ambil dari Seiya-Saiga",
+  "routes.seiyaMatches": "Panduan yang cocok",
+  "routes.seiyaTranslateNames": "Terjemahkan nama (Google)",
+  "routes.seiyaSelectAll": "Pilih semua",
+  "routes.seiyaSelectNone": "Hapus pilihan",
+  "routes.seiyaNoRoutes": "Tidak ada bagian rute ditemukan di panduan ini.",
+  "routes.seiyaAlreadyAdded": "Sudah ada",
+  "routes.seiyaImportConfirm": "Impor {{count}} rute",
+  "routes.seiyaImporting": "Mengimpor...",
+  "routes.seiyaImported": "{{count}} rute diimpor dari Seiya-Saiga",
   "endings.mark": "Tandai tercapai",
   "endings.unmark": "Batalkan tanda",
   "endings.removed": "Ending dihapus",
@@ -894,6 +923,19 @@ export const id: Messages = {
   "stats.gamesTracked": "Game dengan waktu tercatat",
   "stats.awayTime": "Waktu pergi tercatat",
   "stats.byStatus": "Menurut status",
+  "stats.chartStatus": "Proporsi status koleksi",
+  "stats.chartPlaytimeShare": "Porsi waktu baca",
+  "stats.chartMonthlyTrend": "Tren waktu baca bulanan",
+  "stats.chartWeekday": "Aktivitas per hari",
+  "stats.chartRatingDist": "Distribusi nilai",
+  "stats.chartOther": "Lainnya ({{count}})",
+  "stats.chartTotalVns": "Total VN",
+  "stats.chartTotalHours": "Total",
+  "stats.chartAvgRating": "Rata-rata {{value}}",
+  "stats.chartNoRatings": "Beri nilai pada beberapa VN untuk melihat distribusi nilaimu.",
+  "stats.chartNoActivity": "Belum ada sesi baca tercatat pada periode ini.",
+  "stats.chartGamesCount_one": "{{count}} VN",
+  "stats.chartGamesCount_other": "{{count}} VN",
   "stats.heatmap": "Hari membaca, 12 bulan terakhir",
   "stats.heatmapLegend": "Sedikit",
   "stats.heatmapLegendMore": "Banyak",
@@ -1283,6 +1325,11 @@ export const id: Messages = {
   "settings.presenceButtonNumber": "Tombol {{number}}",
   "settings.presenceButtonLabel": "Label tombol",
   "settings.presenceButtonUrl": "URL tombol",
+  "settings.presenceButtonUrlInvalid": "URL harus diawali https:// atau http:// (atau pakai token seperti {vndb_url}).",
+  "settings.presenceButtonsSwap": "Tukar 1 & 2",
+  "settings.presenceButtonPresetVndb": "Isi VNDB",
+  "settings.presenceButtonPresetList": "Isi daftar VNDB",
+  "settings.presenceButtonClear": "Kosongkan",
   "settings.presenceMyVndbLink": "Profil VNDB kamu",
   "settings.presenceMyVndbLinkHint":
     "URL profil kamu, misalnya https://vndb.org/u123456. Ditampilkan sebagai tombol kedua.",
@@ -1438,77 +1485,13 @@ export const id: Messages = {
   "tray.show": "Tampilkan VN Asyik",
   "tray.hide": "Sembunyikan ke tray",
   "tray.quit": "Keluar",
-  "nav.guide": "Panduan",
   "nav.presence": "Discord",
   "presence.title": "Discord Rich Presence",
   "presence.sub":
     "Apa yang tampil di profil Discord-mu saat membaca. Hanya game yang sedang dibuka yang keluar dari mesin ini.",
-  // The guide is written for the build it ships with, so the screenshots and the
-  // text cannot drift apart without someone noticing.
-  "guide.title": "Panduan VN Asyik",
-  "guide.intro":
-    "Semua yang bisa dilakukan aplikasi ini, dengan tangkapan layar dari versi yang sedang kamu pakai.",
-  "guide.library.title": "Koleksi",
-  "guide.library.body":
-    "Semua game yang kamu impor, dengan sampul, status, dan waktu main.",
-  "guide.library.p1":
-    "Cari, filter status, dan urutkan; hasilnya langsung tanpa memuat ulang.",
-  "guide.library.p2":
-    "Tiga tampilan: Kisi, Daftar, dan Rak. Semua divirtualisasi, jadi tetap lancar untuk ribuan judul.",
-  "guide.library.p3":
-    "Gambar eksplisit diburamkan dulu dan baru terbuka saat kamu memintanya.",
-  "guide.tracking.title": "Pelacakan waktu",
-  "guide.tracking.body":
-    "Aplikasi mencatat waktu hanya saat jendela game di depan dan kamu tidak sedang pergi.",
-  "guide.tracking.p1":
-    "Lacak otomatis aktif: hanya waktu fokus yang dihitung, waktu diam dipisah sebagai AFK sesuai ambang Deteksi diam.",
-  "guide.tracking.p2":
-    "Lacak otomatis mati: semua waktu selama game berjalan dihitung, termasuk AFK; sesi berhenti saat gamenya ditutup dan tidak dilanjutkan.",
-  "guide.tracking.p3":
-    "Pindai folder lalu petakan exe ke game. Tidak ada tebakan otomatis.",
-  "guide.chapters.title": "Rute, chapter, dan ending",
-  "guide.chapters.body":
-    "Engine Siglus menulis chapter di judul jendela, dan aplikasi membacanya: tanggal, hari, atau nomor chapter, termasuk karakter full-width.",
-  "guide.chapters.p1":
-    "Timer manual menghitung dengan aturan yang sama seperti waktu main, dan berhenti sendiri saat game ditutup.",
-  "guide.chapters.p2":
-    "Rute dan ending kamu yang memberi nama; chapter hasil deteksi dan manual bisa digabung lewat tawaran merge.",
-  "guide.chapters.p3":
-    "Kalau caption game-mu berbentuk lain, pakai Pola khusus (regex) di Pengaturan, Pelacakan.",
-  "guide.game.title": "Mulai dari aplikasi",
-  "guide.game.body":
-    "Tombol Play menjalankan game yang sudah dipetakan, dan prosesnya langsung terikat ke game itu.",
-  "guide.game.p1":
-    "Kalau profil Locale Emulator dipilih, game dijalankan lewat emulator itu.",
-  "guide.game.p2": "Setelah game jalan, chapter dibaca dari judul jendelanya.",
-  "guide.game.p3":
-    "Satu game satu sesi berjalan; menekan Play dua kali tidak menggandakan waktunya.",
-  "guide.stats.title": "Statistik",
-  "guide.stats.body":
-    "Waktu baca per game, rute, dan bulan, dihitung dari sesi yang tersimpan.",
-  "guide.stats.p1": "Waktu aktif dan waktu pergi dicatat terpisah.",
-  "guide.stats.p2": "Sesi di bawah satu menit tetap tampil dalam detik.",
-  "guide.stats.p3":
-    "Rentang waktu bisa diganti; angka tanpa data tercatat ditampilkan sebagai belum tercatat.",
-  "guide.discover.title": "Jelajahi",
-  "guide.discover.body":
-    "Telusuri saran VNDB yang dicocokkan dengan tema, studio, penulis, ilustrator, dan pengisi suara di pustakamu.",
-  "guide.discover.p1":
-    "Dihitung langsung dari penilaian pustaka lokal dan metadata VNDB, tanpa kunci API.",
-  "guide.discover.p2":
-    "Saring menurut panjang, nilai, tahun rilis, bahasa, popularitas, dan kategori sumber.",
-  "guide.discover.p3":
-    "Setiap saran menjelaskan tema, kreator, atau pengisi suara yang cocok.",
-  "guide.settings.title": "Pengaturan",
-  "guide.settings.body":
-    "Tema, bahasa, sensor gambar, deteksi diam, dan pembacaan chapter dari judul jendela.",
-  "guide.settings.p1":
-    "Tersedia bahasa Indonesia dan Inggris; menu tray ikut bahasa yang dipilih.",
-  "guide.settings.p2":
-    "Cadangan dan transfer memakai satu file .vn-asyik-library dengan review konflik.",
-  "guide.settings.p3": "Sinkron VNDB dan folder opsional. Tidak ada telemetri.",
-  "guide.footer":
-    "Tekan Ctrl+K kapan saja untuk Command Palette: lompat layar, cari judul, atau sembunyikan aplikasi ke tray.",
+  "presence.sectionText": "Teks & template",
+  "presence.sectionMedia": "Gambar & ikon",
+  "presence.sectionBehavior": "Tombol & perilaku",
   "palette.close": "Tutup",
 
   "common.close": "Tutup",
@@ -1672,8 +1655,29 @@ export const id: Messages = {
   "screenshot.alt": "Screenshot dari {{date}}",
   "screenshot.capturedAt": "Diambil {{date}}",
   "screenshot.source.windows_window": "jendela game",
+  "screenshot.source.windows_fullscreen": "layar penuh game",
   "screenshot.source.android_screen": "seluruh layar",
   "screenshot.source.android_projection": "berbagi layar Android",
+  "screenshot.source.imported_image": "foto impor",
+  "screenshot.source.imported_video": "video impor",
+  "screenshot.import": "Impor foto / video",
+  "screenshot.importing": "Mengimpor…",
+  "screenshot.importPickTitle": "Pilih screenshot atau video",
+  "screenshot.importFilter": "Foto dan video",
+  "screenshot.imported_one": "1 file berhasil diimpor",
+  "screenshot.imported_other": "{{count}} file berhasil diimpor",
+  "screenshot.filterAll": "Semua",
+  "screenshot.filterPhotos": "Foto",
+  "screenshot.filterVideos": "Video",
+  "screenshot.videoBadge": "Video",
+  "screenshot.previous": "Item sebelumnya",
+  "screenshot.next": "Item berikutnya",
+  "screenshot.captionPlaceholder": "Tambahkan keterangan adegan ini…",
+  "screenshot.captionSave": "Simpan keterangan",
+  "screenshot.captionSaved": "Keterangan disimpan",
+  "screenshot.openExternal": "Buka di pemutar sistem",
+  "screenshot.videoCodecHint":
+    "Codec video ini (misalnya HEVC/H.265 atau MKV) tidak dapat ditampilkan oleh pemutar bawaan. Klik \"Buka di pemutar sistem\" di bawah.",
   "screenshot.error.screenshot_cancelled": "Berbagi layar dibatalkan.",
   "screenshot.error.screenshot_notifications":
     "Izinkan notifikasi VN Asyik di Pengaturan Android agar tindakan Tangkap dan Batal tersedia.",

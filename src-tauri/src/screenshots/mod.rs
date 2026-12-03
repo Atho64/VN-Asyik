@@ -77,7 +77,18 @@ impl ScreenshotStore {
     /// and an absolute path recorded here would resolve to nothing anywhere else.
     #[must_use]
     pub fn relative(game_id: &str, id: &str) -> String {
-        format!("screenshots/{}/{}.jpg", sanitise(game_id), sanitise(id))
+        Self::relative_with_ext(game_id, id, "jpg")
+    }
+
+    /// Relative path with an explicit lowercase file extension (`jpg`, `mp4`, `webm`, etc.).
+    #[must_use]
+    pub fn relative_with_ext(game_id: &str, id: &str, ext: &str) -> String {
+        format!(
+            "screenshots/{}/{}.{}",
+            sanitise(game_id),
+            sanitise(id),
+            sanitise(ext)
+        )
     }
 
     /// Resolves a relative capture path inside the capture directory; returns `None` on traversal.
@@ -113,11 +124,25 @@ impl ScreenshotStore {
         id: &str,
         bytes: &[u8],
     ) -> Result<String, ScreenshotError> {
+        self.write_with_ext(game_id, id, "jpg", bytes).await
+    }
+
+    /// Write one media file with an explicit extension and return its relative path.
+    ///
+    /// # Errors
+    /// Fails when the directory or the file cannot be written.
+    pub async fn write_with_ext(
+        &self,
+        game_id: &str,
+        id: &str,
+        ext: &str,
+        bytes: &[u8],
+    ) -> Result<String, ScreenshotError> {
         let dir = self.dir(game_id);
         tokio::fs::create_dir_all(&dir)
             .await
             .map_err(|err| ScreenshotError::Io(err.to_string()))?;
-        let relative = Self::relative(game_id, id);
+        let relative = Self::relative_with_ext(game_id, id, ext);
         let path = self
             .resolve(&relative)
             .ok_or_else(|| ScreenshotError::Io("the path could not be resolved".to_owned()))?;
@@ -215,6 +240,67 @@ pub fn encode_jpeg(frame: &Captured) -> Result<Vec<u8>, ScreenshotError> {
         .encode_image(&bounded.to_rgb8())
         .map_err(|err| ScreenshotError::Encode(err.to_string()))?;
     Ok(out)
+}
+
+/// Decode an imported PNG/JPEG/WebP image, bound its longest edge to [`MAX_EDGE`],
+/// and encode it as a clean JPEG alongside its output dimensions.
+///
+/// # Errors
+/// Fails when the bytes are not a supported image or encoding fails.
+pub fn encode_imported_image(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), ScreenshotError> {
+    let decoded =
+        image::load_from_memory(bytes).map_err(|err| ScreenshotError::Encode(err.to_string()))?;
+    let bounded = if decoded.width() > MAX_EDGE || decoded.height() > MAX_EDGE {
+        decoded.resize(MAX_EDGE, MAX_EDGE, image::imageops::FilterType::Lanczos3)
+    } else {
+        decoded
+    };
+    let width = bounded.width();
+    let height = bounded.height();
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY)
+        .encode_image(&bounded.to_rgb8())
+        .map_err(|err| ScreenshotError::Encode(err.to_string()))?;
+    Ok((out, width, height))
+}
+
+/// Inspect file header magic bytes and extension to validate supported imported videos
+/// (`mp4`, `m4v`, `mov`, `webm`, `mkv`) without accepting arbitrary files.
+#[must_use]
+pub fn detect_video_ext(bytes: &[u8], filename: &str) -> Option<&'static str> {
+    let lower = filename.to_ascii_lowercase();
+    // ISO Base Media File Format (MP4 / M4V / QuickTime MOV): `ftyp` box at byte 4.
+    if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
+        if lower.ends_with(".mov") {
+            return Some("mov");
+        }
+        return Some("mp4");
+    }
+    // EBML container (WebM / Matroska MKV): 0x1A 0x45 0xDF 0xA3.
+    if bytes.len() >= 4 && bytes[0..4] == [0x1A, 0x45, 0xDF, 0xA3] {
+        if lower.ends_with(".mkv") {
+            return Some("mkv");
+        }
+        return Some("webm");
+    }
+    None
+}
+
+/// Return the data-URL MIME type for a stored screenshot or imported video path.
+#[must_use]
+pub fn mime_for_relative_path(relative_path: &str) -> &'static str {
+    let lower = relative_path.to_ascii_lowercase();
+    if lower.ends_with(".mp4") || lower.ends_with(".m4v") {
+        "video/mp4"
+    } else if lower.ends_with(".webm") {
+        "video/webm"
+    } else if lower.ends_with(".mov") {
+        "video/quicktime"
+    } else if lower.ends_with(".mkv") {
+        "video/x-matroska"
+    } else {
+        "image/jpeg"
+    }
 }
 
 /// A stored capture, as the UI needs it.
@@ -338,6 +424,24 @@ pub async fn soft_delete(pool: &sqlx::SqlitePool, id: &str) -> Result<(), sqlx::
         .execute(pool)
         .await?;
     Ok(())
+}
+
+/// Update the user caption on a live capture.
+///
+/// # Errors
+/// Database failures.
+pub async fn update_caption(
+    pool: &sqlx::SqlitePool,
+    id: &str,
+    caption: &str,
+) -> Result<bool, sqlx::Error> {
+    let result =
+        sqlx::query("UPDATE game_screenshots SET caption = ?1 WHERE id = ?2 AND deleted = 0")
+            .bind(caption)
+            .bind(id)
+            .execute(pool)
+            .await?;
+    Ok(result.rows_affected() > 0)
 }
 
 #[cfg(test)]

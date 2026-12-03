@@ -3,9 +3,13 @@ import { Link } from "react-router";
 
 import { useI18n } from "@/app/useI18n";
 import { Card } from "@/components/Card";
+import { Icon } from "@/components/Icon";
 import { api } from "@/lib/ipc/client";
 import type { ScreenshotCard } from "@/lib/ipc/types";
-import { ScreenshotLightbox } from "@/features/screenshots/ScreenshotLightbox";
+import {
+  ScreenshotLightbox,
+  isVideoShot,
+} from "@/features/screenshots/ScreenshotLightbox";
 
 /** A capture with the game it belongs to. */
 interface FeedShot extends ScreenshotCard {
@@ -74,35 +78,53 @@ export function ScreenshotsPanel() {
             </span>
           </header>
           <ul className="shots">
-            {group.shots.map((shot) => (
-              <li key={shot.id}>
-                <button
-                  type="button"
-                  className="shots__tile"
-                  onClick={() => setOpen(shot)}
-                  aria-label={t("screenshot.open", {
-                    date: new Date(shot.capturedAt).toLocaleDateString(locale),
-                  })}
-                >
-                  <Thumbnail id={shot.id} />
-                </button>
-              </li>
-            ))}
+            {group.shots.map((shot) => {
+              const video = isVideoShot(shot);
+              return (
+                <li key={shot.id}>
+                  <button
+                    type="button"
+                    className="shots__tile"
+                    onClick={() => setOpen(shot)}
+                    aria-label={t("screenshot.open", {
+                      date: new Date(shot.capturedAt).toLocaleDateString(locale),
+                    })}
+                  >
+                    <Thumbnail id={shot.id} video={video} />
+                    {video ? (
+                      <span className="shots__video-badge" aria-hidden="true">
+                        <Icon name="play" size={12} />
+                        {t("screenshot.videoBadge")}
+                      </span>
+                    ) : null}
+                    {shot.caption ? (
+                      <span className="shots__caption-badge">{shot.caption}</span>
+                    ) : null}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </Card>
       ))}
 
       <ScreenshotLightbox
         shot={open}
+        shots={shots}
+        onSelect={(next) => {
+          const found = shots.find((item) => item.id === next.id) ?? null;
+          setOpen(found);
+        }}
         onClose={() => setOpen(null)}
         onDeleted={() => setToken((current) => current + 1)}
+        onUpdated={() => setToken((current) => current + 1)}
       />
     </>
   );
 }
 
-/** One tile's image, fetched on mount and cached by the browser afterwards. */
-function Thumbnail({ id }: { id: string }) {
+/** One tile's preview, fetched on mount and cached by the browser afterwards. */
+function Thumbnail({ id, video }: { id: string; video: boolean }) {
   const [src, setSrc] = useState<string | null>(null);
 
   useEffect(() => {
@@ -119,6 +141,18 @@ function Thumbnail({ id }: { id: string }) {
   }, [id]);
 
   if (!src) return <span className="shots__placeholder" aria-hidden="true" />;
+  if (video) {
+    return (
+      <video
+        className="shots__img"
+        src={src}
+        muted
+        playsInline
+        preload="metadata"
+        aria-hidden="true"
+      />
+    );
+  }
   return (
     <img
       className="shots__img"

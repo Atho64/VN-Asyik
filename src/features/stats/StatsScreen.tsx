@@ -4,6 +4,7 @@ import { useAppStore } from "@/app/store";
 import { useI18n } from "@/app/useI18n";
 import { AllTimeWrapped } from "@/features/stats/AllTimeWrapped";
 import { OnThisDay } from "@/features/stats/OnThisDay";
+import { StatsCharts } from "@/features/stats/StatsCharts";
 import { TastePanel } from "@/features/stats/TastePanel";
 import { AchievementStatsCard } from "@/features/achievements/AchievementStatsCard";
 import { TimeStats } from "@/features/stats/TimeStats";
@@ -264,6 +265,13 @@ export function StatsScreen() {
               </div>
             </div>
           </Card>
+
+          <StatsCharts
+            cards={cards}
+            breakdown={breakdown}
+            byDay={byDay}
+            todayIndex={todayIndex}
+          />
 
           <Card>
             <CardHeader title={t("stats.topGames")} />

@@ -80,6 +80,49 @@
   gap: var(--space-3);
 }
 
+.reading__live {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-s);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  color: var(--text);
+  line-height: 1.45;
+}
+
+.reading__live::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  flex: none;
+}
+
+.reading__live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 var(--space-2);
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 500;
+}
+
+.reading__live-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  flex: none;
+}
+
 .reading__overview {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
@@ -160,22 +203,39 @@
 
 .reading__actions {
   margin-top: var(--space-4);
-  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  gap: var(--space-2);
 }
-.reading__guide {
-  min-height: var(--touch-target);
-  font-size: var(--text-s);
-  color: var(--text-muted);
-  text-align: start;
-  text-decoration: underline;
-  text-underline-offset: var(--space-half);
-}
-.reading__guide:hover,
-.reading__guide:focus-visible {
-  color: var(--accent-strong);
-}
+
 .reading__entry-actions {
-  margin-top: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.reading__action-btn,
+.reading__footer-btn {
+  position: relative;
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-xs);
+}
+
+/* Preserve 44px vertical touch target without inflating visual button height. */
+.reading__action-btn::after,
+.reading__footer-btn::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+
+.reading__action-btn--danger {
+  color: var(--text-muted);
+}
+
+.reading__action-btn--danger:hover:not(:disabled) {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 .reading__form-actions {
   justify-content: flex-end;
@@ -337,7 +397,7 @@
 }
 .gallery__scrim--selected {
   background: color-mix(in srgb, var(--accent) 42%, transparent);
-  color: var(--text-on-accent);
+  color: var(--accent-contrast);
 }
 
 /* Reading goals panel in Timeline. */
@@ -428,7 +488,7 @@
   height: 100%;
   border-radius: var(--radius-pill);
   background: var(--accent);
-  transition: width var(--dur-med) var(--ease);
+  transition: width var(--dur) var(--ease);
 }
 .goals__footer {
   display: flex;

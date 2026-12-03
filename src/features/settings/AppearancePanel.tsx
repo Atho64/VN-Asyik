@@ -278,7 +278,7 @@ export function AppearancePanel() {
       </div>
 
       {activeTheme ? (
-        <>
+        <div className="appearance__editor">
           {/* Stacked, like the accent row: six pickers beside a label leave the
            * label a min-content column, which wraps its hint one word per line. */}
           <div className="settings__row settings__row--stack">
@@ -347,9 +347,15 @@ export function AppearancePanel() {
           </div>
 
           <label className="field">
-            <span className="field__label">{t("appearance.glass")}</span>
+            <span className="appearance__range-head">
+              <span className="field__label">{t("appearance.glass")}</span>
+              <span className="appearance__range-val">
+                {Math.round(activeTheme.tokens.glass * 100)}%
+              </span>
+            </span>
             <input
               type="range"
+              className="appearance__range"
               min={0}
               max={1}
               step={0.05}
@@ -359,8 +365,7 @@ export function AppearancePanel() {
             />
             <span className="field__hint">{t("appearance.glassHint")}</span>
           </label>
-
-        </>
+        </div>
       ) : null}
 
       {/* Outside the theme block on purpose: importing a theme is most useful
@@ -429,6 +434,7 @@ export function AppearancePanel() {
         <span className="settings__control">
           <input
             type="checkbox"
+            className="appearance__checkbox"
             checked={appearance?.gameTint ?? true}
             onChange={(event) => void apply({ gameTint: event.target.checked })}
             disabled={busy}
@@ -457,9 +463,15 @@ export function AppearancePanel() {
 
       {appearance?.background ? (
         <label className="field">
-          <span className="field__label">{t("appearance.dim")}</span>
+          <span className="appearance__range-head">
+            <span className="field__label">{t("appearance.dim")}</span>
+            <span className="appearance__range-val">
+              {Math.round(appearance.backgroundDim * 100)}%
+            </span>
+          </span>
           <input
             type="range"
+            className="appearance__range"
             min={0}
             max={0.9}
             step={0.05}

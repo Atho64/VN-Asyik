@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   createRoute: vi.fn(),
   renameRoute: vi.fn(),
   mergeRoutes: vi.fn(),
+  deleteRoute: vi.fn(),
   setChapterRoute: vi.fn(),
   setEndingRoute: vi.fn(),
   trackingManualStart: vi.fn(),
@@ -35,6 +36,11 @@ const mocks = vi.hoisted(() => ({
   listEndings: vi.fn(),
   updateEnding: vi.fn(),
   deleteEnding: vi.fn(),
+  walkthroughGet: vi.fn(),
+  walkthroughSearchCandidate: vi.fn(),
+  walkthroughSearch: vi.fn(),
+  walkthroughFetch: vi.fn(),
+  walkthroughTranslate: vi.fn(),
 }));
 
 vi.mock("@/lib/ipc/client", async (importOriginal) => ({
@@ -339,18 +345,23 @@ describe("Routes card", () => {
     expect(screen.getByText("From endings")).toBeTruthy();
   });
 
-  it("offers a merge only when there is another route to merge into", async () => {
+  it("offers a merge only when there is another route to merge into, collapsed behind Merge", async () => {
     mocks.gameRoutes.mockResolvedValue([
       route({ id: "r1", mergeCandidates: ["r2"] }),
       route({ id: "r2", name: "Mio", chapters: [], mergeCandidates: ["r1"] }),
     ]);
 
+    const user = userEvent.setup();
     renderCard();
 
     await screen.findByText("Shiroha");
-    // Each button names the route it merges into, so the user picks the survivor
-    // instead of accepting whichever row happened to come first.
+    // Merge targets stay hidden until the user asks to merge, so games with many
+    // routes do not flood the card with buttons.
+    expect(screen.queryByText("Same route as Mio")).toBeNull();
+    const mergeButtons = screen.getAllByRole("button", { name: "Merge" });
+    await user.click(mergeButtons[0]!);
     expect(screen.getByText("Same route as Mio")).toBeTruthy();
+    await user.click(mergeButtons[1]!);
     expect(screen.getByText("Same route as Shiroha")).toBeTruthy();
   });
 
@@ -361,8 +372,11 @@ describe("Routes card", () => {
       route({ id: "r2", name: "Mio", chapters: [], mergeCandidates: ["r1"] }),
     ]);
 
+    const user = userEvent.setup();
     const { container } = renderCard();
 
+    await screen.findByText("Shiroha");
+    await user.click(screen.getAllByRole("button", { name: "Merge" })[0]!);
     const merge = (await screen.findByText("Same route as Mio")).closest(
       ".chapter-group__merge",
     );
@@ -378,13 +392,35 @@ describe("Routes card", () => {
     ]);
     mocks.mergeRoutes.mockResolvedValue(null);
 
+    const user = userEvent.setup();
     renderCard();
 
+    await screen.findByText("Shiroha");
+    await user.click(screen.getAllByRole("button", { name: "Merge" })[0]!);
     // Shiroha (r1) merges into Mio (r2), which is the target the label names.
-    await userEvent.click(await screen.findByText("Same route as Mio"));
+    await user.click(await screen.findByText("Same route as Mio"));
 
     await waitFor(() => {
       expect(mocks.mergeRoutes).toHaveBeenCalledWith("r1", "r2");
+    });
+  });
+
+  it("deletes a route after confirmation", async () => {
+    mocks.gameRoutes.mockResolvedValue([route({ id: "r1", name: "Shiroha" })]);
+    mocks.deleteRoute.mockResolvedValue(undefined);
+
+    const user = userEvent.setup();
+    renderCard();
+
+    await screen.findByText("Shiroha");
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(await screen.findByRole("dialog", { name: "Delete route" })).toBeTruthy();
+
+    const confirmButtons = screen.getAllByRole("button", { name: "Delete" });
+    await user.click(confirmButtons[confirmButtons.length - 1]!);
+
+    await waitFor(() => {
+      expect(mocks.deleteRoute).toHaveBeenCalledWith("r1");
     });
   });
 
@@ -572,5 +608,103 @@ describe("Routes card", () => {
     });
 
     expect(await screen.findByText("Timing Shiroha")).toBeTruthy();
+  });
+
+  it("imports selected routes from a cached Seiya-Saiga walkthrough, splits combined headers, and skips existing ones", async () => {
+    mocks.gameRoutes.mockResolvedValue([route({ name: "Common" })]);
+    mocks.createRoute.mockResolvedValue("new-id");
+    mocks.walkthroughGet.mockResolvedValue({
+      gameId: "g1",
+      title: "Haruoto Alice * Gram",
+      sourceUrl: "https://seiya-saiga.com/game/nana/harugura.html",
+      notes: null,
+      routes: [
+        { id: "route_0", title: "共通・白羽優理", items: [] },
+        { id: "route_1", title: "藤乃雪、凛堂耶々", items: [] },
+      ],
+      checkedItems: [],
+      translations: {
+        google_en: [
+          { id: "route_0", title: "Biasa・Shirahane Yuuri", items: [] },
+          { id: "route_1", title: "Yuki Fujino, Yaya Rindou", items: [] },
+        ],
+      },
+      characterGlossary: {},
+    });
+
+    const user = userEvent.setup();
+    renderCard();
+    expect(await screen.findByText("Common")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "From Seiya-Saiga" }));
+    expect(await screen.findByText("Haruoto Alice * Gram")).toBeTruthy();
+
+    // "Biasa" normalizes to "Common" and matches the existing route, so it is skipped.
+    expect(screen.getByText("Already added")).toBeTruthy();
+    const yuuriCheckbox = screen.getByRole("checkbox", { name: "Shirahane Yuuri" });
+    const yukiCheckbox = screen.getByRole("checkbox", { name: "Yuki Fujino" });
+    const yayaCheckbox = screen.getByRole("checkbox", { name: "Yaya Rindou" });
+    expect(yuuriCheckbox).toBeChecked();
+    expect(yukiCheckbox).toBeChecked();
+    expect(yayaCheckbox).toBeChecked();
+
+    // Edit one route name before importing, and uncheck Yaya.
+    const yuuriInput = screen.getByDisplayValue("Shirahane Yuuri");
+    await user.clear(yuuriInput);
+    await user.type(yuuriInput, "Yuuri");
+    await user.click(yayaCheckbox);
+    await user.click(screen.getByRole("button", { name: "Import 2 route(s)" }));
+
+    await waitFor(() => {
+      expect(mocks.createRoute).toHaveBeenCalledTimes(2);
+    });
+    expect(mocks.createRoute).toHaveBeenNthCalledWith(1, "g1", "Yuuri");
+    expect(mocks.createRoute).toHaveBeenNthCalledWith(2, "g1", "Yuki Fujino");
+  });
+
+  it("fetches a Seiya-Saiga guide when none is cached yet and imports its routes", async () => {
+    mocks.gameRoutes.mockResolvedValue([]);
+    mocks.createRoute.mockResolvedValue("new-id");
+    mocks.walkthroughGet.mockResolvedValue(null);
+    mocks.walkthroughSearchCandidate.mockResolvedValue([
+      {
+        title: "サマーポケッツ",
+        url: "https://seiya-saiga.com/game/key/summer_pockets.html",
+      },
+    ]);
+    mocks.walkthroughFetch.mockResolvedValue({
+      gameId: "g1",
+      title: "サマーポケッツ",
+      sourceUrl: "https://seiya-saiga.com/game/key/summer_pockets.html",
+      notes: null,
+      routes: [
+        { id: "route_0", title: "しろは", items: [] },
+        { id: "route_1", title: "蒼", items: [] },
+      ],
+      checkedItems: [],
+      translations: {},
+      characterGlossary: {},
+    });
+
+    const user = userEvent.setup();
+    renderCard();
+    await screen.findByText("No routes yet");
+
+    await user.click(screen.getByRole("button", { name: "From Seiya-Saiga" }));
+    const matchBtn = await screen.findByRole("button", { name: "サマーポケッツ" });
+    await user.click(matchBtn);
+
+    expect(mocks.walkthroughFetch).toHaveBeenCalledWith(
+      "g1",
+      null,
+      "https://seiya-saiga.com/game/key/summer_pockets.html",
+    );
+    await user.click(await screen.findByRole("button", { name: "Import 2 route(s)" }));
+
+    await waitFor(() => {
+      expect(mocks.createRoute).toHaveBeenCalledTimes(2);
+    });
+    expect(mocks.createRoute).toHaveBeenNthCalledWith(1, "g1", "しろは");
+    expect(mocks.createRoute).toHaveBeenNthCalledWith(2, "g1", "蒼");
   });
 });

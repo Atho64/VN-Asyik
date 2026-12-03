@@ -25,6 +25,11 @@ export const readingEntrySchema = z.object({
    * field, and a missing photo is exactly what that means.
    */
   photo_image_id: z.string().default(""),
+  /**
+   * Session that was still running when the note was written. Set until that session
+   * is saved, after which session_id carries the link. Absent on older payloads.
+   */
+  live_session_id: z.string().nullish(),
 });
 export type ReadingEntry = z.infer<typeof readingEntrySchema>;
 
@@ -58,6 +63,8 @@ export interface SaveReadingInput {
   expected_updated_at: number | null;
   game_id: string;
   session_id: string | null;
+  /** The running session a new note is written in; the backend verifies it is still open. */
+  live_session_id?: string | null;
   note: string;
   save_slot: string;
   route_name: string;

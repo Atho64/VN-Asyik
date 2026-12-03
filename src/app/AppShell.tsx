@@ -22,9 +22,9 @@ import {
 } from "@/features/achievements/events";
 
 /**
- * Top-level navigation: Library, Stats, Timeline, Discover, Presence,
- * Guide, and Settings. Tracking, VNDB Sync and Device Data Transfer live inside
- * Settings to keep the main navigation uncluttered.
+ * Top-level navigation: Library, Stats, Timeline, Discover, Achievements,
+ * Presence, and Settings. Tracking, VNDB Sync and Device Data Transfer live
+ * inside Settings to keep the main navigation uncluttered.
  */
 const navEntries: NavEntry[] = [
   { to: "/", labelKey: "nav.library", icon: "library" },
@@ -33,7 +33,6 @@ const navEntries: NavEntry[] = [
   { to: "/recommend", labelKey: "nav.recommend", icon: "spark" },
   { to: "/achievements", labelKey: "nav.achievements", icon: "achievements" },
   { to: "/presence", labelKey: "nav.presence", icon: "gamepad" },
-  { to: "/guide", labelKey: "nav.guide", icon: "guide" },
   { to: "/settings", labelKey: "nav.settings", icon: "settings" },
 ];
 

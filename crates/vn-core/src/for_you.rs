@@ -9,9 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::taste::{
-    BOILERPLATE_BELOW, MINIMUM_COUNT, NamedEntity, ProfiledGame, StaffCredit, TagWeight,
-};
+use crate::taste::{MINIMUM_COUNT, NamedEntity, ProfiledGame, StaffCredit, TagWeight};
 
 /// Minimum rating (8.0 on the decivote scale) where a game scales up its seed weight.
 pub(crate) const LIKED_RATING: u8 = 80;
@@ -230,7 +228,7 @@ fn seed_weight(status: &str, rating: Option<u8>) -> f32 {
 
 /// Whether a tag says something about taste, as [`crate::taste`] decides it.
 fn usable_tag(tag: &TagWeight) -> bool {
-    tag.spoiler == 0 && tag.rating >= BOILERPLATE_BELOW
+    tag.is_taste_signal()
 }
 
 /// Whether a staff credit seeds the query.
@@ -703,6 +701,7 @@ mod tests {
         TagWeight {
             id: Some(id.to_owned()),
             name: name.to_owned(),
+            category: None,
             rating,
             spoiler: 0,
         }
@@ -712,6 +711,7 @@ mod tests {
         TagWeight {
             id: Some(id.to_owned()),
             name: name.to_owned(),
+            category: None,
             rating: 2.5,
             spoiler: 2,
         }

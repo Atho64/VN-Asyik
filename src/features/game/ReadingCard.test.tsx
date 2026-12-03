@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   journalExport: vi.fn(),
   screenshotTile: vi.fn(),
   screenshots: vi.fn(),
+  trackingStatus: vi.fn(),
 }));
 vi.mock("@/lib/ipc/reading", () => ({ readingApi: mocks }));
 // The export action and the pinned-photo tile go through the shared client, not
@@ -28,6 +29,7 @@ vi.mock("@/lib/ipc/client", async (importOriginal) => ({
     journalExport: mocks.journalExport,
     vndbScreenshotTile: mocks.screenshotTile,
     vndbScreenshots: mocks.screenshots,
+    trackingStatus: mocks.trackingStatus,
   },
 }));
 
@@ -507,6 +509,47 @@ describe("journal photos and export", () => {
     await user.click(within(sheet).getByRole("button", { name: "Markdown (.md)" }));
     await waitFor(() =>
       expect(mocks.journalExport).toHaveBeenCalledWith("game-1", "markdown"),
+    );
+  });
+
+  it("writes into the running session without waiting for it to end", async () => {
+    mocks.trackingStatus.mockResolvedValue({
+      game_id: "game-1",
+      phase: "tracking",
+      session_id: "live-1",
+    });
+    const user = userEvent.setup();
+    mount();
+    expect(await screen.findByText(/A session is running/)).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Add journal entry" }));
+    expect(
+      screen.getByText(/written in the session that is running now/),
+    ).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Story notes"), "Found the second key");
+    await user.click(screen.getByRole("button", { name: "Save entry" }));
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        session_id: null,
+        live_session_id: "live-1",
+        note: "Found the second key",
+      }),
+    );
+  });
+
+  it("keeps the old session link when no run is open for this game", async () => {
+    mocks.trackingStatus.mockResolvedValue({
+      game_id: "another-game",
+      phase: "tracking",
+      session_id: "live-2",
+    });
+    const user = userEvent.setup();
+    mount();
+    await user.click(await screen.findByRole("button", { name: "Add journal entry" }));
+    expect(screen.queryByText(/A session is running/)).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Story notes"), "After the session");
+    await user.click(screen.getByRole("button", { name: "Save entry" }));
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({ session_id: "session-1", live_session_id: null }),
     );
   });
 });

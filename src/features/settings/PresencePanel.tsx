@@ -399,40 +399,104 @@ function AssetEditor({
   );
 }
 
+const BUTTON_TOKENS = ["{vn_name}", "{vndb_url}", "{route}", "{chapter}"] as const;
+const DISCORD_BUTTON_LABEL_MAX = 32;
+
+function isValidButtonUrlInput(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return true;
+  if (trimmed.includes("{") && trimmed.includes("}")) return true;
+  return /^https?:\/\/[^\s/]+/i.test(trimmed);
+}
+
 function CustomButtonEditor({
   buttons,
+  myVndbLink,
   onChange,
 }: {
   buttons: { label: string; url: string }[];
+  myVndbLink: string;
   onChange: (buttons: { label: string; url: string }[]) => void;
 }) {
   const { t } = useI18n();
+  const [focused, setFocused] = useState<{ index: 0 | 1; field: "label" | "url" }>({
+    index: 0,
+    field: "label",
+  });
+
+  const slots = [0, 1].map((slot) => buttons[slot] ?? { label: "", url: "" });
+  const hasAny = slots.some((b) => b.label.trim() !== "" || b.url.trim() !== "");
+
+  const patchSlot = (index: 0 | 1, next: Partial<{ label: string; url: string }>) => {
+    const updated = slots.map((item, i) => (i === index ? { ...item, ...next } : item));
+    onChange(updated);
+  };
+
+  const insertButtonToken = (token: string) => {
+    const target = slots[focused.index] ?? { label: "", url: "" };
+    const current = target[focused.field];
+    const sep = current.length === 0 || current.endsWith(" ") || focused.field === "url" ? "" : " ";
+    patchSlot(focused.index, { [focused.field]: `${current}${sep}${token}` });
+  };
+
+  const swapSlots = () => {
+    onChange([slots[1]!, slots[0]!]);
+  };
+
   return (
     <div className="presence-buttons-editor">
-      <span className="settings__hint">{t("settings.presenceCustomButtonsHint")}</span>
-      {[0, 1].map((index) => {
-        const button = buttons[index] ?? { label: "", url: "" };
-        const patch = (next: Partial<typeof button>) => {
-          const slots = [0, 1].map((slot) => buttons[slot] ?? { label: "", url: "" });
-          slots[index] = { ...button, ...next };
-          onChange(slots);
-        };
+      <div className="presence-buttons-editor__head">
+        <span className="settings__hint">{t("settings.presenceCustomButtonsHint")}</span>
+        {hasAny ? (
+          <Button variant="ghost" onClick={swapSlots}>
+            {t("settings.presenceButtonsSwap")}
+          </Button>
+        ) : null}
+      </div>
+
+      <div className="presence-tokens" aria-label={t("settings.presenceTokensTitle")}>
+        {BUTTON_TOKENS.map((token) => (
+          <Chip key={token} onClick={() => insertButtonToken(token)}>
+            {token}
+          </Chip>
+        ))}
+      </div>
+
+      {([0, 1] as const).map((index) => {
+        const button = slots[index]!;
+        const labelLen = [...button.label.trim()].length;
+        const labelTooLong = labelLen > DISCORD_BUTTON_LABEL_MAX;
+        const urlInvalid = !isValidButtonUrlInput(button.url);
+        const slotHasContent = button.label.trim() !== "" || button.url.trim() !== "";
         return (
           <fieldset key={index} className="presence-buttons-editor__slot">
             <legend>{t("settings.presenceButtonNumber", { number: index + 1 })}</legend>
             <div className="settings__field">
-              <label
-                htmlFor={`presence-button-${index}-label`}
-                className="settings__label"
-              >
-                {t("settings.presenceButtonLabel")}
-              </label>
+              <div className="presence-buttons-editor__label-row">
+                <label
+                  htmlFor={`presence-button-${index}-label`}
+                  className="settings__label"
+                >
+                  {t("settings.presenceButtonLabel")}
+                </label>
+                <span
+                  className={
+                    labelTooLong
+                      ? "presence-buttons-editor__counter presence-buttons-editor__counter--over"
+                      : "presence-buttons-editor__counter"
+                  }
+                >
+                  {labelLen}/{DISCORD_BUTTON_LABEL_MAX}
+                </span>
+              </div>
               <input
                 id={`presence-button-${index}-label`}
                 className="input"
                 value={button.label}
                 maxLength={128}
-                onChange={(event) => patch({ label: event.target.value })}
+                onFocus={() => setFocused({ index, field: "label" })}
+                onChange={(event) => patchSlot(index, { label: event.target.value })}
+                placeholder={index === 0 ? "View on VNDB" : "My VNDB List"}
               />
             </div>
             <div className="settings__field">
@@ -444,9 +508,47 @@ function CustomButtonEditor({
                 className="input"
                 value={button.url}
                 maxLength={512}
-                onChange={(event) => patch({ url: event.target.value })}
+                aria-invalid={urlInvalid}
+                onFocus={() => setFocused({ index, field: "url" })}
+                onChange={(event) => patchSlot(index, { url: event.target.value })}
                 placeholder="{vndb_url}"
               />
+              {urlInvalid ? (
+                <span className="presence-error">
+                  {t("settings.presenceButtonUrlInvalid")}
+                </span>
+              ) : null}
+            </div>
+            <div className="presence-buttons-editor__slot-actions">
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  patchSlot(index, { label: "View on VNDB", url: "{vndb_url}" })
+                }
+              >
+                {t("settings.presenceButtonPresetVndb")}
+              </Button>
+              {myVndbLink.trim() ? (
+                <Button
+                  variant="ghost"
+                  onClick={() =>
+                    patchSlot(index, {
+                      label: "My VNDB List",
+                      url: myVndbLink.trim(),
+                    })
+                  }
+                >
+                  {t("settings.presenceButtonPresetList")}
+                </Button>
+              ) : null}
+              {slotHasContent ? (
+                <Button
+                  variant="ghost"
+                  onClick={() => patchSlot(index, { label: "", url: "" })}
+                >
+                  {t("settings.presenceButtonClear")}
+                </Button>
+              ) : null}
             </div>
           </fieldset>
         );
@@ -985,75 +1087,116 @@ export function PresencePanel() {
 
   return (
     <>
-      <Card className="settings__card">
-        <CardHeader title={t("settings.presence")} aside={renderStatusBadge()} />
-
-        <div className="presence-panel">
-          <div className="settings__row">
-            <span className="settings__label">{t("settings.presenceEnable")}</span>
-            <div className="settings__control">
-              <Chip selected={settings.enabled} onClick={() => void toggleEnabled()}>
-                {settings.enabled ? t("common.enabled") : t("common.disabled")}
-              </Chip>
-            </div>
-          </div>
-
-          {isAndroid ? (
-            <div className="settings__row settings__row--top">
-              <div className="settings__label">
-                <span>{t("settings.presenceDiscordToken")}</span>
-                <span className="settings__hint">
-                  {t("settings.presenceDiscordTokenHint")}
-                </span>
-              </div>
+      {!settings.enabled ? (
+        <Card className="settings__card">
+          <CardHeader title={t("settings.presence")} aside={renderStatusBadge()} />
+          <div className="presence-panel">
+            <div className="settings__row">
+              <span className="settings__label">{t("settings.presenceEnable")}</span>
               <div className="settings__control">
-                {hasToken && tokenPreview ? (
-                  <>
-                    <code className="presence-token-preview">{tokenPreview}</code>
-                    <Button variant="secondary" onClick={openTokenDialog}>
-                      {t("settings.presenceChangeToken")}
-                    </Button>
-                    <Button variant="ghost" onClick={() => void handleRemoveToken()}>
-                      {t("settings.presenceRemoveToken")}
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <span className="settings__hint">
-                      {t("settings.presenceTokenNotConfigured")}
-                    </span>
-                    <Button variant="primary" onClick={openTokenDialog}>
-                      {t("settings.presenceSetToken")}
-                    </Button>
-                  </>
-                )}
+                <Chip selected={settings.enabled} onClick={() => void toggleEnabled()}>
+                  {settings.enabled ? t("common.enabled") : t("common.disabled")}
+                </Chip>
               </div>
             </div>
-          ) : null}
 
-          {settings.enabled ? (
-            <>
-              {/* Stack label above mode chips so three chips never overflow narrow mobile cards. */}
-              <div className="presence-mode">
-                <span className="settings__label">{t("settings.presenceMode")}</span>
+            {isAndroid ? (
+              <div className="settings__row settings__row--top">
+                <div className="settings__label">
+                  <span>{t("settings.presenceDiscordToken")}</span>
+                  <span className="settings__hint">
+                    {t("settings.presenceDiscordTokenHint")}
+                  </span>
+                </div>
                 <div className="settings__control">
-                  {(
-                    [
-                      ["vndb", "settings.presenceModeVndb"],
-                      ["custom", "settings.presenceModeCustom"],
-                      ["manual", "settings.presenceModeManual"],
-                    ] as const
-                  ).map(([mode, labelKey]) => (
-                    <Chip
-                      key={mode}
-                      selected={settings.details_mode === mode}
-                      onClick={() => setMode(mode)}
-                    >
-                      {t(labelKey)}
-                    </Chip>
-                  ))}
+                  {hasToken && tokenPreview ? (
+                    <>
+                      <code className="presence-token-preview">{tokenPreview}</code>
+                      <Button variant="secondary" onClick={openTokenDialog}>
+                        {t("settings.presenceChangeToken")}
+                      </Button>
+                      <Button variant="ghost" onClick={() => void handleRemoveToken()}>
+                        {t("settings.presenceRemoveToken")}
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="settings__hint">
+                        {t("settings.presenceTokenNotConfigured")}
+                      </span>
+                      <Button variant="primary" onClick={openTokenDialog}>
+                        {t("settings.presenceSetToken")}
+                      </Button>
+                    </>
+                  )}
                 </div>
               </div>
+            ) : null}
+          </div>
+        </Card>
+      ) : (
+        <div className="presence-layout">
+          <div className="presence-main">
+            <Card className="settings__card">
+              <CardHeader title={t("presence.sectionText")} />
+              <div className="presence-panel">
+                {isAndroid ? (
+                  <div className="settings__row settings__row--top">
+                    <div className="settings__label">
+                      <span>{t("settings.presenceDiscordToken")}</span>
+                      <span className="settings__hint">
+                        {t("settings.presenceDiscordTokenHint")}
+                      </span>
+                    </div>
+                    <div className="settings__control">
+                      {hasToken && tokenPreview ? (
+                        <>
+                          <code className="presence-token-preview">{tokenPreview}</code>
+                          <Button variant="secondary" onClick={openTokenDialog}>
+                            {t("settings.presenceChangeToken")}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            onClick={() => void handleRemoveToken()}
+                          >
+                            {t("settings.presenceRemoveToken")}
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="settings__hint">
+                            {t("settings.presenceTokenNotConfigured")}
+                          </span>
+                          <Button variant="primary" onClick={openTokenDialog}>
+                            {t("settings.presenceSetToken")}
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Stack label above mode chips so three chips never overflow narrow mobile cards. */}
+                <div className="presence-mode">
+                  <span className="settings__label">{t("settings.presenceMode")}</span>
+                  <div className="settings__control">
+                    {(
+                      [
+                        ["vndb", "settings.presenceModeVndb"],
+                        ["custom", "settings.presenceModeCustom"],
+                        ["manual", "settings.presenceModeManual"],
+                      ] as const
+                    ).map(([mode, labelKey]) => (
+                      <Chip
+                        key={mode}
+                        selected={settings.details_mode === mode}
+                        onClick={() => setMode(mode)}
+                      >
+                        {t(labelKey)}
+                      </Chip>
+                    ))}
+                  </div>
+                </div>
 
               {/* Stack label above title language chips so four options wrap cleanly on narrow mobile cards. */}
               <div className="presence-mode">
@@ -1343,7 +1486,12 @@ export function PresencePanel() {
                 </div>
                 <span className="settings__hint">{t("settings.presenceTokensHint")}</span>
               </div>
+            </div>
+            </Card>
 
+            <Card className="settings__card">
+              <CardHeader title={t("presence.sectionMedia")} />
+              <div className="presence-panel">
               <div className="settings__row">
                 <span className="settings__label">{t("settings.presenceShowCover")}</span>
                 <div className="settings__control">
@@ -1450,6 +1598,12 @@ export function PresencePanel() {
                     : undefined
                 }
               />
+              </div>
+            </Card>
+
+            <Card className="settings__card">
+              <CardHeader title={t("presence.sectionBehavior")} />
+              <div className="presence-panel">
               <div className="settings__row">
                 <span className="settings__label">
                   {t("settings.presenceShowTimestamps")}
@@ -1533,6 +1687,7 @@ export function PresencePanel() {
               {settings.use_custom_buttons ? (
                 <CustomButtonEditor
                   buttons={settings.custom_buttons ?? []}
+                  myVndbLink={settings.my_vndb_link}
                   onChange={(custom_buttons) => updateSettings({ custom_buttons })}
                 />
               ) : (
@@ -1600,121 +1755,139 @@ export function PresencePanel() {
                   {t("settings.presenceClientIdHint")}
                 </span>
               </div>
-
-              <div className="settings__field">
-                <span className="settings__label">{t("settings.presenceScope")}</span>
-                <span className="settings__hint">{t("settings.presenceScopeHint")}</span>
-                <div className="settings__scope">
-                  <select
-                    className="input"
-                    aria-label={t("settings.presenceScope")}
-                    value={scopeGameId}
-                    onChange={(event) => switchScope(event.target.value)}
-                  >
-                    <option value="">{t("settings.presenceScopeGlobal")}</option>
-                    {games.map((option) => (
-                      <option key={option.id} value={option.id}>
-                        {option.title}
-                      </option>
-                    ))}
-                  </select>
-                  {scopeGameId ? (
-                    <Button
-                      onClick={() => void resetToGlobal()}
-                      disabled={busy || scopeLoading || scopeError !== null}
-                    >
-                      {t("settings.presenceScopeResetButton")}
-                    </Button>
-                  ) : null}
-                </div>
-                {scopeLoading ? (
-                  <span role="status" className="settings__hint">
-                    {t("common.loading")}
-                  </span>
-                ) : null}
-                {scopeError ? (
-                  <div className="presence-error" role="alert">
-                    {scopeError}
-                    <Button onClick={() => switchScope(scopeGameId)}>
-                      {t("common.retry")}
-                    </Button>
-                  </div>
-                ) : null}
               </div>
+            </Card>
+          </div>
 
-              <div className="settings__field">
-                <span className="settings__label">{t("settings.presencePreview")}</span>
-                {games.length > 0 ? (
-                  <label className="settings__preview-game">
-                    <span className="settings__hint">
-                      {t("settings.presencePreviewGame")}
-                    </span>
+          <aside className="presence-aside">
+            <Card className="settings__card">
+              <CardHeader title={t("settings.presence")} aside={renderStatusBadge()} />
+              <div className="presence-panel">
+                <div className="settings__row">
+                  <span className="settings__label">{t("settings.presenceEnable")}</span>
+                  <div className="settings__control">
+                    <Chip selected={settings.enabled} onClick={() => void toggleEnabled()}>
+                      {settings.enabled ? t("common.enabled") : t("common.disabled")}
+                    </Chip>
+                  </div>
+                </div>
+
+                <div className="settings__field">
+                  <span className="settings__label">{t("settings.presenceScope")}</span>
+                  <span className="settings__hint">{t("settings.presenceScopeHint")}</span>
+                  <div className="settings__scope">
                     <select
                       className="input"
-                      value={previewGameId}
-                      onChange={(event) => {
-                        setPreviewGameId(event.target.value);
-                        resetPreview();
-                      }}
+                      aria-label={t("settings.presenceScope")}
+                      value={scopeGameId}
+                      onChange={(event) => switchScope(event.target.value)}
                     >
+                      <option value="">{t("settings.presenceScopeGlobal")}</option>
                       {games.map((option) => (
                         <option key={option.id} value={option.id}>
                           {option.title}
                         </option>
                       ))}
                     </select>
-                  </label>
-                ) : null}
-                {renderCycleControls(
-                  rotationLengths.details,
-                  previewCycle,
-                  setPreviewCycle,
-                  t("settings.presencePreviewDetailsEntry"),
-                )}
-                {settings.details_mode === "custom"
-                  ? renderCycleControls(
-                      rotationLengths.state,
-                      previewStateCycle,
-                      setPreviewStateCycle,
-                      t("settings.presencePreviewStateEntry"),
-                    )
-                  : null}
-                <DiscordCardPreview
-                  activity={preview}
-                  label={t("settings.presencePlaying")}
-                  defaultTitle={t("settings.presenceDefaultTitle")}
-                  elapsedLabel={t("settings.presencePreviewElapsed")}
-                  imagePlaceholder={t("settings.presenceRemoteImagePreview")}
-                />
-              </div>
+                    {scopeGameId ? (
+                      <Button
+                        onClick={() => void resetToGlobal()}
+                        disabled={busy || scopeLoading || scopeError !== null}
+                      >
+                        {t("settings.presenceScopeResetButton")}
+                      </Button>
+                    ) : null}
+                  </div>
+                  {scopeLoading ? (
+                    <span role="status" className="settings__hint">
+                      {t("common.loading")}
+                    </span>
+                  ) : null}
+                  {scopeError ? (
+                    <div className="presence-error" role="alert">
+                      {scopeError}
+                      <Button onClick={() => switchScope(scopeGameId)}>
+                        {t("common.retry")}
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
 
-              {saveError && !linkError ? (
-                <span className="presence-error" role="alert">
-                  {saveError}
-                </span>
-              ) : null}
-              <div className="presence-actions">
-                <Button
-                  onClick={() => void save()}
-                  disabled={busy || scopeLoading || scopeError !== null}
-                >
-                  {t("settings.presenceSave")}
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={resetFormatting}
-                  disabled={busy || scopeLoading || scopeError !== null}
-                >
-                  {t("settings.presenceResetDefaults")}
-                </Button>
-                {saved ? (
-                  <span className="presence-saved">{t("settings.presenceSaved")}</span>
+                <div className="settings__field">
+                  <span className="settings__label">{t("settings.presencePreview")}</span>
+                  {games.length > 0 ? (
+                    <label className="settings__preview-game">
+                      <span className="settings__hint">
+                        {t("settings.presencePreviewGame")}
+                      </span>
+                      <select
+                        className="input"
+                        value={previewGameId}
+                        onChange={(event) => {
+                          setPreviewGameId(event.target.value);
+                          resetPreview();
+                        }}
+                      >
+                        {games.map((option) => (
+                          <option key={option.id} value={option.id}>
+                            {option.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
+                  {renderCycleControls(
+                    rotationLengths.details,
+                    previewCycle,
+                    setPreviewCycle,
+                    t("settings.presencePreviewDetailsEntry"),
+                  )}
+                  {settings.details_mode === "custom"
+                    ? renderCycleControls(
+                        rotationLengths.state,
+                        previewStateCycle,
+                        setPreviewStateCycle,
+                        t("settings.presencePreviewStateEntry"),
+                      )
+                    : null}
+                  <DiscordCardPreview
+                    activity={preview}
+                    label={t("settings.presencePlaying")}
+                    defaultTitle={t("settings.presenceDefaultTitle")}
+                    elapsedLabel={t("settings.presencePreviewElapsed")}
+                    imagePlaceholder={t("settings.presenceRemoteImagePreview")}
+                  />
+                </div>
+
+                {saveError && !linkError ? (
+                  <span className="presence-error" role="alert">
+                    {saveError}
+                  </span>
                 ) : null}
+                <div className="presence-actions">
+                  <Button
+                    variant="primary"
+                    onClick={() => void save()}
+                    disabled={busy || scopeLoading || scopeError !== null}
+                  >
+                    {t("settings.presenceSave")}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={resetFormatting}
+                    disabled={busy || scopeLoading || scopeError !== null}
+                  >
+                    {t("settings.presenceResetDefaults")}
+                  </Button>
+                  {saved ? (
+                    <span className="presence-saved">{t("settings.presenceSaved")}</span>
+                  ) : null}
+                </div>
               </div>
-            </>
-          ) : null}
+            </Card>
+          </aside>
         </div>
-      </Card>
+      )}
 
       <Sheet
         open={showTokenModal}

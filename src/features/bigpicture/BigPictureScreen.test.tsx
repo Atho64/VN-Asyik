@@ -273,4 +273,26 @@ describe("BigPictureScreen", () => {
     await press([0]);
     expect(api.launchGame).toHaveBeenCalledTimes(1);
   });
+
+  it("navigates games with the mouse scroll wheel and ignores Ctrl+wheel zoom", () => {
+    let now = 1000;
+    const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
+    const { container } = renderScreen();
+    const root = container.querySelector(".bp");
+    expect(root).not.toBeNull();
+
+    fireEvent.wheel(root!, { deltaY: 120 });
+    expect(screen.getByRole("heading", { name: "Little Busters!" })).toBeInTheDocument();
+
+    // Ctrl+wheel must not hijack zoom.
+    now += 200;
+    fireEvent.wheel(root!, { deltaY: 120, ctrlKey: true });
+    expect(screen.getByRole("heading", { name: "Little Busters!" })).toBeInTheDocument();
+
+    // Scrolling up returns to the previous game.
+    now += 200;
+    fireEvent.wheel(root!, { deltaY: -120 });
+    expect(screen.getByRole("heading", { name: "anemoi" })).toBeInTheDocument();
+    nowSpy.mockRestore();
+  });
 });

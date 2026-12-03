@@ -893,6 +893,7 @@ fn journal_entry(
         route_name: route.to_owned(),
         chapter_name: chapter.to_owned(),
         photo_image_id: String::new(),
+        live_session_id: None,
     }
 }
 
@@ -1736,6 +1737,74 @@ async fn a_pinned_photo_survives_the_round_trip_and_a_photo_only_entry_saves() {
     assert_eq!(reloaded[0].note, "caption instead");
 }
 
+#[tokio::test]
+async fn a_note_written_during_a_live_session_links_when_the_session_is_saved() {
+    let (db, device) = fixture().await;
+    let game = Game::new(&device, now(), "Live notes", GameStatus::Playing).unwrap();
+    upsert_game(db.pool(), &game).await.expect("insert");
+    let live = EntityId::new();
+    let other_live = EntityId::new();
+
+    let mut mine = journal_entry(&device, game.meta.id, 5_000, "during", "", "");
+    mine.live_session_id = Some(live);
+    reading::upsert(db.pool(), &mine).await.expect("live note");
+    let mut elsewhere = journal_entry(&device, game.meta.id, 6_000, "other run", "", "");
+    elsewhere.live_session_id = Some(other_live);
+    reading::upsert(db.pool(), &elsewhere)
+        .await
+        .expect("other live note");
+    let plain = journal_entry(&device, game.meta.id, 7_000, "manual", "", "");
+    reading::upsert(db.pool(), &plain).await.expect("manual");
+
+    let segment = vn_core::tracker::Segment {
+        session_id: live,
+        game_id: game.meta.id,
+        chapter_id: None,
+        route_id: None,
+        started_at: Timestamp::from_millis(1_000),
+        ended_at: Timestamp::from_millis(9_000),
+        active_ms: 8_000,
+        afk_ms: 0,
+        checkpoint: false,
+    };
+    crate::tracking::mapping::promote_pending_session(db.pool(), &segment, &device, now())
+        .await
+        .expect("promote");
+
+    let loaded = reading::list_all(db.pool(), game.meta.id)
+        .await
+        .expect("read");
+    let by_note = |note: &str| loaded.iter().find(|e| e.note == note).unwrap();
+    assert_eq!(by_note("during").session_id, Some(live));
+    assert_eq!(
+        by_note("during").played_at,
+        Some(Timestamp::from_millis(9_000))
+    );
+    assert!(by_note("during").meta.updated_at > mine.meta.updated_at);
+    assert_eq!(
+        by_note("other run").session_id,
+        None,
+        "another run's note stays unlinked"
+    );
+    assert_eq!(by_note("manual").session_id, None);
+
+    // The linked note is editable afterwards, and a stale unlinked copy of it (an edit
+    // from a device that had not seen the link yet) keeps the link.
+    let mut stale = mine.clone();
+    stale.note = "edited elsewhere".to_owned();
+    stale.meta = stale
+        .meta
+        .touch(Timestamp::from_millis(now().as_millis() + 10_000));
+    reading::upsert(db.pool(), &stale)
+        .await
+        .expect("stale merge");
+    let after = reading::list_all(db.pool(), game.meta.id)
+        .await
+        .expect("read");
+    let merged = after.iter().find(|e| e.meta.id == mine.meta.id).unwrap();
+    assert_eq!(merged.note, "edited elsewhere");
+    assert_eq!(merged.session_id, Some(live));
+}
 #[tokio::test]
 async fn journal_search_matches_note_route_and_chapter_newest_first() {
     let (db, device) = fixture().await;

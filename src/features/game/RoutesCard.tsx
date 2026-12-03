@@ -7,6 +7,7 @@ import { Card, CardHeader } from "@/components/Card";
 import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
+import { Sheet } from "@/components/Sheet";
 import { api, startPolling } from "@/lib/ipc/client";
 import type {
   AutoRouteStatus,
@@ -16,6 +17,7 @@ import type {
 } from "@/lib/ipc/types";
 import { formatDuration } from "@/lib/time";
 import { requestAchievementsRefresh } from "@/lib/ipc/achievements";
+import { SeiyaRouteImportSheet } from "./SeiyaRouteImportSheet";
 
 /**
  * Unified per-route view grouping chapters, endings, and the manual timer so
@@ -23,10 +25,13 @@ import { requestAchievementsRefresh } from "@/lib/ipc/achievements";
  */
 export function RoutesCard({
   gameId,
+  vnId,
   onAddTime,
   onAdjustPlaytime,
 }: {
   gameId: string;
+  /** The game's VNDB id, when available, used to match Seiya-Saiga guides and character names. */
+  vnId?: string | null;
   /** Opens the "add a past session" sheet. */
   onAddTime?: () => void;
   /** Opens the "adjust playtime" sheet. */
@@ -54,6 +59,9 @@ export function RoutesCard({
   const [renameValue, setRenameValue] = useState("");
   const [renamingRoute, setRenamingRoute] = useState<string | null>(null);
   const [routeRenameValue, setRouteRenameValue] = useState("");
+  const [mergingRoute, setMergingRoute] = useState<string | null>(null);
+  const [deletingRoute, setDeletingRoute] = useState<RouteView | null>(null);
+  const [importingSeiya, setImportingSeiya] = useState(false);
 
   const readAutoRoute = useCallback(async (): Promise<AutoRouteStatus | null> => {
     if (!api.trackingAutoRouteStatus) return null;
@@ -288,6 +296,12 @@ export function RoutesCard({
       .flatMap((route) => route.chapters)
       .find((chapter) => chapter.id === selectedChapterId)?.displayName ?? null;
 
+  const existingRouteNames = useMemo(
+    () => routes.filter((route) => route.id !== null).map((route) => route.name),
+    [routes],
+  );
+  const closeSeiyaImport = useCallback(() => setImportingSeiya(false), []);
+
   const removeEnding = useCallback(
     (endingId: string) => {
       void run(() => api.deleteEnding(endingId), t("endings.removed"));
@@ -311,6 +325,15 @@ export function RoutesCard({
                 {t("detail.adjustPlaytime")}
               </Button>
             ) : null}
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setImportingSeiya(true);
+              }}
+            >
+              <Icon name="guide" />
+              {t("routes.importSeiya")}
+            </Button>
             <Button
               variant="ghost"
               onClick={() => {
@@ -518,6 +541,31 @@ export function RoutesCard({
                       >
                         {t("endings.add")}
                       </Button>
+                      {route.mergeCandidates.length > 0 && route.id ? (
+                        <Button
+                          variant="ghost"
+                          disabled={busy}
+                          aria-expanded={mergingRoute === route.id}
+                          onClick={() => {
+                            setMergingRoute((current) =>
+                              current === route.id ? null : route.id,
+                            );
+                          }}
+                        >
+                          {t("routes.merge")}
+                        </Button>
+                      ) : null}
+                      {route.id ? (
+                        <Button
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={() => {
+                            setDeletingRoute(route);
+                          }}
+                        >
+                          {t("routes.remove")}
+                        </Button>
+                      ) : null}
                     </>
                   ) : null}
                 </div>
@@ -798,8 +846,12 @@ export function RoutesCard({
                 ) : null}
 
                 {/* Two route rows for one story is the state the backfill creates on
-                    purpose, because the link was not provable. Offer the merge. */}
-                {!isUnlinked && route.mergeCandidates.length > 0 ? (
+                    purpose, because the link was not provable. Offer the merge on demand
+                    so games with many routes stay uncluttered. */}
+                {!isUnlinked &&
+                route.id !== null &&
+                mergingRoute === route.id &&
+                route.mergeCandidates.length > 0 ? (
                   // One button per target, not one button that guesses. Which route
                   // survives is a decision the user cannot undo, so it is shown
                   // before the write rather than reported after it.
@@ -815,6 +867,7 @@ export function RoutesCard({
                           onClick={() => {
                             void run(async () => {
                               await api.mergeRoutes(route.id ?? "", candidateId);
+                              setMergingRoute(null);
                             }, t("routes.merged", { into: candidate.name }));
                           }}
                         >
@@ -958,6 +1011,53 @@ export function RoutesCard({
 
         <p className="manual-timer__hint">{t("manual.intro")}</p>
       </div>
+
+      <SeiyaRouteImportSheet
+        open={importingSeiya}
+        gameId={gameId}
+        vnId={vnId ?? null}
+        existingRouteNames={existingRouteNames}
+        onClose={closeSeiyaImport}
+        onImported={refresh}
+      />
+
+      <Sheet
+        open={deletingRoute !== null}
+        title={t("routes.removeTitle")}
+        onClose={() => {
+          if (!busy) setDeletingRoute(null);
+        }}
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setDeletingRoute(null)}
+            >
+              {t("routes.cancel")}
+            </Button>
+            <Button
+              variant="danger"
+              disabled={busy || !deletingRoute?.id}
+              onClick={() => {
+                const targetId = deletingRoute?.id;
+                if (!targetId) return;
+                void run(async () => {
+                  await api.deleteRoute(targetId);
+                  setDeletingRoute(null);
+                  setMergingRoute((current) => (current === targetId ? null : current));
+                }, t("routes.removed"));
+              }}
+            >
+              {t("routes.remove")}
+            </Button>
+          </>
+        }
+      >
+        <p className="body">
+          {t("routes.removeConfirm", { name: deletingRoute?.name ?? "" })}
+        </p>
+      </Sheet>
     </Card>
   );
 }
