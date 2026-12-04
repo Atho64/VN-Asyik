@@ -32,38 +32,25 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.tag != ''
     steps:
       - uses: actions/checkout@v4
-      - name: create the pre-release
+      - name: create the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
           RELEASE_NOTES: |
-            ## What's new in v0.2.9
+            ## What's new in v1.0.0
 
-            - **Visual stats charts.** Interactive donut charts (status breakdown and
-              playtime share), a 12-month reading trend chart, weekday activity bars,
-              and a 1-10 score distribution histogram on Stats > Overview.
-            - **Fullscreen screenshots & media import.** Improved Windows capture for
-              Exclusive Fullscreen, DPI resizes, and HDR monitors. Import your own
-              screenshots (PNG/JPEG/WebP) and videos (MP4/WebM/MOV/MKV) per game,
-              filter media, edit scene captions, browse with Previous/Next, or open
-              unsupported video codecs in the system player.
-            - **Folder-aware process detection.** Executable tracking matches exact
-              paths and unique game folders so shared engine binaries (like
-              `SiglusEngine.exe`) in different folders never cross-attribute playtime.
-            - **Big Picture scroll wheel.** Browse the Big Picture rail with a mouse
-              wheel or trackpad.
-            - **Walkthrough & journal upgrades.** Import routes from cached
-              Seiya-Saiga walkthroughs, delete routes, and write journal notes into
-              live running sessions.
-            - **UI & bug fixes.** Refined mobile VN detail hero, ReadingCard buttons,
-              Discover, Discord Rich Presence custom buttons, Settings, `startup_prefs_set`
-              IPC fix, Taste tag decoding, and removed the outdated `/guide` page.
+            - **First stable release.** VN Asyik leaves pre-release.
+            - **Linux game launch.** Launch native Linux games directly, run Windows games through the new Wine runner, and use emulator runners with Linux builds (RPCS3, PCSX2, shadPS4, Vita3K, Eden, Citron, PPSSPP). A Windows executable mapped as Native is refused with a clear message instead of failing silently.
+            - **Session detail that adds up.** The detail sheet now shows two buckets — real reading time and away time (unfocused + idle combined). New "Count unfocused time as playtime" setting, off by default. Fixed sessions getting stuck when a game exits and when stopping one of two running games.
+            - **Linux fixes.** Hero images fall back to the cached cover, Ctrl+K now lists Achievements, backups include appearance settings, the screenshots screen explains capture is unavailable on Linux, and VNDB search handles spacing ("SummerPockets" finds Summer Pockets) without showing stale Import buttons for games you own.
+            - **Folder sync verified.** Two libraries sync through a shared folder, both directions, without duplicates.
+            - **Docs.** New Quick start guide with screenshots, Discover folded into Features, and a tidied Features list.
 
             ## Downloads
 
             - **Windows:** use the `.exe` or `.msi` installer. These builds are unsigned;
               Windows SmartScreen may display a warning.
-            - **Android:** use `app-universal-release.apk`, signed with the release key,
+            - **Android:** use `VN.Asyik_1.0.0_universal-release.apk`, signed with the release key,
               package `com.atho.vnasyik`.
             - **Linux (Beta):** use the `.AppImage`. Make it executable and run it.
 
@@ -76,8 +63,8 @@ jobs:
               older versions share the whole display. Protected content may be blank.
               Live device capture remains unverified.
             - All stats, achievements, and goals are computed locally with no telemetry.
-            - Frontend typecheck, ESLint (0 warnings), and Vitest (67 files, 702 tests)
-              passed before tagging; CI builds and checks Rust/Android/desktop targets.
+            - Frontend typecheck, ESLint (0 warnings), and Vitest (67 files, 707 tests)
+              passed before tagging; Rust tests (1,075) passed; CI builds and checks Rust/Android/desktop targets.
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "release already exists"
@@ -88,8 +75,7 @@ jobs:
           gh release create "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --title "VN Asyik $TAG" \
-            --prerelease \
-            --verify-tag --latest=false \
+            --verify-tag \
             --notes-file "${{ runner.temp }}/notes.md"
 
   windows:
@@ -351,6 +337,24 @@ jobs:
         run: |
           # Universal APK with 64-bit ARM, 32-bit ARM, and 64-bit x86
           pnpm tauri android build --apk --target aarch64 armv7 x86_64
+
+      # Gradle names the universal APK app-universal-release.apk. Rename it to
+      # match the other release assets (VN.Asyik_<version>_...) before anything
+      # uploads it.
+      - name: rename apk
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.tag != ''
+        shell: bash
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          shopt -s nullglob globstar
+          files=(src-tauri/gen/android/app/build/outputs/apk/**/app-universal-release.apk)
+          if [ ${#files[@]} -ne 1 ]; then
+            echo "::error::expected exactly one universal APK"
+            ls -R src-tauri/gen/android/app/build/outputs/apk || true
+            exit 1
+          fi
+          mv "${files[0]}" "$(dirname "${files[0]}")/VN.Asyik_${TAG#v}_universal-release.apk"
 
       - uses: actions/upload-artifact@v4
         with:

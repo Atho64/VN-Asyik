@@ -7,54 +7,58 @@ Windows, Android and Linux (Beta). Your collection stays on your device and work
 
 ## Download
 
-Get the latest prerelease from [GitHub Releases](https://github.com/Atho64/VN-Asyik/releases).
+Get the latest release from [GitHub Releases](https://github.com/Atho64/VN-Asyik/releases).
 
 - Windows: `.exe` or `.msi` installer. Both are unsigned, so SmartScreen may show a warning.
-- Android: the signed `app-universal-release.apk`.
+- Android: the signed `VN.Asyik_1.0.0_universal-release.apk`.
 - Linux (Beta): `.AppImage`. Make it executable, then run it.
+
+## Quick start
+
+1. Install the app from [GitHub Releases](https://github.com/Atho64/VN-Asyik/releases).
+2. Click **Add a game**. Search VNDB for the title, or add it by hand if it isn't there.
+
+   ![Add a game dialog](assets/quickstart-add-game.png)
+
+3. Open the game page, point it at the game's executable (or pick a runner like Wine on Linux if it's a Windows game), then press **Play**.
+
+   ![Game page with the Play button](assets/quickstart-play.png)
+
+4. Just read. The timer runs while the game window is in front, and stops when you switch away or go idle. Close the game when you're done — the session saves itself.
+5. Click a session on the game page to see how long you actually read, and how much of it was away time.
+
+   ![Reading session detail](assets/quickstart-session.png)
 
 ## Features
 
 - Import games from VNDB with covers, tags, ratings and screenshots.
+- Browse VNDB recommendations in **Discover**, matched against games you have played and rated — by tags, studios, writers, artists and voice actors. It fetches directly from VNDB, no AI model or API key.
 - Launch games and record reading time, with breaks counted separately.
+  - Closing the window hides it in the system tray on desktop, so tracking keeps going.
+  - On Windows, **Choose a window** links the program behind an open game window (the file chooser still works).
 - Keep session notes, save-slot reminders, routes and endings so you know where you left off.
+  - Alternate titles fold under **Also known as** to keep game details compact.
 - Follow Seiya-Saiga walkthroughs with route choices and translation options.
+  - Character names come from the cached VNDB cast before Google translation, and **Refresh Google translation** re-translates from the Japanese guide while keeping your checked choices.
+  - **Edit translation** lets you correct route titles and steps next to the Japanese source and save them as **My translation**, leaving the Google translation alone.
 - View your reading timeline, daily activity and streaks. Share yearly or all-time recap cards.
+  - On the activity calendar, a hollow dot marks the first counted session, a filled dot a completion.
 - Earn achievements automatically from your reading history: 65 milestones across playtime, streaks, finishes, routes, endings, notes and screenshots, with live progress for the ones still locked.
 - Set custom reading goals (playtime or finished VNs) per day, week, month or year, or as a one-time all-time target, plus manual targets and cross-game notes.
 - Save screenshots of your game on Windows or Android, grouped by game.
+  - Right-click a screenshot to **Copy image** on desktop or **Save image** as a PNG (`Shift+F10` works too when one is focused). Exports keep the displayed blur — open the screenshot first for full size.
 - Browse in grid, list or shelf view, or use Big Picture with a keyboard or controller.
+  - The sidebar collapses without reloading the screen.
+- Keyboard shortcuts: `Ctrl+K` quick commands, `Ctrl+Shift+B` Big Picture, `Shift+S` screenshots while the game is focused on Windows — the game still receives the keys.
 - Choose a theme, adjust colours and control whether explicit artwork is hidden or blurred.
 - Show what you are reading on Discord with optional Rich Presence, off by default.
+  - Discord settings support large and small images, tooltips, and up to two custom buttons. Remote assets show a placeholder in the preview; Discord loads the real image.
+  - On Windows, a blank small-image field uses the linked executable's icon unless you pick an Image Host or turn off **Use executable icon when blank**. Extracted icons stay local while Image Host is None.
 - Sync through a shared folder, or export a `.vn-asyik-library` backup. Backups include
   reading notes and screenshots; folder sync does not include screenshots.
 
-On desktop, closing the window hides it in the system tray by default so tracking can
-continue. Use `Ctrl+K` for quick commands, `Ctrl+Shift+B` for Big Picture, and
-`Shift+S` for screenshots while the game is focused on Windows. The game still receives
-this key combination.
-
-On Windows, **Choose a window** in the executable form links the program behind an
-open game window. The file chooser remains available. Walkthroughs replace character
-names using the cached VNDB cast before Google translation. Use **Refresh Google
-translation** to regenerate from the Japanese guide while keeping your checked choices.
-
-**Edit translation** lets you correct route titles and steps beside the Japanese
-source, then save **My translation** locally without replacing the Google translation.
-Alternate game titles fold under **Also known as** to keep game details
-compact. The desktop sidebar can collapse while the current screen stays mounted.
-
-Discord settings support large and small image assets, image tooltips, and up to
-two custom buttons with labels and HTTP(S) URLs. Remote custom assets use a labelled
-placeholder in the local preview; Discord resolves the actual image.
-On Windows, a blank small-image field defaults to the linked executable's icon.
-Choose an Image Host to publish it to Discord, or disable **Use executable icon when blank**
-to hide it. Extracted icons stay local while Image Host is None.
-
-Right-click a screenshot to **Copy image** on desktop or **Save image** as a PNG.
-The menu also opens with `Shift+F10` when a screenshot has keyboard focus. Exports
-keep the displayed blur; open a screenshot first for its full-size image. The activity
-calendar marks the first counted reading session with a hollow dot and completion with a filled dot.
+There is no telemetry or analytics. Online features connect only to the services you choose
+to use, such as VNDB, Discord and Seiya-Saiga walkthroughs.
 
 ## Tracking notes
 
@@ -78,15 +82,6 @@ and compile-tested; live device capture remains unverified.
 
 Save-slot notes are reminders. VN Asyik does not load saves, modify game files or read game
 memory.
-
-## Discover
-
-Open **Discover** to browse VNDB recommendations matched against games you have played and
-rated, using their tags, studios, writers, artists and voice actors. It fetches directly
-from VNDB without an AI model or API key.
-
-There is no telemetry or analytics. Online features connect only to the services you choose
-to use, such as VNDB, Discord and Seiya-Saiga walkthroughs.
 
 ## Development
 
