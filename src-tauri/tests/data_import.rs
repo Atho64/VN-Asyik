@@ -5,6 +5,7 @@ use vn_core::clock::Timestamp;
 use vn_core::ids::DeviceId;
 use vn_core::migration::{BACKUP_FORMAT, BackupHeader, SCHEMA_VERSION};
 use vn_core::model::{Chapter, Ending, Game, GameStatus, PlaySession, SessionSource};
+use vn_tracker_lib::commands::appearance::Stored;
 use vn_tracker_lib::commands::backup::BackupFile;
 use vn_tracker_lib::commands::data::{
     DataImportKind, DataImportMode, DataImportResult, ImportDraftStore, LIBRARY_FORMAT,
@@ -64,6 +65,7 @@ fn fixture() -> BackupFile {
             nsfw: "hide".to_owned(),
             reduce_effects: true,
         },
+        appearance: Stored::default(),
     }
 }
 

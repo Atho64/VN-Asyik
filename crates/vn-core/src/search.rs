@@ -156,6 +156,18 @@ fn classify_one(needle: &str, candidate: &str) -> Match {
     if hay.starts_with(needle) {
         return Match::Prefix;
     }
+    // Space-insensitive: a query typed or pasted without spaces ("SummerPockets")
+    // is the same title as "Summer Pockets", and vice versa. Compare the
+    // space-stripped forms too, so a spacing slip cannot drop the exact title
+    // from the results entirely.
+    let hay_compact: String = hay.chars().filter(|c| *c != ' ').collect();
+    let needle_compact: String = needle.chars().filter(|c| *c != ' ').collect();
+    if hay_compact == needle_compact {
+        return Match::Exact;
+    }
+    if hay_compact.starts_with(&needle_compact) {
+        return Match::Prefix;
+    }
     // Word-wise: every query word appears somewhere. Catches "naku koro umineko"
     // and titles with a subtitle spliced into the middle.
     let words: Vec<&str> = needle.split(' ').filter(|w| !w.is_empty()).collect();
@@ -170,13 +182,13 @@ fn classify_one(needle: &str, candidate: &str) -> Match {
         }
         // A partial word match is not a hit: "game 4990" must not return every
         // title containing "game". Only a contiguous run still counts.
-        return if hay.contains(needle) {
+        return if hay.contains(needle) || hay_compact.contains(&needle_compact) {
             Match::Contains
         } else {
             Match::None
         };
     }
-    if hay.contains(needle) {
+    if hay.contains(needle) || hay_compact.contains(&needle_compact) {
         return Match::Contains;
     }
     Match::None
@@ -270,6 +282,39 @@ mod tests {
             Match::Contains
         );
         assert_eq!(classify("zzz", "CLANNAD", None), Match::None);
+    }
+
+    #[test]
+    fn spacing_differences_do_not_drop_the_title() {
+        // A query typed or pasted without spaces ("SummerPockets") is the same
+        // title as "Summer Pockets"; a spacing slip must not drop the exact hit.
+        assert_eq!(
+            classify("SummerPockets", "Summer Pockets", None),
+            Match::Exact
+        );
+        assert_eq!(
+            classify("Summer Pockets", "SummerPockets", None),
+            Match::Exact
+        );
+        assert_eq!(
+            classify("SummerPocket", "Summer Pockets", None),
+            Match::Prefix
+        );
+        assert_eq!(
+            classify("summer pockets 2", "SummerPockets 2", None),
+            Match::Exact
+        );
+        let rows = vec![
+            cand("Summer Pockets", 4_881, 0),
+            cand("Summer Pockets - Reflection Blue", 1_200, 1),
+        ];
+        assert_eq!(
+            rank_titles("SummerPockets", &rows),
+            vec![
+                "Summer Pockets".to_string(),
+                "Summer Pockets - Reflection Blue".to_string(),
+            ]
+        );
     }
 
     #[test]

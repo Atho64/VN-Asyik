@@ -6,6 +6,7 @@ use vn_core::ids::EntityId;
 use vn_core::migration::{BACKUP_FORMAT, BackupHeader};
 use vn_core::model::{Chapter, Ending, Game, GameStatus, PlaySession, SessionSource};
 
+use vn_tracker_lib::commands::appearance::{Stored, ThemeTokens, ThemeView};
 use vn_tracker_lib::commands::backup::{BackupFile, import_payload};
 use vn_tracker_lib::db::{Db, models::PrefsSnapshot, queries};
 
@@ -86,6 +87,7 @@ async fn populated() -> (Db, BackupFile) {
             nsfw: "hide".to_owned(),
             reduce_effects: true,
         },
+        appearance: Stored::default(),
     };
 
     (db, payload)
@@ -301,6 +303,65 @@ async fn invalid_session_rolls_back_earlier_backup_overwrites_and_inserts() {
     let prefs = queries::load_prefs(target.pool()).await.expect("prefs");
     assert_eq!(prefs.theme, original_prefs.theme);
     assert_eq!(prefs.reduce_effects, original_prefs.reduce_effects);
+}
+
+#[tokio::test]
+async fn appearance_round_trips_through_backup() {
+    let (_source, mut payload) = populated().await;
+    payload.appearance = Stored {
+        accent: Some("#ff8fa3".to_owned()),
+        background_path: None,
+        background_dim: 0.7,
+        theme: Some(ThemeView {
+            id: "sepia".to_owned(),
+            name: "Sepia".to_owned(),
+            base: "dark".to_owned(),
+            tokens: ThemeTokens {
+                bg: "#2b2118".to_owned(),
+                bg_elevated: "#3a2d20".to_owned(),
+                surface_solid: "#241a12".to_owned(),
+                text: "#f0e6d2".to_owned(),
+                text_muted: "#c9b896".to_owned(),
+                text_faint: "#8a7a5f".to_owned(),
+                radius: "soft".to_owned(),
+                density: "comfortable".to_owned(),
+                glass: 0.5,
+            },
+        }),
+        game_tint: false,
+    };
+
+    let target = Db::open_memory().await.expect("target");
+    import_payload(target.pool(), &payload).await.expect("import");
+
+    let row: Option<(String,)> =
+        sqlx::query_as("SELECT value FROM sync_state WHERE key = 'ui.appearance'")
+            .fetch_optional(target.pool())
+            .await
+            .expect("query");
+    let stored: Stored =
+        serde_json::from_str(&row.expect("appearance row").0).expect("parse appearance");
+    assert_eq!(stored, payload.appearance);
+}
+
+#[tokio::test]
+async fn invalid_appearance_is_refused_and_leaves_the_target_unchanged() {
+    let (_source, mut payload) = populated().await;
+    payload.appearance.accent = Some("not-a-colour".to_owned());
+    let target = Db::open_memory().await.expect("target");
+    assert_eq!(
+        import_payload(target.pool(), &payload)
+            .await
+            .expect_err("accent")
+            .code,
+        "invalid_accent"
+    );
+    let row: Option<(String,)> =
+        sqlx::query_as("SELECT value FROM sync_state WHERE key = 'ui.appearance'")
+            .fetch_optional(target.pool())
+            .await
+            .expect("query");
+    assert!(row.is_none());
 }
 
 #[tokio::test]

@@ -12,6 +12,7 @@ use vn_core::ids::{DeviceId, EntityId};
 use vn_core::migration::{BACKUP_FORMAT, SCHEMA_VERSION};
 use vn_core::model::{Chapter, Ending, Game, NsfwMode, PlaySession, Route, ThemeMode};
 
+use super::appearance::Stored;
 use super::backup::{BackupFile, ImportSummary};
 use super::{CommandError, CommandResult, backup};
 use crate::db::DbError;
@@ -99,7 +100,7 @@ pub enum DataImportResult {
 #[derive(Debug)]
 enum ImportPayload {
     Library(LibraryFile),
-    Backup(BackupFile),
+    Backup(Box<BackupFile>),
     Transfer(SyncPayload),
 }
 
@@ -257,7 +258,7 @@ fn parse_file(contents: &str) -> CommandResult<ImportPayload> {
         )?;
         validate_reading_goals(&payload.reading_goals)?;
         validate_achievement_unlocks(&payload.achievement_unlocks)?;
-        Ok(ImportPayload::Backup(payload))
+        Ok(ImportPayload::Backup(Box::new(payload)))
     } else if transfer_marker && !backup_marker {
         let payload: SyncPayload = serde_json::from_str(contents).map_err(|_| invalid_file())?;
         validate_transfer(&payload)?;
@@ -641,6 +642,8 @@ pub async fn apply_import_with_mode(
             reading_goals: snapshot.reading_goals,
             achievement_unlocks: snapshot.achievement_unlocks,
             prefs,
+            // Legacy transfers carry no appearance; the default restores.
+            appearance: Stored::default(),
         };
         let summary = backup::import_payload(pool, &file).await?;
         // After the rows, so a capture is only written for a game that exists.

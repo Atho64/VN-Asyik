@@ -102,15 +102,20 @@ impl Default for AppearanceView {
 ///
 /// Every field defaults, so a row written before themes existed still reads and
 /// an older build ignores the new ones instead of failing to parse.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+///
+/// This is also what a backup carries: settings only, never the wallpaper
+/// bytes. The image stays a file path; on a device without that file the
+/// background simply reads back as absent, the same way a deleted wallpaper
+/// does today.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-struct Stored {
-    accent: Option<String>,
-    background_path: Option<String>,
-    background_dim: f64,
-    theme: Option<ThemeView>,
+pub struct Stored {
+    pub accent: Option<String>,
+    pub background_path: Option<String>,
+    pub background_dim: f64,
+    pub theme: Option<ThemeView>,
     #[serde(default = "default_true")]
-    game_tint: bool,
+    pub game_tint: bool,
 }
 
 impl Default for Stored {
@@ -136,7 +141,7 @@ impl Stored {
 }
 
 /// One row of the settings screen, before the image is read.
-async fn load(pool: &sqlx::SqlitePool) -> Stored {
+pub(crate) async fn load(pool: &sqlx::SqlitePool) -> Stored {
     let row: Result<Option<(String,)>, _> =
         sqlx::query_as("SELECT value FROM sync_state WHERE key = ?1")
             .bind(KEY)
@@ -159,6 +164,37 @@ async fn store(pool: &sqlx::SqlitePool, stored: &Stored) -> Result<(), crate::db
     .bind(json)
     .execute(pool)
     .await?;
+    Ok(())
+}
+
+/// Store the appearance inside the backup-import transaction, so a bad import
+/// rolls the appearance back with everything else.
+pub(crate) async fn store_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    stored: &Stored,
+) -> Result<(), crate::db::DbError> {
+    let json = serde_json::to_string(stored)
+        .map_err(|err| crate::db::DbError::Corrupt(err.to_string()))?;
+    sqlx::query(
+        "INSERT INTO sync_state (key, value) VALUES (?1, ?2) \
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    )
+    .bind(KEY)
+    .bind(json)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Validate a backup's appearance the way `appearance_set` validates a save:
+/// a bad accent or theme is refused instead of stored.
+pub(crate) fn validate_backup(stored: &Stored) -> Result<(), CommandError> {
+    if let Some(accent) = stored.accent.as_deref() {
+        validate_hex(accent)?;
+    }
+    if let Some(theme) = stored.theme.as_ref() {
+        validate_theme(theme)?;
+    }
     Ok(())
 }
 

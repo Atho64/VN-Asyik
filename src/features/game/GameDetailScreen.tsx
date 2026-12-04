@@ -430,6 +430,7 @@ export function GameDetailScreen() {
               alt={concealed ? "" : t("game.coverAlt", { title: game.title })}
               aria-hidden={concealed ? "true" : undefined}
               fetchPriority="high"
+              onError={concealed ? undefined : art.imageFailed}
               style={{ width: "100%", height: "100%", objectFit: "cover" }}
             />
           ) : (

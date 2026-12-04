@@ -156,7 +156,7 @@ struct RunSnapshot {
     active_ms: i64,
     afk_ms: i64,
     chapter_id: Option<EntityId>,
-    /// Session id of the open automatic run, which play_sessions only gets on close.
+    /// Session id of the open automatic run, which `play_sessions` only gets on close.
     session_id: Option<EntityId>,
     phase: Phase,
 }
@@ -479,7 +479,7 @@ impl TrackingService {
         }
     }
 
-    /// The session game_id is currently being saved as, when a run is open for it.
+    /// The session `game_id` is currently being saved as, when a run is open for it.
     pub async fn live_session_id(&self, game_id: EntityId) -> Option<EntityId> {
         if let Some(run) = self
             .manual_state()

@@ -268,17 +268,16 @@ pub fn encode_imported_image(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), Screen
 /// (`mp4`, `m4v`, `mov`, `webm`, `mkv`) without accepting arbitrary files.
 #[must_use]
 pub fn detect_video_ext(bytes: &[u8], filename: &str) -> Option<&'static str> {
-    let lower = filename.to_ascii_lowercase();
     // ISO Base Media File Format (MP4 / M4V / QuickTime MOV): `ftyp` box at byte 4.
     if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
-        if lower.ends_with(".mov") {
+        if has_extension(filename, "mov") {
             return Some("mov");
         }
         return Some("mp4");
     }
     // EBML container (WebM / Matroska MKV): 0x1A 0x45 0xDF 0xA3.
     if bytes.len() >= 4 && bytes[0..4] == [0x1A, 0x45, 0xDF, 0xA3] {
-        if lower.ends_with(".mkv") {
+        if has_extension(filename, "mkv") {
             return Some("mkv");
         }
         return Some("webm");
@@ -289,18 +288,26 @@ pub fn detect_video_ext(bytes: &[u8], filename: &str) -> Option<&'static str> {
 /// Return the data-URL MIME type for a stored screenshot or imported video path.
 #[must_use]
 pub fn mime_for_relative_path(relative_path: &str) -> &'static str {
-    let lower = relative_path.to_ascii_lowercase();
-    if lower.ends_with(".mp4") || lower.ends_with(".m4v") {
+    if has_extension(relative_path, "mp4") || has_extension(relative_path, "m4v") {
         "video/mp4"
-    } else if lower.ends_with(".webm") {
+    } else if has_extension(relative_path, "webm") {
         "video/webm"
-    } else if lower.ends_with(".mov") {
+    } else if has_extension(relative_path, "mov") {
         "video/quicktime"
-    } else if lower.ends_with(".mkv") {
+    } else if has_extension(relative_path, "mkv") {
         "video/x-matroska"
     } else {
         "image/jpeg"
     }
+}
+
+/// Whether `filename` ends in the given extension, ignoring ASCII case.
+/// (A lowercased `ends_with` would compare case-sensitively for callers that
+/// forget to lowercase first; the extension API cannot make that mistake.)
+fn has_extension(filename: &str, extension: &str) -> bool {
+    std::path::Path::new(filename)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
 }
 
 /// A stored capture, as the UI needs it.

@@ -53,7 +53,7 @@ function renderLibrary(): void {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useAppStore.setState({ toasts: [] });
+  useAppStore.setState({ toasts: [], platform: null });
   vi.mocked(api.screenshotStatus).mockResolvedValue({
     supported: true,
     gameId: "game-1",
@@ -68,6 +68,25 @@ describe("the per-game screenshot library", () => {
     renderLibrary();
     expect(await screen.findByText("Your screenshots")).toBeInTheDocument();
     expect(screen.getByText(/No screenshots yet/)).toBeInTheDocument();
+  });
+
+  it("points Linux users at import instead of a camera button that does not exist", async () => {
+    useAppStore.setState({
+      platform: {
+        os: "linux",
+        kind: "desktop",
+        first_class: true,
+        process_tracking: "supported",
+        chapter_detection: "unavailable",
+        discord_presence: "supported",
+        cloud_sync: "unavailable",
+      },
+    });
+    vi.mocked(api.screenshotList).mockResolvedValue([]);
+    renderLibrary();
+    expect(await screen.findByText("Your screenshots")).toBeInTheDocument();
+    expect(screen.getByText(/Capture is not available on Linux/)).toBeInTheDocument();
+    expect(screen.queryByText(/press the camera button/)).toBeNull();
   });
 
   it("lists a capture with its date and opens it", async () => {

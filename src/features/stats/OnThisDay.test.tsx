@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MemoryRouter } from "react-router";
@@ -92,7 +92,9 @@ describe("on this day", () => {
         </AppContext.Provider>
       </MemoryRouter>,
     );
-    await Promise.resolve();
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -107,7 +109,9 @@ describe("on this day", () => {
         </AppContext.Provider>
       </MemoryRouter>,
     );
-    await Promise.resolve();
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(container).toBeEmptyDOMElement();
   });
 });

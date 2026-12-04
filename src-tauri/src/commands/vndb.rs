@@ -63,8 +63,11 @@ pub async fn vndb_search(
     let timestamp = now()?;
 
     if let Some(payload) = cache::get_fresh(pool, &cache_key, timestamp).await?
-        && let Ok(response) = decode_search(&payload)
+        && let Ok(mut response) = decode_search(&payload)
     {
+        // The cached hits freeze in_library at write time; a game added to the
+        // library since then would still show "Import" until the cache expires.
+        refresh_in_library(&mut response, &library_vndb_ids(pool).await?);
         return Ok(response);
     }
 
@@ -93,7 +96,12 @@ pub async fn vndb_search(
                 more: result.more,
                 from_cache: false,
             };
-            if let Ok(serialised) = serde_json::to_string(&response) {
+            // An empty result is usually a mistyped query, not a fact about the
+            // catalogue: caching it would turn one bad query into a day of
+            // "no results" for that exact spelling. Only real hits are cached.
+            if !response.hits.is_empty()
+                && let Ok(serialised) = serde_json::to_string(&response)
+            {
                 cache::put(pool, &cache_key, &serialised, SEARCH_TTL_MS, timestamp).await?;
             }
             Ok(response)
@@ -104,6 +112,7 @@ pub async fn vndb_search(
                 && let Ok(mut response) = decode_search(&payload)
             {
                 response.from_cache = true;
+                refresh_in_library(&mut response, &library_vndb_ids(pool).await?);
                 return Ok(response);
             }
             Err(map_err(&err))
@@ -113,6 +122,16 @@ pub async fn vndb_search(
 
 fn decode_search(payload: &str) -> Result<SearchResponse, serde_json::Error> {
     serde_json::from_str(payload)
+}
+
+/// Recompute `in_library` for cached hits against the library as it is now.
+fn refresh_in_library(
+    response: &mut SearchResponse,
+    library_ids: &std::collections::HashSet<String>,
+) {
+    for hit in &mut response.hits {
+        hit.in_library = library_ids.contains(&hit.vn_id);
+    }
 }
 
 /// VNDB ids of every live game in the library.

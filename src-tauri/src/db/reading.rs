@@ -477,10 +477,10 @@ pub async fn delete(
     Ok(())
 }
 
-/// Link notes written during a live session once that session exists in play_sessions.
+/// Link notes written during a live session once that session exists in `play_sessions`.
 ///
 /// Runs inside the promote transaction. Only unlinked notes of the same game carrying
-/// this live id move; the bump to updated_at lets the link win the sync merge.
+/// this live id move; the bump to `updated_at` lets the link win the sync merge.
 pub async fn link_live_entries<'e, E>(
     executor: E,
     game: EntityId,

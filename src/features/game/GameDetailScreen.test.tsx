@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -191,6 +191,14 @@ describe("game detail artwork policy", () => {
     await waitFor(() => expect(heroImage(container)).toHaveAttribute("src", remoteCover));
     expect(heroImage(container)).not.toHaveClass("cover__art--blurred");
     expect(screen.queryByRole("button", { name: "Show once" })).toBeNull();
+  });
+
+  it("falls back to the cached cover when the remote hero image fails to load", async () => {
+    setPolicy("show");
+    const { container } = renderDetail();
+    await waitFor(() => expect(heroImage(container)).toHaveAttribute("src", remoteCover));
+    fireEvent.error(heroImage(container)!);
+    await waitFor(() => expect(heroImage(container)).toHaveAttribute("src", cachedCover));
   });
 
   it("reveals the sharp hero cover on an explicit action, and revokes it", async () => {

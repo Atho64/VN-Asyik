@@ -1636,6 +1636,8 @@ export const id: Messages = {
   "screenshot.title": "Screenshot kamu",
   "screenshot.empty":
     "Belum ada screenshot. Jalankan game ini dari aplikasi, lalu tekan tombol kamera saat game berjalan.",
+  "screenshot.emptyLinux":
+    "Belum ada screenshot. Pengambilan screenshot tidak tersedia di Linux. Impor foto atau video dengan tombol di bawah.",
   "screenshot.count_one": "1 screenshot",
   "screenshot.count_other": "{{count}} screenshot",
   "screenshot.capture": "Screenshot",

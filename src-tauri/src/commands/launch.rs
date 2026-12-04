@@ -353,6 +353,80 @@ async fn launch_android_game(
     })
 }
 
+/// Build the launch plan for a desktop game: Locale Emulator for native
+/// launches, the runner's own arguments for emulators and Wine.
+async fn plan_desktop_launch(
+    state: &State<'_, AppState>,
+    path: &Path,
+    target: &crate::tracking::mapping::GameExecutable,
+    runner_kind: vn_core::emulator::RunnerKind,
+) -> CommandResult<LaunchPlan> {
+    match runner_kind {
+        vn_core::emulator::RunnerKind::Native => {
+            // On Linux a Windows .exe cannot run directly; say so plainly
+            // instead of surfacing a bare "Exec format error" from the OS.
+            if cfg!(target_os = "linux") && is_windows_executable(path) {
+                return Err(CommandError::new(
+                    "windows_executable",
+                    "this is a Windows executable, which Linux cannot run directly. Map it with the Wine runner instead.",
+                ));
+            }
+            let pool = state.db().pool();
+            let configured = read_setting(pool, LE_DIR_KEY).await;
+            let guid = read_setting(pool, LE_GUID_KEY).await;
+            // Turned off means turned off: do not even look for the launcher, so a
+            // configured folder cannot re-enable localization behind the user's back.
+            let disabled = read_setting(pool, LE_DISABLED_KEY).await.is_some();
+
+            let game_dir = locale_emulator::game_directory(path).map(Path::to_path_buf);
+            let emulator = if disabled {
+                None
+            } else {
+                locale_emulator::find(configured.as_deref().map(Path::new), game_dir.as_deref())
+            };
+            Ok(locale_emulator::plan(path, emulator.as_ref(), guid.as_deref()))
+        }
+        emulator
+            if (cfg!(target_os = "windows") && emulator.platforms().windows)
+                || (cfg!(target_os = "linux") && emulator.platforms().linux) =>
+        {
+            let launch_target = target.launch_target.as_deref().unwrap_or_default();
+            let args = emulator.desktop_args(launch_target).ok_or_else(|| {
+                CommandError::new(
+                    "launch_failed",
+                    format!("missing target to launch with {}", emulator.as_str()),
+                )
+            })?;
+            // Wine runs the game, so the game — not wine — owns the working
+            // directory; otherwise the game's relative paths would resolve
+            // against wine's install folder.
+            let working_dir = if emulator == vn_core::emulator::RunnerKind::Wine {
+                Path::new(launch_target).parent().map(Path::to_path_buf)
+            } else {
+                None
+            };
+            Ok(LaunchPlan {
+                program: path.to_path_buf(),
+                args,
+                localized: false,
+                explanation: format!(
+                    "Started through {} (target: {}).",
+                    emulator.as_str(),
+                    launch_target
+                ),
+                working_dir,
+            })
+        }
+        _ => Err(CommandError::new(
+            "unsupported_runner",
+            format!(
+                "runner {} cannot be launched directly on desktop",
+                runner_kind.as_str()
+            ),
+        )),
+    }
+}
+
 /// Start the game's executable.
 ///
 /// # Errors
@@ -411,72 +485,7 @@ pub async fn launch_game(
         ));
     }
 
-    let plan = match runner_kind {
-        vn_core::emulator::RunnerKind::Native => {
-            // On Linux a Windows .exe cannot run directly; say so plainly
-            // instead of surfacing a bare "Exec format error" from the OS.
-            if cfg!(target_os = "linux") && is_windows_executable(&path) {
-                return Err(CommandError::new(
-                    "windows_executable",
-                    "this is a Windows executable, which Linux cannot run directly. Map it with the Wine runner instead.",
-                ));
-            }
-            let pool = state.db().pool();
-            let configured = read_setting(pool, LE_DIR_KEY).await;
-            let guid = read_setting(pool, LE_GUID_KEY).await;
-            // Turned off means turned off: do not even look for the launcher, so a
-            // configured folder cannot re-enable localization behind the user's back.
-            let disabled = read_setting(pool, LE_DISABLED_KEY).await.is_some();
-
-            let game_dir = locale_emulator::game_directory(&path).map(Path::to_path_buf);
-            let emulator = if disabled {
-                None
-            } else {
-                locale_emulator::find(configured.as_deref().map(Path::new), game_dir.as_deref())
-            };
-            locale_emulator::plan(&path, emulator.as_ref(), guid.as_deref())
-        }
-        emulator
-            if (cfg!(target_os = "windows") && emulator.platforms().windows)
-                || (cfg!(target_os = "linux") && emulator.platforms().linux) =>
-        {
-            let launch_target = target.launch_target.as_deref().unwrap_or_default();
-            let args = emulator.desktop_args(launch_target).ok_or_else(|| {
-                CommandError::new(
-                    "launch_failed",
-                    format!("missing target to launch with {}", emulator.as_str()),
-                )
-            })?;
-            // Wine runs the game, so the game — not wine — owns the working
-            // directory; otherwise the game's relative paths would resolve
-            // against wine's install folder.
-            let working_dir = if emulator == vn_core::emulator::RunnerKind::Wine {
-                Path::new(launch_target).parent().map(Path::to_path_buf)
-            } else {
-                None
-            };
-            LaunchPlan {
-                program: path.clone(),
-                args,
-                localized: false,
-                explanation: format!(
-                    "Started through {} (target: {}).",
-                    emulator.as_str(),
-                    launch_target
-                ),
-                working_dir,
-            }
-        }
-        _ => {
-            return Err(CommandError::new(
-                "unsupported_runner",
-                format!(
-                    "runner {} cannot be launched directly on desktop",
-                    runner_kind.as_str()
-                ),
-            ));
-        }
-    };
+    let plan = plan_desktop_launch(&state, &path, target, runner_kind).await?;
 
     let pid = spawn(&plan)?;
     state
@@ -533,9 +542,7 @@ fn resolve_on_paths(name: &Path, dirs: impl IntoIterator<Item = PathBuf>) -> Opt
 #[cfg(unix)]
 fn is_executable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path)
-        .map(|meta| meta.permissions().mode() & 0o111 != 0)
-        .unwrap_or(false)
+    std::fs::metadata(path).is_ok_and(|meta| meta.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(not(unix))]
@@ -549,8 +556,7 @@ fn is_windows_executable(path: &Path) -> bool {
     let mut buf = [0u8; 2];
     std::fs::File::open(path)
         .and_then(|mut file| file.read_exact(&mut buf))
-        .map(|()| buf == *b"MZ")
-        .unwrap_or(false)
+        .is_ok_and(|()| buf == *b"MZ")
 }
 
 #[cfg(test)]

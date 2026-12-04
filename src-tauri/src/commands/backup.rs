@@ -41,6 +41,12 @@ pub struct BackupFile {
     pub achievement_unlocks: Vec<vn_core::achievements::AchievementUnlock>,
     /// Preferences at export time.
     pub prefs: PrefsSnapshot,
+    /// Appearance at export time (accent, theme, wallpaper path, tint).
+    /// Absent in older backups, which restores as the default appearance.
+    /// The wallpaper itself is a file path, never bytes: a device without
+    /// that file restores everything except the background image.
+    #[serde(default)]
+    pub appearance: super::appearance::Stored,
 }
 
 /// Build the backup payload without touching the filesystem.
@@ -98,6 +104,7 @@ async fn collect_backup(pool: &SqlitePool) -> CommandResult<BackupFile> {
         reading_goals,
         achievement_unlocks,
         prefs: queries::load_prefs(pool).await?,
+        appearance: super::appearance::load(pool).await,
     })
 }
 
@@ -211,6 +218,7 @@ pub async fn import_payload(
             "session idle time cannot be negative",
         ));
     }
+    super::appearance::validate_backup(&payload.appearance)?;
 
     let mut tx = pool.begin().await.map_err(DbError::from)?;
     let mut summary = ImportSummary {
@@ -268,6 +276,7 @@ pub async fn import_payload(
         },
     )
     .await?;
+    super::appearance::store_tx(&mut tx, &payload.appearance).await?;
     tx.commit().await.map_err(DbError::from)?;
 
     Ok(summary)

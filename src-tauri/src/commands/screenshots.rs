@@ -401,7 +401,7 @@ pub async fn screenshot_update_caption(
 /// Open a stored screenshot or imported video with the OS default viewer/player.
 ///
 /// Useful when an imported video uses a codec (such as HEVC/H.265 or MKV) that
-/// the embedded WebView cannot decode natively.
+/// the embedded `WebView` cannot decode natively.
 ///
 /// # Errors
 /// `not_found` when the capture does not exist, `io` when the path is invalid,

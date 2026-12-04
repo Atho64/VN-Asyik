@@ -26,6 +26,7 @@ const IMPORT_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "mp4", "webm", "mov", "
 export function ScreenshotLibrary({ gameId }: { gameId: string }) {
   const { t, locale } = useI18n();
   const pushToast = useAppStore((state) => state.pushToast);
+  const os = useAppStore((state) => state.platform?.os);
   // Key state by `gameId` so navigating between games never flashes stale captures.
   const [listed, setListed] = useState<{
     gameId: string;
@@ -133,7 +134,9 @@ export function ScreenshotLibrary({ gameId }: { gameId: string }) {
             </span>
           }
         />
-        <p className="body">{t("screenshot.empty")}</p>
+        <p className="body">
+          {t(os === "linux" ? "screenshot.emptyLinux" : "screenshot.empty")}
+        </p>
         {toolbar}
       </Card>
     );

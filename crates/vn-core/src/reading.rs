@@ -33,8 +33,8 @@ pub struct ReadingEntry {
     #[serde(default)]
     pub photo_image_id: String,
     /// Session that was still running when this note was written. The note is saved
-    /// unlinked (session_id is None) and linked when that session is promoted into
-    /// play_sessions. Defaulted for legacy rows.
+    /// unlinked (`session_id` is None) and linked when that session is promoted into
+    /// `play_sessions`. Defaulted for legacy rows.
     #[serde(default)]
     pub live_session_id: Option<EntityId>,
 }

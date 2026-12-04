@@ -3,6 +3,7 @@
 use vn_core::model::{Chapter, Game, GameStatus, PlaySession, Route, SessionSource};
 use vn_core::reading::ReadingEntry;
 use vn_core::{DeviceId, EntityId, Timestamp};
+use vn_tracker_lib::commands::appearance::Stored;
 use vn_tracker_lib::commands::{backup, data};
 use vn_tracker_lib::db::{Db, queries, reading};
 use vn_tracker_lib::sync;
@@ -709,15 +710,15 @@ async fn library_export_preview_merge_and_restore_keep_the_journal() {
         reading_goals: vec![],
         achievement_unlocks: vec![],
         prefs: file.prefs,
+        appearance: Stored::default(),
     };
     let mut old = serde_json::to_value(&backup).unwrap();
     old.as_object_mut().unwrap().remove("reading_entries");
-    assert_eq!(
-        serde_json::from_value::<backup::BackupFile>(old)
-            .unwrap()
-            .reading_entries,
-        Vec::<ReadingEntry>::new()
-    );
+    old.as_object_mut().unwrap().remove("appearance");
+    let decoded = serde_json::from_value::<backup::BackupFile>(old).unwrap();
+    assert_eq!(decoded.reading_entries, Vec::<ReadingEntry>::new());
+    // A backup written before appearance existed decodes as the default.
+    assert_eq!(decoded.appearance, Stored::default());
 }
 
 #[tokio::test]

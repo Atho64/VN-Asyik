@@ -1632,6 +1632,8 @@ export const en = {
   "screenshot.title": "Your screenshots",
   "screenshot.empty":
     "No screenshots yet. Start this game from the app, then press the camera button while it is running.",
+  "screenshot.emptyLinux":
+    "No screenshots yet. Capture is not available on Linux. Import photos or videos with the button below.",
   "screenshot.count_one": "1 screenshot",
   "screenshot.count_other": "{{count}} screenshots",
   "screenshot.capture": "Screenshot",

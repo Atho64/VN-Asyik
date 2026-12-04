@@ -264,7 +264,7 @@ fn process_is_running(pid: u32) -> bool {
         return false;
     };
     let state = stat[close + 1..].trim_start().chars().next();
-    !matches!(state, None | Some('Z') | Some('X'))
+    !matches!(state, Some('Z' | 'X') | None)
 }
 
 #[cfg(test)]

@@ -76,6 +76,14 @@ export function CommandPalette({ onAddGame }: { onAddGame: () => void }) {
         },
       },
       {
+        id: "nav-achievements",
+        label: t("nav.achievements"),
+        run: () => {
+          void navigate("/achievements");
+          close();
+        },
+      },
+      {
         id: "nav-settings",
         label: t("palette.goSettings"),
         run: () => {
