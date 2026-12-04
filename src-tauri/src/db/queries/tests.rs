@@ -537,6 +537,28 @@ async fn afk_settings_default_and_clamp() {
 }
 
 #[tokio::test]
+async fn count_unfocused_default_and_roundtrip() {
+    let (db, _device) = fixture().await;
+    let defaults = load_count_unfocused(db.pool()).await.expect("defaults");
+    assert!(!defaults, "count_unfocused defaults to off");
+
+    let saved = save_count_unfocused(db.pool(), true, now())
+        .await
+        .expect("save");
+    assert!(saved);
+
+    let reloaded = load_count_unfocused(db.pool()).await.expect("reload");
+    assert!(reloaded);
+
+    let saved_off = save_count_unfocused(db.pool(), false, now())
+        .await
+        .expect("save off");
+    assert!(!saved_off);
+    let reloaded_off = load_count_unfocused(db.pool()).await.expect("reload off");
+    assert!(!reloaded_off);
+}
+
+#[tokio::test]
 async fn a_session_whose_game_is_gone_is_not_counted() {
     // Sessions can outlive their game. Nothing in the app hard-deletes a game,
     // but a table rebuild does: `0011` drops `games` with `PRAGMA foreign_keys`

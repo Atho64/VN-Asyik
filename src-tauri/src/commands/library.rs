@@ -458,6 +458,24 @@ pub async fn set_afk_config(
     Ok(saved)
 }
 
+/// Whether unfocused time counts as playtime.
+#[tauri::command]
+pub async fn get_count_unfocused(state: State<'_, AppState>) -> CommandResult<bool> {
+    Ok(queries::load_count_unfocused(state.db().pool()).await?)
+}
+
+/// Update whether unfocused time counts as playtime.
+///
+/// The setting is both persisted and applied to the running tracker, like the
+/// AFK config: a change made mid-session takes effect for the next gap instead
+/// of waiting for a restart.
+#[tauri::command]
+pub async fn set_count_unfocused(state: State<'_, AppState>, value: bool) -> CommandResult<bool> {
+    let saved = queries::save_count_unfocused(state.db().pool(), value, now()?).await?;
+    state.tracker().set_count_unfocused(saved).await;
+    Ok(saved)
+}
+
 /// Persist the dominant colour extracted from a game's cover.
 ///
 /// The frontend extracts the palette once (it already has the decoded bitmap) and

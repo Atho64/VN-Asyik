@@ -152,8 +152,11 @@ export function ReadingCard({
   }, [loadSession, sessionVersion, selectedSessionId]);
 
   const selected = sessionData?.session.id === selectedSessionId ? sessionData : null;
-  // Time inside the session span that accrued to neither bucket: the game
-  // window was not focused (alt-tabbed away) or the run was paused.
+  // Time inside the session span that accrued to neither the counted nor
+  // the focused-idle bucket: the game window was not focused (alt-tabbed
+  // away) or the run was paused. It belongs to the Away bucket, so the two
+  // rows always add up to the span. (With count-unfocused on, this is 0:
+  // the gap was credited as counted time instead.)
   const unfocusedMs =
     selected == null
       ? 0
@@ -573,14 +576,15 @@ export function ReadingCard({
                   <dt>{t("reading.readingTime")}</dt>
                   <dd>{formatDurationLong(selected.session.countedMs, locale)}</dd>
                 </div>
-                <div>
-                  <dt>{t("detail.away")}</dt>
-                  <dd>{formatDurationLong(selected.session.afkMs, locale)}</dd>
-                </div>
-                {unfocusedMs > 0 && (
+                {selected.session.afkMs + unfocusedMs > 0 && (
                   <div>
-                    <dt>{t("detail.unfocused")}</dt>
-                    <dd>{formatDurationLong(unfocusedMs, locale)}</dd>
+                    <dt>{t("detail.away")}</dt>
+                    <dd>
+                      {formatDurationLong(
+                        selected.session.afkMs + unfocusedMs,
+                        locale,
+                      )}
+                    </dd>
                   </div>
                 )}
                 {selected.session.routeName && (

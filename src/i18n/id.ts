@@ -600,7 +600,6 @@ export const id: Messages = {
     "Menampilkan 50 sesi terbaru. {{count}} sesi lebih lama dari total {{total}} tetap dihitung, hanya tidak didaftar.",
   "detail.active": "Aktif",
   "detail.away": "Meninggalkan",
-  "detail.unfocused": "Tidak fokus",
   "detail.afkColumn": "Meninggalkan",
   "detail.executable": "File exe game",
   "detail.addExecutable": "Tambah file exe",
@@ -1201,6 +1200,12 @@ export const id: Messages = {
   "settings.afkExclude": "Jangan hitung waktu pergi sebagai waktu baca",
   "settings.afkExcludeHint":
     "Mati: waktu pergi ditambahkan kembali ke waktu baca. Bagaimanapun, waktunya selalu dicatat.",
+  "settings.unfocused": "Waktu tidak fokus",
+  "settings.unfocusedLabel": "Hitung sebagai waktu main",
+  "settings.unfocusedHint":
+    "Saat aktif, waktu main terus bertambah meski game terbuka tapi jendela lain ada di depan, bahkan tanpa input. Default-nya mati.",
+  "settings.unfocusedInclude": "Hitung waktu tidak fokus sebagai waktu main",
+  "settings.unfocusedExclude": "Jangan hitung waktu tidak fokus sebagai waktu main",
   "settings.seconds": "{{count}} detik",
   "settings.presence": "Discord Rich Presence",
   "settings.presenceHint":

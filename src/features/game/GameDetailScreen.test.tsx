@@ -468,12 +468,26 @@ describe("VNDB metadata refresh across navigation", () => {
     mocks.refreshDetail.mockReturnValue(new Promise(() => undefined)); // never settles
     const first = renderDetail();
     await waitFor(() => expect(mocks.getGame).toHaveBeenCalled());
+    // The mount fetches (game, sessions, endings, executables, VNDB detail,
+    // artwork, screenshots) resolve after getGame is called; let them land
+    // inside act() instead of after the next await.
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
 
     await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
     expect(screen.getByRole("button", { name: "Refreshing…" })).toBeInTheDocument();
 
     first.unmount();
     renderDetail();
+    // Same for the second mount's fetches.
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
 
     // Still in flight: the button must not claim it can be pressed again.
     expect(screen.getByRole("button", { name: "Refreshing…" })).toBeInTheDocument();

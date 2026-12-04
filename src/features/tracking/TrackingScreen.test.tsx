@@ -214,7 +214,11 @@ describe("Linux Beta tracking notice", () => {
       expect(await screen.findByText(/Linux tracking is currently in Beta/i)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Tracking" })).toBeInTheDocument();
     } finally {
-      useAppStore.setState({ platform: prev });
+      // Restoring the platform re-renders the still-mounted screen; keep
+      // that store update inside act() too.
+      act(() => {
+        useAppStore.setState({ platform: prev });
+      });
     }
   });
 });

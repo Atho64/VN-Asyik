@@ -97,6 +97,8 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         commands::library::playtime_by_day,
         commands::library::get_afk_config,
         commands::library::set_afk_config,
+        commands::library::get_count_unfocused,
+        commands::library::set_count_unfocused,
         commands::library::set_game_accent,
         commands::library::game_custom_art,
         commands::library::set_game_custom_cover,

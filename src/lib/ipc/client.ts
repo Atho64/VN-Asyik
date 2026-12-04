@@ -312,6 +312,8 @@ export interface Api {
   setReduceEffects(value: boolean): Promise<Prefs>;
   getAfkConfig(): Promise<AfkConfig>;
   setAfkConfig(thresholdMs: number, excludeAfk: boolean): Promise<AfkConfig>;
+  getCountUnfocused(): Promise<boolean>;
+  setCountUnfocused(value: boolean): Promise<boolean>;
   vndbSearch(query: string, page?: number): Promise<SearchResponse>;
   /** The library's taste seeds for the For-you recommendations. */
   forYouProfile(): Promise<ForYouProfile>;
@@ -653,6 +655,9 @@ export const api: Api = {
       thresholdMs,
       excludeAfk,
     }),
+  getCountUnfocused: () => call("get_count_unfocused", z.boolean()),
+  setCountUnfocused: (value) =>
+    call("set_count_unfocused", z.boolean(), { value }),
   vndbSearch: (query, page) => call("vndb_search", searchResponseSchema, { query, page }),
   forYouProfile: () => call("for_you_profile", forYouProfileSchema),
   forYouSearch: (request) => call("for_you_search", forYouPageSchema, { request }),

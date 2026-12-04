@@ -195,9 +195,10 @@ describe("reading checkpoints", () => {
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
   });
 
-  it("shows the unfocused time so the session numbers add up", async () => {
+  it("folds unfocused time into Away so the session numbers add up", async () => {
     // Atho's Haruoto session: 08:07-11:01 (2h 54m span), 29 min read, 9 min
-    // away. The missing 2h 16m was unfocused time the dialog never showed.
+    // away. The missing 2h 16m was unfocused time the dialog never showed;
+    // it now lands in the Away row: 9 min + 2h 16m = 2h 25m.
     const gapped = {
       ...initial.latestSession!,
       id: "gapped-session",
@@ -209,14 +210,15 @@ describe("reading checkpoints", () => {
     mocks.session.mockResolvedValue({ session: gapped, entries: [], hasMore: false });
     mount("gapped-session");
     const details = await screen.findByRole("dialog", { name: "Reading session" });
-    expect(within(details).getByText("Not focused")).toBeInTheDocument();
-    expect(within(details).getByText("2h 16m")).toBeInTheDocument();
+    expect(within(details).queryByText("Not focused")).not.toBeInTheDocument();
+    expect(within(details).getByText("Away")).toBeInTheDocument();
+    expect(within(details).getByText("2h 25m")).toBeInTheDocument();
     expect(within(details).getByText("29 min")).toBeInTheDocument();
-    expect(within(details).getByText("9 min")).toBeInTheDocument();
   });
 
-  it("hides the unfocused row when the numbers already add up", async () => {
-    // latestSession spans exactly its counted time, so nothing is unfocused.
+  it("hides the Away row when the numbers already add up", async () => {
+    // latestSession spans exactly its counted time, so nothing is away and
+    // nothing is unfocused.
     mocks.session.mockResolvedValue({
       session: initial.latestSession,
       entries: [],
@@ -224,6 +226,7 @@ describe("reading checkpoints", () => {
     });
     mount("session-1");
     const details = await screen.findByRole("dialog", { name: "Reading session" });
+    expect(within(details).queryByText("Away")).not.toBeInTheDocument();
     expect(within(details).queryByText("Not focused")).not.toBeInTheDocument();
   });
 

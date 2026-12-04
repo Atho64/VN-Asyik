@@ -50,6 +50,8 @@ impl AppState {
         let tracker = TrackingService::new(now);
         let afk = queries::load_afk_config(db.pool()).await?;
         tracker.set_afk_config(afk).await;
+        let count_unfocused = queries::load_count_unfocused(db.pool()).await?;
+        tracker.set_count_unfocused(count_unfocused).await;
         // How time is measured is the user's choice, and it is read here so the
         // first poll already respects it rather than starting in the default.
         let mode = crate::tracking::mode::load(db.pool()).await;

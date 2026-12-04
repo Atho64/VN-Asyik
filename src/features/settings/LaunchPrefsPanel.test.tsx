@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppContext } from "@/app/AppProvider";
@@ -224,17 +224,32 @@ describe("LaunchPrefsPanel", () => {
     );
     expect(await screen.findByText("Startup")).toBeInTheDocument();
 
-    await fireEvent.click(screen.getByText("Yes"));
+    // Each chip applies a patch: setBusy(true) is synchronous, but the
+    // mocked set resolves a tick later and setView/setBusy land outside
+    // act() unless the click and its resolution are wrapped together.
+    await act(async () => {
+      fireEvent.click(screen.getByText("Yes"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
     await waitFor(() => {
       expect(mocks.startupPrefsSet).toHaveBeenCalledWith({ autostart: true });
     });
-    await fireEvent.click(screen.getByText("Big Picture"));
+    await act(async () => {
+      fireEvent.click(screen.getByText("Big Picture"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
     await waitFor(() => {
       expect(mocks.startupPrefsSet).toHaveBeenLastCalledWith({
         startup_mode: "big_picture",
       });
     });
-    await fireEvent.click(screen.getByText("Quits the app"));
+    await act(async () => {
+      fireEvent.click(screen.getByText("Quits the app"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
     await waitFor(() => {
       expect(mocks.startupPrefsSet).toHaveBeenLastCalledWith({
         close_to_tray: false,

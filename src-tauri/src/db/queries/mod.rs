@@ -435,6 +435,30 @@ pub async fn save_afk_config(
     Ok(clamped)
 }
 
+/// Whether unfocused time counts as playtime. Lives on the same single-row
+/// settings table as the AFK config, but is a separate setting with its own
+/// default (off).
+pub async fn load_count_unfocused(pool: &SqlitePool) -> Result<bool, DbError> {
+    let row: (i64,) = sqlx::query_as("SELECT count_unfocused FROM afk_settings WHERE id = 1")
+        .fetch_one(pool)
+        .await?;
+    Ok(row.0 != 0)
+}
+
+/// Persist whether unfocused time counts as playtime.
+pub async fn save_count_unfocused(
+    pool: &SqlitePool,
+    value: bool,
+    now: Timestamp,
+) -> Result<bool, DbError> {
+    sqlx::query("UPDATE afk_settings SET count_unfocused = ?, updated_at = ? WHERE id = 1")
+        .bind(i64::from(value))
+        .bind(now.as_millis())
+        .execute(pool)
+        .await?;
+    Ok(value)
+}
+
 /// Read all local preferences, with defaults for anything missing.
 pub async fn load_prefs(pool: &SqlitePool) -> Result<PrefsSnapshot, DbError> {
     let rows: Vec<(String, String)> = sqlx::query_as("SELECT key, value FROM local_prefs")

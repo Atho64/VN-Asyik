@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { AppContext } from "@/app/AppProvider";
@@ -9,6 +9,8 @@ import { createTranslator } from "@/i18n";
 vi.mock("@/lib/ipc/client", () => ({
   api: {
     getAfkConfig: vi.fn().mockResolvedValue(null),
+    getCountUnfocused: vi.fn().mockResolvedValue(false),
+    setCountUnfocused: vi.fn().mockImplementation(async (value: boolean) => value),
     vndbSyncSettings: vi.fn().mockResolvedValue(null),
     syncStatus: vi.fn().mockResolvedValue({
       deviceId: "settings-device",
@@ -108,7 +110,7 @@ describe("unified settings data tab", () => {
 
   it.each(["android", "windows"] as const)(
     "opens the unified tab directly on %s",
-    (os) => {
+    async (os) => {
       useAppStore.setState({
         platform: {
           ...useAppStore.getState().platform!,
@@ -122,16 +124,29 @@ describe("unified settings data tab", () => {
       ).toBeInTheDocument();
       expect(screen.getAllByRole("button", { name: "Export file" })).toHaveLength(1);
       expect(screen.getAllByRole("button", { name: "Import file" })).toHaveLength(1);
+      // The embedded DeviceSyncScreen fetches its status on mount; let those
+      // state updates land inside act().
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
     },
   );
 
-  it("shows Indonesian labels for the unified tab and mode controls", () => {
+  it("shows Indonesian labels for the unified tab and mode controls", async () => {
     renderSettings("transfer", "id");
     expect(
       screen.getByRole("heading", { name: "Cadangan & transfer" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.getByRole("button", { name: "Impor file" })).toBeInTheDocument();
+    // Same mount fetch as above.
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
   });
 
   it("keeps tracking, window-title parsing, and the AFK group in the tab only", async () => {
@@ -168,6 +183,34 @@ describe("unified settings data tab", () => {
     expect(screen.getByText("Tracking panel")).toBeInTheDocument();
     expect(screen.queryByText("Window titles")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Idle detection" })).toBeNull();
+  });
+
+  it("shows the unfocused-time toggle in the Android tracking tab and saves the new value", async () => {
+    const { api } = await import("@/lib/ipc/client");
+    renderSettings("tracking");
+    // Let the mount fetch for the setting land, so the chip reflects the
+    // stored value before it is clicked.
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const chip = screen.getByRole("button", {
+      name: "Do not count unfocused time as playtime",
+    });
+    await userEvent.click(chip);
+    // The click's async save must land inside act().
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(api.setCountUnfocused).toHaveBeenCalledWith(true);
+    expect(
+      screen.getByRole("button", {
+        name: "Count unfocused time as playtime",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("places the app language section first on the General tab", () => {

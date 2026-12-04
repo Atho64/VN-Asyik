@@ -597,7 +597,6 @@ export const en = {
     "Showing the newest 50. {{count}} older of {{total}} sessions are included in the total, not listed.",
   "detail.active": "Active",
   "detail.away": "Away",
-  "detail.unfocused": "Not focused",
   "detail.afkColumn": "Away",
   "detail.executable": "Game executable",
   "detail.addExecutable": "Add executable",
@@ -1197,6 +1196,12 @@ export const en = {
   "settings.afkExclude": "Do not count away time as playtime",
   "settings.afkExcludeHint":
     "Off: away time is added back into playtime. It is always recorded either way.",
+  "settings.unfocused": "Unfocused time",
+  "settings.unfocusedLabel": "Count as playtime",
+  "settings.unfocusedHint":
+    "When on, playtime keeps counting while the game is open but another window is in front, even with no input. It is off by default.",
+  "settings.unfocusedInclude": "Count unfocused time as playtime",
+  "settings.unfocusedExclude": "Do not count unfocused time as playtime",
   "settings.seconds": "{{count}} s",
   "settings.presence": "Discord Rich Presence",
   "settings.presenceHint":

@@ -332,7 +332,9 @@ async fn appearance_round_trips_through_backup() {
     };
 
     let target = Db::open_memory().await.expect("target");
-    import_payload(target.pool(), &payload).await.expect("import");
+    import_payload(target.pool(), &payload)
+        .await
+        .expect("import");
 
     let row: Option<(String,)> =
         sqlx::query_as("SELECT value FROM sync_state WHERE key = 'ui.appearance'")

@@ -384,7 +384,11 @@ async fn plan_desktop_launch(
             } else {
                 locale_emulator::find(configured.as_deref().map(Path::new), game_dir.as_deref())
             };
-            Ok(locale_emulator::plan(path, emulator.as_ref(), guid.as_deref()))
+            Ok(locale_emulator::plan(
+                path,
+                emulator.as_ref(),
+                guid.as_deref(),
+            ))
         }
         emulator
             if (cfg!(target_os = "windows") && emulator.platforms().windows)

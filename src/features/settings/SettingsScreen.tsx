@@ -45,6 +45,10 @@ export default function SettingsScreen({
   const pushToast = useAppStore((state) => state.pushToast);
   const [tab, setTab] = useState<SettingsTab>(initialTab ?? "general");
   const [afk, setAfk] = useState<AfkConfig | null>(null);
+  // Initialised to the default (off), not null: the mount fetch only ever
+  // flips it to true, so a stored false never triggers a state update and
+  // the toggle is usable before the fetch lands.
+  const [countUnfocused, setCountUnfocused] = useState<boolean>(false);
   const [syncSettings, setSyncSettings] = useState<SyncSettings | null>(null);
 
   useEffect(() => {
@@ -53,6 +57,12 @@ export default function SettingsScreen({
       .getAfkConfig()
       .then((config) => {
         if (!cancelled) setAfk(config);
+      })
+      .catch(() => undefined);
+    void api
+      .getCountUnfocused()
+      .then((value) => {
+        if (!cancelled) setCountUnfocused(value);
       })
       .catch(() => undefined);
     void api
@@ -193,6 +203,44 @@ export default function SettingsScreen({
               </div>
             </section>
           ) : null}
+          {/* Unlike the idle-detection group above, this one is not
+              Windows-gated: focus tracking works on Linux too, and counting
+              unfocused time is a playtime rule, not an input measurement. */}
+          <section className="settings__group">
+            <h2 className="settings__group-title">{t("settings.unfocused")}</h2>
+
+            <div className="settings__row">
+              <span className="settings__label">
+                {t("settings.unfocusedLabel")}
+                <span className="settings__hint">{t("settings.unfocusedHint")}</span>
+              </span>
+              <div className="settings__control">
+                <Chip
+                  selected={countUnfocused === true}
+                  onClick={() => {
+                    void (async () => {
+                      try {
+                        setCountUnfocused(
+                          await api.setCountUnfocused(!countUnfocused),
+                        );
+                      } catch (caught) {
+                        pushToast(
+                          "error",
+                          caught instanceof IpcError
+                            ? caught.message
+                            : t("common.error"),
+                        );
+                      }
+                    })();
+                  }}
+                >
+                  {countUnfocused
+                    ? t("settings.unfocusedInclude")
+                    : t("settings.unfocusedExclude")}
+                </Chip>
+              </div>
+            </div>
+          </section>
         </>
       ) : null}
 

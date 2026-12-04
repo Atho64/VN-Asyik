@@ -131,7 +131,7 @@ function deferred<T>() {
 }
 
 describe("backup and device transfer", () => {
-  it("offers one export and import action on Android without a filesystem path", () => {
+  it("offers one export and import action on Android without a filesystem path", async () => {
     renderScreen();
     expect(
       screen.getByRole("heading", { name: "Backup & transfer" }),
@@ -141,6 +141,13 @@ describe("backup and device transfer", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
     expect(screen.queryByRole("radio")).toBeNull();
+    // The mount effect defers refresh() by a tick, then awaits the status
+    // and conflicts mocks; let those state updates land inside act().
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
   });
 
   it("exports one library file without asking for a mode", async () => {

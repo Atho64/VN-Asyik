@@ -121,6 +121,12 @@ pub enum Event {
 pub struct TrackerConfig {
     /// AFK threshold and whether idle time is excluded.
     pub afk: AfkConfig,
+    /// Whether time while the game window is unfocused counts as playtime.
+    /// Off by default: an unfocused gap is never credited unless the user
+    /// opts in. When on, the whole gap counts as active time (no idle split
+    /// while unfocused: the OS idle reading says nothing about a window that
+    /// is not in front).
+    pub count_unfocused: bool,
     /// How often a checkpoint should be emitted, in ms.
     pub checkpoint_interval_ms: i64,
 }
@@ -129,6 +135,7 @@ impl Default for TrackerConfig {
     fn default() -> Self {
         Self {
             afk: AfkConfig::default(),
+            count_unfocused: false,
             // 20 s sits inside the 15-30 s window AGENTS.md §7 asks for: a crash
             // loses at most one interval of time.
             checkpoint_interval_ms: 20_000,
@@ -218,6 +225,19 @@ impl Tracker {
         self.config.afk = afk;
     }
 
+    /// Updates whether unfocused time counts, without closing or splitting the
+    /// open segment. A gap already in progress when the flag turns on is
+    /// credited in full at the next focus regain or stop.
+    pub fn set_count_unfocused(&mut self, value: bool) {
+        self.config.count_unfocused = value;
+    }
+
+    /// Whether unfocused time currently counts as playtime.
+    #[must_use]
+    pub const fn count_unfocused(&self) -> bool {
+        self.config.count_unfocused
+    }
+
     /// Active AFK config (shared with the manual timer so idle handling matches).
     #[must_use]
     pub fn afk_config(&self) -> AfkConfig {
@@ -265,8 +285,15 @@ impl Tracker {
                     // Paused wins over focus: the user asked for no tracking.
                     return emitted;
                 }
-                // The gap before this event elapsed while unfocused, so it must
-                // not be credited. Accrual starts with the next tick.
+                // The gap before this event elapsed while unfocused, so by
+                // default it must not be credited. With count_unfocused on, the
+                // user asked for that gap to count, in full, as active time.
+                // (Accruing before the segment-open below is safe: accrue is a
+                // no-op when no segment is open yet, e.g. the first focus of a
+                // run that started unfocused.)
+                if self.config.count_unfocused && self.phase == Phase::Unfocused {
+                    self.accrue(delta, now, &mut emitted);
+                }
                 self.phase = Phase::Tracking;
                 if self.open.is_none() {
                     self.open_segment(now);
@@ -281,6 +308,13 @@ impl Tracker {
             Event::Tick { idle_for_ms } => {
                 if self.phase == Phase::Tracking {
                     self.accrue_tick(delta, idle_for_ms, now, &mut emitted);
+                } else if self.phase == Phase::Unfocused && self.config.count_unfocused {
+                    // A tick cannot arrive while unfocused from the poll loop
+                    // (it only emits ticks while Tracking), but a caller feeding
+                    // one must not lose the gap when the setting is on. The
+                    // whole delta counts as active: no idle split while
+                    // unfocused.
+                    self.accrue(delta, now, &mut emitted);
                 }
             }
             Event::ChapterChanged(chapter_id) => {
@@ -323,10 +357,8 @@ impl Tracker {
             }
             Event::Stop => {
                 // Closing a run that is not focused must not credit the unfocused
-                // gap to playtime.
-                if matches!(self.phase, Phase::Tracking) {
-                    self.accrue(delta, now, &mut emitted);
-                }
+                // gap to playtime, unless the user opted into counting it.
+                self.accrue_closing_gap(delta, now, &mut emitted);
                 if let Some(segment) = self.close(now) {
                     emitted.push(segment);
                 }
@@ -334,9 +366,7 @@ impl Tracker {
                 self.target = None;
             }
             Event::ProcessExited => {
-                if self.phase == Phase::Tracking {
-                    self.accrue(delta, now, &mut emitted);
-                }
+                self.accrue_closing_gap(delta, now, &mut emitted);
                 if let Some(segment) = self.close(now) {
                     emitted.push(segment);
                 }
@@ -344,9 +374,7 @@ impl Tracker {
                 self.target = None;
             }
             Event::Shutdown => {
-                if self.phase == Phase::Tracking {
-                    self.accrue(delta, now, &mut emitted);
-                }
+                self.accrue_closing_gap(delta, now, &mut emitted);
                 if let Some(segment) = self.close(now) {
                     emitted.push(segment);
                 }
@@ -355,6 +383,17 @@ impl Tracker {
         }
 
         emitted
+    }
+
+    /// Accrue the gap since the last event when a run is closing. A focused
+    /// run always counts; an unfocused run counts only when the user opted
+    /// into counting unfocused time.
+    fn accrue_closing_gap(&mut self, delta: i64, now: Timestamp, emitted: &mut Vec<Segment>) {
+        if matches!(self.phase, Phase::Tracking)
+            || (self.phase == Phase::Unfocused && self.config.count_unfocused)
+        {
+            self.accrue(delta, now, emitted);
+        }
     }
 
     /// Accrue `delta` as active time, honouring the checkpoint interval.
@@ -690,6 +729,122 @@ mod tests {
 
         assert_eq!(segment.afk_ms, 0, "the break is credited, not filed as AFK");
         assert_eq!(segment.active_ms, 122_000);
+    }
+
+    #[test]
+    fn unfocused_gap_is_not_counted_by_default() {
+        // The default: time while another window is in front is not playtime.
+        // This is the BUG-12 case (a long Haruoto session whose span far
+        // exceeded its counted time) and it must stay the default.
+        let (mut tracker, _) = tracker();
+        assert!(
+            !tracker.count_unfocused(),
+            "count_unfocused defaults to off"
+        );
+        tracker.apply(Event::FocusGained, t(0));
+        tick_for(&mut tracker, 0, 2_000, 1_000);
+        tracker.apply(Event::FocusLost, t(2_000));
+        // 60 s with another window in front, then back to the game.
+        tracker.apply(Event::FocusGained, t(62_000));
+        tick_for(&mut tracker, 62_000, 2_000, 1_000);
+        let segment = tracker
+            .apply(Event::Stop, t(64_000))
+            .into_iter()
+            .next_back()
+            .expect("segment");
+
+        assert_eq!(segment.active_ms, 4_000, "the 60 s gap is not credited");
+        assert_eq!(segment.afk_ms, 0);
+        assert_eq!(segment.elapsed_ms(), 4_000);
+    }
+
+    #[test]
+    fn count_unfocused_credits_the_gap_on_refocus() {
+        // With the setting on, the same 60 s gap counts as active time in
+        // full: no idle split while unfocused.
+        let mut config = TrackerConfig::default();
+        config.count_unfocused = true;
+        let game_id = game();
+        let mut tracker = Tracker::new(config, t(0));
+        tracker.start(target(game_id), t(0));
+        tracker.apply(Event::FocusGained, t(0));
+        tick_for(&mut tracker, 0, 2_000, 1_000);
+        tracker.apply(Event::FocusLost, t(2_000));
+        tracker.apply(Event::FocusGained, t(62_000));
+        tick_for(&mut tracker, 62_000, 2_000, 1_000);
+        let segment = tracker
+            .apply(Event::Stop, t(64_000))
+            .into_iter()
+            .next_back()
+            .expect("segment");
+
+        assert_eq!(segment.active_ms, 64_000, "2 s + 60 s gap + 2 s");
+        assert_eq!(segment.afk_ms, 0);
+    }
+
+    #[test]
+    fn count_unfocused_credits_the_gap_on_stop() {
+        // Stopping from the UI while unfocused also credits the gap: the run
+        // ends at Stop, and the setting says the gap counts.
+        let mut config = TrackerConfig::default();
+        config.count_unfocused = true;
+        let game_id = game();
+        let mut tracker = Tracker::new(config, t(0));
+        tracker.start(target(game_id), t(0));
+        tracker.apply(Event::FocusGained, t(0));
+        tick_for(&mut tracker, 0, 2_000, 1_000);
+        tracker.apply(Event::FocusLost, t(2_000));
+        let segment = tracker
+            .apply(Event::Stop, t(62_000))
+            .into_iter()
+            .next_back()
+            .expect("segment");
+
+        assert_eq!(segment.active_ms, 62_000, "2 s + 60 s gap");
+        assert_eq!(segment.afk_ms, 0);
+    }
+
+    #[test]
+    fn count_unfocused_credits_the_gap_on_process_exit() {
+        // Same as Stop, for a game closed while unfocused.
+        let mut config = TrackerConfig::default();
+        config.count_unfocused = true;
+        let game_id = game();
+        let mut tracker = Tracker::new(config, t(0));
+        tracker.start(target(game_id), t(0));
+        tracker.apply(Event::FocusGained, t(0));
+        tick_for(&mut tracker, 0, 2_000, 1_000);
+        tracker.apply(Event::FocusLost, t(2_000));
+        let segment = tracker
+            .apply(Event::ProcessExited, t(62_000))
+            .into_iter()
+            .next_back()
+            .expect("segment");
+
+        assert_eq!(segment.active_ms, 62_000, "2 s + 60 s gap");
+        assert_eq!(segment.afk_ms, 0);
+    }
+
+    #[test]
+    fn toggling_count_unfocused_mid_gap_credits_the_gap() {
+        // A gap already in progress when the setting turns on is credited in
+        // full at the next focus regain: the flag is read at the event, not
+        // at the moment focus was lost.
+        let (mut tracker, _) = tracker();
+        tracker.apply(Event::FocusGained, t(0));
+        tick_for(&mut tracker, 0, 2_000, 1_000);
+        tracker.apply(Event::FocusLost, t(2_000));
+        tracker.set_count_unfocused(true);
+        tracker.apply(Event::FocusGained, t(62_000));
+        tick_for(&mut tracker, 62_000, 2_000, 1_000);
+        let segment = tracker
+            .apply(Event::Stop, t(64_000))
+            .into_iter()
+            .next_back()
+            .expect("segment");
+
+        assert_eq!(segment.active_ms, 64_000, "2 s + 60 s gap + 2 s");
+        assert_eq!(segment.afk_ms, 0);
     }
 
     #[test]

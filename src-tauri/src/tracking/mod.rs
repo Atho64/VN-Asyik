@@ -365,6 +365,18 @@ impl TrackingService {
         self.tracker.lock().await.afk_config()
     }
 
+    /// Apply the user's count-unfocused choice. Like the AFK config, it is
+    /// swapped in place: a gap already in progress is credited in full at the
+    /// next focus regain or stop.
+    pub async fn set_count_unfocused(&self, value: bool) {
+        self.tracker.lock().await.set_count_unfocused(value);
+    }
+
+    /// Whether unfocused time currently counts as playtime.
+    pub async fn count_unfocused(&self) -> bool {
+        self.tracker.lock().await.count_unfocused()
+    }
+
     /// Turn automatic tracking on or off.
     pub async fn set_enabled(&self, enabled: bool) {
         *self.enabled.write().await = enabled;
