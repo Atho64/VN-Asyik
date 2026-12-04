@@ -145,18 +145,28 @@ pub async fn launch_capability(state: State<'_, AppState>) -> CommandResult<Laun
     {
         // Starting another program is a desktop concern; on mobile the OS owns
         // app launching, so this reports honestly instead of pretending.
+        // Linux is a desktop too: native executables, Wine, and Linux
+        // emulator builds can launch. Only Locale Emulator is Windows-only.
         Ok(LaunchCapability {
-            can_launch: cfg!(target_os = "android"),
+            can_launch: cfg!(target_os = "android") || cfg!(target_os = "linux"),
             emulator: EmulatorState::NotInstalled,
             emulator_path: None,
             configured_dir: configured,
             guid,
             profiles: Vec::new(),
-            note: Some(if cfg!(target_os = "android") {
-                "Opens the mapped Android app. Shared runners require selecting the game inside the runner."
+            note: if cfg!(target_os = "android") {
+                Some(
+                    "Opens the mapped Android app. Shared runners require selecting the game inside the runner."
+                        .to_owned(),
+                )
+            } else if cfg!(target_os = "linux") {
+                None
             } else {
-                "Starting games is available on Windows and Android. Locale Emulator is Windows-only."
-            }.to_owned()),
+                Some(
+                    "Starting games is available on Windows, Linux, and Android. Locale Emulator is Windows-only."
+                        .to_owned(),
+                )
+            },
         })
     }
 }
@@ -253,17 +263,25 @@ async fn launch_capability_for(state: State<'_, AppState>) -> CommandResult<Laun
     #[cfg(not(target_os = "windows"))]
     {
         Ok(LaunchCapability {
-            can_launch: cfg!(target_os = "android"),
+            can_launch: cfg!(target_os = "android") || cfg!(target_os = "linux"),
             emulator: EmulatorState::NotInstalled,
             emulator_path: None,
             configured_dir: configured,
             guid,
             profiles: Vec::new(),
-            note: Some(if cfg!(target_os = "android") {
-                "Opens the mapped Android app. Shared runners require selecting the game inside the runner."
+            note: if cfg!(target_os = "android") {
+                Some(
+                    "Opens the mapped Android app. Shared runners require selecting the game inside the runner."
+                        .to_owned(),
+                )
+            } else if cfg!(target_os = "linux") {
+                None
             } else {
-                "Starting games is available on Windows and Android. Locale Emulator is Windows-only."
-            }.to_owned()),
+                Some(
+                    "Starting games is available on Windows, Linux, and Android. Locale Emulator is Windows-only."
+                        .to_owned(),
+                )
+            },
         })
     }
 }
@@ -372,6 +390,17 @@ pub async fn launch_game(
         ));
     };
 
+    let runner_kind = vn_core::emulator::RunnerKind::parse(&target.runner_kind)
+        .unwrap_or(vn_core::emulator::RunnerKind::Native);
+
+    // A Wine mapping may name the binary (`wine`) instead of a full path;
+    // resolve it against PATH before demanding an existing file.
+    let path = if runner_kind == vn_core::emulator::RunnerKind::Wine && !path.is_file() {
+        resolve_on_path(&path).unwrap_or(path)
+    } else {
+        path
+    };
+
     if !path.is_file() {
         return Err(CommandError::new(
             "missing_file",
@@ -382,11 +411,16 @@ pub async fn launch_game(
         ));
     }
 
-    let runner_kind = vn_core::emulator::RunnerKind::parse(&target.runner_kind)
-        .unwrap_or(vn_core::emulator::RunnerKind::Native);
-
     let plan = match runner_kind {
         vn_core::emulator::RunnerKind::Native => {
+            // On Linux a Windows .exe cannot run directly; say so plainly
+            // instead of surfacing a bare "Exec format error" from the OS.
+            if cfg!(target_os = "linux") && is_windows_executable(&path) {
+                return Err(CommandError::new(
+                    "windows_executable",
+                    "this is a Windows executable, which Linux cannot run directly. Map it with the Wine runner instead.",
+                ));
+            }
             let pool = state.db().pool();
             let configured = read_setting(pool, LE_DIR_KEY).await;
             let guid = read_setting(pool, LE_GUID_KEY).await;
@@ -402,14 +436,25 @@ pub async fn launch_game(
             };
             locale_emulator::plan(&path, emulator.as_ref(), guid.as_deref())
         }
-        emulator if emulator.platforms().windows => {
+        emulator
+            if (cfg!(target_os = "windows") && emulator.platforms().windows)
+                || (cfg!(target_os = "linux") && emulator.platforms().linux) =>
+        {
             let launch_target = target.launch_target.as_deref().unwrap_or_default();
-            let args = emulator.windows_args(launch_target).ok_or_else(|| {
+            let args = emulator.desktop_args(launch_target).ok_or_else(|| {
                 CommandError::new(
                     "launch_failed",
                     format!("missing target to launch with {}", emulator.as_str()),
                 )
             })?;
+            // Wine runs the game, so the game — not wine — owns the working
+            // directory; otherwise the game's relative paths would resolve
+            // against wine's install folder.
+            let working_dir = if emulator == vn_core::emulator::RunnerKind::Wine {
+                Path::new(launch_target).parent().map(Path::to_path_buf)
+            } else {
+                None
+            };
             LaunchPlan {
                 program: path.clone(),
                 args,
@@ -419,6 +464,7 @@ pub async fn launch_game(
                     emulator.as_str(),
                     launch_target
                 ),
+                working_dir,
             }
         }
         _ => {
@@ -451,7 +497,12 @@ fn spawn(plan: &LaunchPlan) -> CommandResult<u32> {
     let mut command = std::process::Command::new(&plan.program);
     command.args(&plan.args);
     // The game keeps its own working directory so relative asset paths resolve.
-    if let Some(dir) = plan.program.parent() {
+    // A plan may override it (Wine: the game's folder, not wine's).
+    let dir = plan
+        .working_dir
+        .as_deref()
+        .or_else(|| plan.program.parent());
+    if let Some(dir) = dir {
         command.current_dir(dir);
     }
     command.spawn().map(|child| child.id()).map_err(|err| {
@@ -460,6 +511,46 @@ fn spawn(plan: &LaunchPlan) -> CommandResult<u32> {
             format!("could not start {}: {err}", plan.program.display()),
         )
     })
+}
+
+/// Find a bare program name (`wine`) on PATH. A value with a path separator
+/// is never searched: it is a path, not a program name.
+fn resolve_on_path(name: &Path) -> Option<PathBuf> {
+    let path_var = std::env::var_os("PATH")?;
+    resolve_on_paths(name, std::env::split_paths(&path_var))
+}
+
+fn resolve_on_paths(name: &Path, dirs: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
+    if name.components().count() != 1 {
+        return None;
+    }
+    dirs.into_iter()
+        .map(|dir| dir.join(name))
+        .find(|candidate| candidate.is_file() && is_executable(candidate))
+}
+
+/// Whether `path` can be executed directly (Unix permission bit).
+#[cfg(unix)]
+fn is_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path)
+        .map(|meta| meta.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false)
+}
+
+#[cfg(not(unix))]
+fn is_executable(path: &Path) -> bool {
+    path.is_file()
+}
+
+/// Whether `path` starts with the `MZ` magic of a Windows PE executable.
+fn is_windows_executable(path: &Path) -> bool {
+    use std::io::Read;
+    let mut buf = [0u8; 2];
+    std::fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut buf))
+        .map(|()| buf == *b"MZ")
+        .unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -511,6 +602,53 @@ mod tests {
             .len(),
             0
         );
+    }
+
+    #[test]
+    fn a_windows_executable_is_detected_by_its_magic() {
+        let dir = std::env::temp_dir().join("vn-launch-mz");
+        let _ = std::fs::create_dir_all(&dir);
+        let exe = dir.join("game.exe");
+        std::fs::write(&exe, b"MZ\x90\x00rest").expect("stub exe");
+        assert!(is_windows_executable(&exe));
+
+        let elf = dir.join("game");
+        std::fs::write(&elf, b"\x7fELF\x02\x01\x01\x00rest").expect("stub elf");
+        assert!(!is_windows_executable(&elf));
+
+        let empty = dir.join("empty");
+        std::fs::write(&empty, b"").expect("stub empty");
+        assert!(!is_windows_executable(&empty));
+        assert!(!is_windows_executable(&dir.join("missing")));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_program_name_resolves_against_path() {
+        let dir = std::env::temp_dir().join("vn-launch-path");
+        let bin = dir.join("bin");
+        let _ = std::fs::create_dir_all(&bin);
+        let wine = bin.join("fakewine");
+        std::fs::write(&wine, b"#!/bin/sh\nexit 0\n").expect("stub wine");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&wine, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        }
+
+        assert_eq!(
+            resolve_on_paths(Path::new("fakewine"), [bin.clone()]),
+            Some(wine)
+        );
+        assert_eq!(
+            resolve_on_paths(Path::new("definitely-not-here"), [bin.clone()]),
+            None
+        );
+        // A value with a separator is a path, never searched on PATH.
+        assert_eq!(resolve_on_paths(&bin.join("fakewine"), [bin.clone()]), None);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// `will_localize` must stay false when an emulator binary exists without a selected profile.

@@ -230,6 +230,8 @@ pub async fn walkthrough_translate(
 
     let http = crate::vndb::http_client_builder()
         .user_agent(USER_AGENT)
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(30))
         .build()
         .map_err(|e| error(e.to_string()))?;
 

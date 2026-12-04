@@ -46,6 +46,7 @@ fn input(game: EntityId, session: Option<EntityId>) -> reading::SaveReadingInput
         expected_updated_at: None,
         game_id: game,
         session_id: session,
+        live_session_id: None,
         note: "  Before the choice\nAt the station  ".to_owned(),
         save_slot: " 12 ".to_owned(),
         route_name: "Shizuku".to_owned(),

@@ -242,13 +242,74 @@ impl SystemProbe for LinuxProbe {
     }
 
     fn is_running(&self, pid: u32) -> Result<bool, ProbeError> {
-        Ok(std::path::Path::new(&format!("/proc/{pid}")).exists())
+        Ok(process_is_running(pid))
     }
+}
+
+/// Whether `pid` names a process that is actually still running.
+///
+/// `/proc/<pid>` exists for zombies too, and a game the app launched stays a
+/// zombie until it is reaped (the launcher drops the child handle), so
+/// existence alone would report a closed game as still playing and its run
+/// would never end. The state field in `/proc/<pid>/stat` is `Z` for a
+/// zombie (and `X` for a process being torn down); anything else counts as
+/// running. A missing stat file means the process is already gone.
+fn process_is_running(pid: u32) -> bool {
+    let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else {
+        return false;
+    };
+    // comm is parenthesised and may itself contain spaces or parens; the
+    // state is the first field after the closing paren.
+    let Some(close) = stat.rfind(')') else {
+        return false;
+    };
+    let state = stat[close + 1..].trim_start().chars().next();
+    !matches!(state, None | Some('Z') | Some('X'))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A child that exited but was never reaped is a zombie: it must not
+    /// count as running, or a game launched from the app would never
+    /// register as closed and its run would never end.
+    #[test]
+    fn a_zombie_child_is_not_running() {
+        let mut child = std::process::Command::new("/bin/true")
+            .spawn()
+            .expect("spawn /bin/true");
+        let pid = child.id();
+        // Deliberately do NOT wait on the child: it exits at once and stays
+        // a zombie under this test process until the test ends.
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(
+            !process_is_running(pid),
+            "an unreaped zombie must not count as running"
+        );
+        // Reap it so the test process does not carry the zombie out.
+        let _ = child.wait();
+    }
+
+    /// A live process counts as running, and a reaped one does not.
+    #[test]
+    fn a_live_process_is_running_until_it_is_reaped() {
+        let mut child = std::process::Command::new("/bin/sleep")
+            .arg("30")
+            .spawn()
+            .expect("spawn /bin/sleep");
+        let pid = child.id();
+        assert!(
+            process_is_running(pid),
+            "a live sleep must count as running"
+        );
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(
+            !process_is_running(pid),
+            "a reaped child must not count as running"
+        );
+    }
 
     /// The probe must refuse to exist without a display rather than claim
     /// tracking works. A Wayland session with no `XWayland` is exactly that case.

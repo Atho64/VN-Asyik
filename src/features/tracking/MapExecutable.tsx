@@ -56,6 +56,12 @@ const RUNNER_DEFAULTS: Record<
     pkgPrefixes: ["org.ppsspp"],
     targetPlaceholder: "e.g. C:/Games/game.iso",
   },
+  wine: {
+    exe: "wine",
+    androidPkg: "wine",
+    pkgPrefixes: [],
+    targetPlaceholder: "e.g. /home/user/games/game.exe",
+  },
   kirikiroid2: {
     exe: "org.tvp.kirikiri2",
     androidPkg: "org.tvp.kirikiri2",
@@ -160,7 +166,8 @@ export function MapExecutable({
         filters: [
           {
             name: "Executable",
-            extensions: ["exe", "EXE"],
+            // Linux binaries have no extension; the .exe filter would hide them.
+            extensions: platform?.os === "linux" ? ["*"] : ["exe", "EXE"],
           },
         ],
       });
@@ -192,7 +199,8 @@ export function MapExecutable({
         filters: [
           {
             name: "Executable",
-            extensions: ["exe", "EXE"],
+            // Linux binaries (wine, rpcs3, ...) have no extension.
+            extensions: platform?.os === "linux" ? ["*"] : ["exe", "EXE"],
           },
         ],
       });
@@ -394,6 +402,9 @@ export function MapExecutable({
               <option value="citron">{t("tracking.runnerCitron")}</option>
               <option value="shadps4">{t("tracking.runnerShadps4")}</option>
               <option value="ppsspp">{t("tracking.runnerPpsspp")}</option>
+              {platform?.os === "linux" ? (
+                <option value="wine">{t("tracking.runnerWine")}</option>
+              ) : null}
               <option value="custom">{t("tracking.runnerCustom")}</option>
             </select>
           </label>

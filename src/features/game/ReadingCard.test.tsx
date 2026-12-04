@@ -195,6 +195,38 @@ describe("reading checkpoints", () => {
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
   });
 
+  it("shows the unfocused time so the session numbers add up", async () => {
+    // Atho's Haruoto session: 08:07-11:01 (2h 54m span), 29 min read, 9 min
+    // away. The missing 2h 16m was unfocused time the dialog never showed.
+    const gapped = {
+      ...initial.latestSession!,
+      id: "gapped-session",
+      startedAt: 0,
+      endedAt: 174 * 60000,
+      countedMs: 29 * 60000,
+      afkMs: 9 * 60000,
+    };
+    mocks.session.mockResolvedValue({ session: gapped, entries: [], hasMore: false });
+    mount("gapped-session");
+    const details = await screen.findByRole("dialog", { name: "Reading session" });
+    expect(within(details).getByText("Not focused")).toBeInTheDocument();
+    expect(within(details).getByText("2h 16m")).toBeInTheDocument();
+    expect(within(details).getByText("29 min")).toBeInTheDocument();
+    expect(within(details).getByText("9 min")).toBeInTheDocument();
+  });
+
+  it("hides the unfocused row when the numbers already add up", async () => {
+    // latestSession spans exactly its counted time, so nothing is unfocused.
+    mocks.session.mockResolvedValue({
+      session: initial.latestSession,
+      entries: [],
+      hasMore: false,
+    });
+    mount("session-1");
+    const details = await screen.findByRole("dialog", { name: "Reading session" });
+    expect(within(details).queryByText("Not focused")).not.toBeInTheDocument();
+  });
+
   it("pages only the selected session's notes, then edits and deletes with revision checks", async () => {
     const older = { ...initial.latestSession!, id: "old-session" };
     const notes = Array.from({ length: 10 }, (_, i) => ({

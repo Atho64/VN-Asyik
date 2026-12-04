@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { useAppStore } from "@/app/store";
 import { useI18n } from "@/app/useI18n";
 import { Button } from "@/components/Button";
 import { Card, CardHeader } from "@/components/Card";
@@ -15,6 +16,7 @@ import type { LaunchCapability } from "@/lib/ipc/types";
  */
 export function LocalePanel() {
   const { t } = useI18n();
+  const isWindows = useAppStore((state) => state.platform?.os === "windows");
   const [capability, setCapability] = useState<LaunchCapability | null>(null);
   const [folder, setFolder] = useState("");
   const [busy, setBusy] = useState(false);
@@ -63,6 +65,9 @@ export function LocalePanel() {
     }
   }
 
+  // Locale Emulator is Windows-only. On Linux the capability is true for
+  // native/Wine launches, so the panel must not show there.
+  if (!isWindows) return null;
   if (!capability?.canLaunch) return null;
 
   return (

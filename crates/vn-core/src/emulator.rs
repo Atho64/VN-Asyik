@@ -46,6 +46,9 @@ pub enum RunnerKind {
     /// A game that is its own executable. The default, and what every existing
     /// mapping is.
     Native,
+    /// `Wine` (Windows games on Linux). The mapped executable is the `wine`
+    /// binary and the launch target is the game's `.exe`.
+    Wine,
     /// `Vita3K` (`PlayStation` Vita).
     Vita3k,
     /// RPCS3 (`PlayStation` 3).
@@ -93,12 +96,14 @@ pub enum Verification {
 pub struct Platforms {
     pub windows: bool,
     pub android: bool,
+    pub linux: bool,
 }
 
 impl RunnerKind {
     /// Every kind, in the order the UI lists them.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Native,
+        Self::Wine,
         Self::Vita3k,
         Self::Rpcs3,
         Self::Pcsx2,
@@ -121,6 +126,7 @@ impl RunnerKind {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Native => "native",
+            Self::Wine => "wine",
             Self::Vita3k => "vita3k",
             Self::Rpcs3 => "rpcs3",
             Self::Pcsx2 => "pcsx2",
@@ -164,10 +170,17 @@ impl RunnerKind {
             | Self::Artemis => Platforms {
                 windows: true,
                 android: true,
+                linux: true,
             },
             Self::Native | Self::Rpcs3 | Self::Pcsx2 | Self::ShadPs4 => Platforms {
                 windows: true,
                 android: false,
+                linux: true,
+            },
+            Self::Wine => Platforms {
+                windows: false,
+                android: false,
+                linux: true,
             },
             Self::Kirikiroid2
             | Self::Tyranor
@@ -177,6 +190,7 @@ impl RunnerKind {
             | Self::Custom => Platforms {
                 windows: false,
                 android: true,
+                linux: false,
             },
         }
     }
@@ -207,6 +221,7 @@ impl RunnerKind {
             Self::Onscripter => &["onscripter.exe", "onscripter-ru.exe", "nscripter.exe"],
             Self::Artemis => &["artemis.exe", "artemisengine.exe"],
             Self::Native
+            | Self::Wine
             | Self::Kirikiroid2
             | Self::Tyranor
             | Self::Winlator
@@ -267,6 +282,7 @@ impl RunnerKind {
             ],
             Self::GameHub => &["com.xiaoji.egggame", "com.xiaoji.gamehub"],
             Self::Native
+            | Self::Wine
             | Self::Rpcs3
             | Self::Pcsx2
             | Self::ShadPs4
@@ -275,11 +291,14 @@ impl RunnerKind {
         }
     }
 
-    /// Arguments that start `launch_target` in this emulator on Windows.
+    /// Command-line arguments for launching `launch_target` through this
+    /// runner on desktop (Windows or Linux). The flags are the same on both:
+    /// every desktop emulator takes the game as a CLI argument. Returns
+    /// `None` when the runner cannot launch on desktop or has no target.
     #[must_use]
-    pub fn windows_args(self, launch_target: &str) -> Option<Vec<String>> {
+    pub fn desktop_args(self, launch_target: &str) -> Option<Vec<String>> {
         let target = launch_target.trim();
-        if target.is_empty() || !self.platforms().windows {
+        if target.is_empty() || !(self.platforms().windows || self.platforms().linux) {
             return None;
         }
         let args: &[&str] = match self {
@@ -292,8 +311,8 @@ impl RunnerKind {
             Self::Pcsx2 => &["-batch", "--"],
             // yuzu-lineage frontends and shadPS4 take `-g <path>`.
             Self::Eden | Self::Citron | Self::ShadPs4 => &["-g"],
-            // PPSSPP, ONScripter, and Artemis take the file/folder as a bare argument.
-            Self::Ppsspp | Self::Onscripter | Self::Artemis => &[],
+            // PPSSPP, ONScripter, Artemis, and Wine take the file as a bare argument.
+            Self::Ppsspp | Self::Onscripter | Self::Artemis | Self::Wine => &[],
             Self::Native
             | Self::Kirikiroid2
             | Self::Tyranor
@@ -407,7 +426,7 @@ mod tests {
         );
         assert_eq!(RunnerKind::parse("custom"), Some(RunnerKind::Custom));
         assert!(RunnerKind::Custom.platforms().android);
-        assert_eq!(RunnerKind::Custom.windows_args("game.iso"), None);
+        assert_eq!(RunnerKind::Custom.desktop_args("game.iso"), None);
     }
 
     #[test]
@@ -488,7 +507,7 @@ mod tests {
     #[test]
     fn vita3k_boots_by_title_id() {
         assert_eq!(
-            RunnerKind::Vita3k.windows_args("PCSG00123"),
+            RunnerKind::Vita3k.desktop_args("PCSG00123"),
             Some(vec!["-r".to_owned(), "PCSG00123".to_owned()])
         );
     }
@@ -496,7 +515,7 @@ mod tests {
     #[test]
     fn rpcs3_skips_the_game_list() {
         assert_eq!(
-            RunnerKind::Rpcs3.windows_args(r"C:\g\EBOOT.BIN"),
+            RunnerKind::Rpcs3.desktop_args(r"C:\g\EBOOT.BIN"),
             Some(vec!["--no-gui".to_owned(), r"C:\g\EBOOT.BIN".to_owned()])
         );
     }
@@ -504,7 +523,7 @@ mod tests {
     #[test]
     fn pcsx2_ends_options_before_the_path() {
         let args = RunnerKind::Pcsx2
-            .windows_args("-odd name.iso")
+            .desktop_args("-odd name.iso")
             .expect("args");
         assert_eq!(args, ["-batch", "--", "-odd name.iso"]);
     }
@@ -512,7 +531,7 @@ mod tests {
     #[test]
     fn switch_and_ps4_emulators_use_dash_g() {
         for kind in [RunnerKind::Eden, RunnerKind::Citron, RunnerKind::ShadPs4] {
-            let args = kind.windows_args("game.nsp").expect("args");
+            let args = kind.desktop_args("game.nsp").expect("args");
             assert_eq!(args, ["-g", "game.nsp"], "{kind:?}");
         }
     }
@@ -520,7 +539,7 @@ mod tests {
     #[test]
     fn ppsspp_takes_the_file_bare() {
         assert_eq!(
-            RunnerKind::Ppsspp.windows_args("a.iso"),
+            RunnerKind::Ppsspp.desktop_args("a.iso"),
             Some(vec!["a.iso".to_owned()])
         );
     }
@@ -528,19 +547,60 @@ mod tests {
     #[test]
     fn a_target_with_spaces_stays_one_argument() {
         let args = RunnerKind::Eden
-            .windows_args(r#"C:\My Games\a "quoted" b.nsp"#)
+            .desktop_args(r#"C:\My Games\a "quoted" b.nsp"#)
             .expect("args");
         assert_eq!(args.len(), 2, "the path must not be split");
     }
 
     #[test]
     fn no_launch_without_a_target_or_on_the_wrong_platform() {
-        assert_eq!(RunnerKind::Vita3k.windows_args("   "), None);
-        assert_eq!(RunnerKind::Vita3k.windows_args(""), None);
-        assert_eq!(RunnerKind::Native.windows_args("x"), None);
-        assert_eq!(RunnerKind::Winlator.windows_args("x"), None);
-        assert_eq!(RunnerKind::Kirikiroid2.windows_args("x"), None);
-        assert_eq!(RunnerKind::AndroidApk.windows_args("x"), None);
+        assert_eq!(RunnerKind::Vita3k.desktop_args("   "), None);
+        assert_eq!(RunnerKind::Vita3k.desktop_args(""), None);
+        assert_eq!(RunnerKind::Native.desktop_args("x"), None);
+        assert_eq!(RunnerKind::Winlator.desktop_args("x"), None);
+        assert_eq!(RunnerKind::Kirikiroid2.desktop_args("x"), None);
+        assert_eq!(RunnerKind::AndroidApk.desktop_args("x"), None);
+    }
+
+    #[test]
+    fn wine_runs_windows_games_on_linux_only() {
+        let platforms = RunnerKind::Wine.platforms();
+        assert!(platforms.linux);
+        assert!(!platforms.windows);
+        assert!(!platforms.android);
+        assert!(RunnerKind::Wine.is_shared_host());
+        assert_eq!(
+            RunnerKind::Wine.desktop_args("/home/user/games/game.exe"),
+            Some(vec!["/home/user/games/game.exe".to_owned()])
+        );
+    }
+
+    #[test]
+    fn desktop_emulators_and_native_run_on_linux() {
+        for kind in [
+            RunnerKind::Native,
+            RunnerKind::Vita3k,
+            RunnerKind::Rpcs3,
+            RunnerKind::Pcsx2,
+            RunnerKind::Eden,
+            RunnerKind::Citron,
+            RunnerKind::ShadPs4,
+            RunnerKind::Ppsspp,
+            RunnerKind::Onscripter,
+            RunnerKind::Artemis,
+        ] {
+            assert!(kind.platforms().linux, "{kind:?} should run on Linux");
+        }
+        for kind in [
+            RunnerKind::Kirikiroid2,
+            RunnerKind::Tyranor,
+            RunnerKind::Winlator,
+            RunnerKind::GameHub,
+            RunnerKind::AndroidApk,
+            RunnerKind::Custom,
+        ] {
+            assert!(!kind.platforms().linux, "{kind:?} is Android-only");
+        }
     }
 
     #[test]

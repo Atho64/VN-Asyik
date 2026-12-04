@@ -152,6 +152,18 @@ export function ReadingCard({
   }, [loadSession, sessionVersion, selectedSessionId]);
 
   const selected = sessionData?.session.id === selectedSessionId ? sessionData : null;
+  // Time inside the session span that accrued to neither bucket: the game
+  // window was not focused (alt-tabbed away) or the run was paused.
+  const unfocusedMs =
+    selected == null
+      ? 0
+      : Math.max(
+          0,
+          selected.session.endedAt -
+            selected.session.startedAt -
+            selected.session.countedMs -
+            selected.session.afkMs,
+        );
   const sessionError =
     selectedSessionId !== null && failedSessionId === selectedSessionId;
   const reloadSession = (offset = 0) => {
@@ -565,6 +577,12 @@ export function ReadingCard({
                   <dt>{t("detail.away")}</dt>
                   <dd>{formatDurationLong(selected.session.afkMs, locale)}</dd>
                 </div>
+                {unfocusedMs > 0 && (
+                  <div>
+                    <dt>{t("detail.unfocused")}</dt>
+                    <dd>{formatDurationLong(unfocusedMs, locale)}</dd>
+                  </div>
+                )}
                 {selected.session.routeName && (
                   <div>
                     <dt>{t("reading.route")}</dt>

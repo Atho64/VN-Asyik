@@ -786,6 +786,7 @@ export type RunnerKind =
   | "citron"
   | "shadps4"
   | "ppsspp"
+  | "wine"
   | "winlator"
   | "gamehub"
   | "kirikiroid2"

@@ -150,6 +150,12 @@ pub struct LaunchPlan {
     pub args: Vec<String>,
     pub localized: bool,
     pub explanation: String,
+    /// Working directory for the spawned process. `None` means the program's
+    /// own directory, which is right when the program *is* the game — but
+    /// not when it is a launcher (Wine, an emulator) that runs a game
+    /// elsewhere: then the game's directory is the one that must win, so
+    /// relative asset paths resolve.
+    pub working_dir: Option<PathBuf>,
 }
 
 impl LaunchPlan {
@@ -176,6 +182,7 @@ pub fn plan(exe: &Path, emulator: Option<&LocaleEmulator>, guid: Option<&str>) -
                     args: Vec::new(),
                     localized: false,
                     explanation: "No Japanese profile is chosen yet, so this started directly. Pick one in Settings to fix garbled text.".to_owned(),
+                    working_dir: None,
                 };
             };
             LaunchPlan {
@@ -194,15 +201,23 @@ pub fn plan(exe: &Path, emulator: Option<&LocaleEmulator>, guid: Option<&str>) -
                         "Started through the Locale Emulator found next to the game.".to_owned()
                     }
                 },
+                working_dir: None,
             }
         }
         None => LaunchPlan {
             program: exe.to_path_buf(),
             args: Vec::new(),
             localized: false,
-            explanation:
+            explanation: if cfg!(target_os = "windows") {
                 "Started directly. If the text looks garbled, install Locale Emulator and set its folder in Settings."
-                    .to_owned(),
+            } else {
+                // Locale Emulator is Windows-only: on Linux/macOS/Android there
+                // is no such program to install and no Settings panel for it,
+                // so the Windows advice would be impossible to follow.
+                "Started directly."
+            }
+            .to_owned(),
+            working_dir: None,
         },
     }
 }
@@ -373,7 +388,13 @@ mod tests {
         assert_eq!(plan.program, PathBuf::from("game.exe"));
         assert_eq!(plan.args.len(), 0, "plan.args should be empty");
         // The message must say what to do, not just that something is missing.
-        assert!(plan.explanation.contains("Locale Emulator"));
+        if cfg!(target_os = "windows") {
+            assert!(plan.explanation.contains("Locale Emulator"));
+        } else {
+            // Locale Emulator is Windows-only: never tell a Linux/macOS/Android
+            // user to install it or open a Settings panel that does not exist.
+            assert_eq!(plan.explanation, "Started directly.");
+        }
     }
 
     // Assert Windows path semantics only on Windows; on POSIX `C:\...` has no

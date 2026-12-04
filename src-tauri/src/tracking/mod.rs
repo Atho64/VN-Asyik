@@ -252,6 +252,20 @@ impl TrackingService {
         });
     }
 
+    /// Clear the launch binding only when it belongs to the run that just
+    /// ended. A launch that happened while another run was open keeps its
+    /// attribution: wiping it because the older run was stopped would leave
+    /// the newer game untracked even though its process is still running.
+    async fn release_launched_binding(&self, game_id: EntityId, pid: u32) {
+        let mut launched = self.launched.write().await;
+        if launched
+            .as_ref()
+            .is_some_and(|binding| binding.game_id == game_id || binding.pid == pid)
+        {
+            *launched = None;
+        }
+    }
+
     /// Snapshot of the manual timer, for status reads.
     pub async fn manual_state(&self) -> Option<manual::ManualRun> {
         self.manual.read().await.clone()
@@ -547,7 +561,8 @@ impl TrackingService {
             if !alive {
                 exited_game = Some(target.game_id);
                 events.push((Event::ProcessExited, now));
-                *self.launched.write().await = None;
+                self.release_launched_binding(target.game_id, target.pid)
+                    .await;
             }
         }
 
@@ -1087,6 +1102,10 @@ impl TrackingService {
             }
         }
         let releases = matches!(event, Event::Stop | Event::Shutdown | Event::ProcessExited);
+        // The run being released, captured before applying the event clears
+        // it: the launch binding is only released for this run, not for a
+        // newer game launched while it was still open.
+        let released_target = tracker.target().cloned();
         let segments = if manual_control {
             Vec::new()
         } else {
@@ -1098,7 +1117,10 @@ impl TrackingService {
         if releases {
             // A binding that outlived its run would attribute a later process to a
             // game the user already stopped.
-            *self.launched.write().await = None;
+            if let Some(target) = released_target {
+                self.release_launched_binding(target.game_id, target.pid)
+                    .await;
+            }
             *self.manual_paused.write().await = false;
         }
         let mut snapshot = self.snapshot.write().await;
