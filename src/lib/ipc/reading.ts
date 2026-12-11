@@ -19,7 +19,7 @@ export const readingEntrySchema = z.object({
   route_name: z.string(),
   chapter_name: z.string(),
   /**
-   * VNDB image id of the screenshot pinned to this checkpoint, or empty.
+   * Local screenshot or video id (`game_screenshots.id`) pinned to this checkpoint, or empty.
    *
    * Defaulted, not required: a payload written before the column existed has no
    * field, and a missing photo is exactly what that means.
@@ -69,7 +69,7 @@ export interface SaveReadingInput {
   save_slot: string;
   route_name: string;
   chapter_name: string;
-  /** VNDB image id of a pinned screenshot, or empty for a text-only checkpoint. */
+  /** Local screenshot or video id pinned to this checkpoint, or empty for text-only. */
   photo_image_id: string;
 }
 

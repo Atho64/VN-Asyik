@@ -233,6 +233,14 @@ pub async fn screenshot_list_all(
         .collect())
 }
 
+/// One capture's metadata together with its data URL for journal thumbnails.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScreenshotMedia {
+    pub shot: ScreenshotCard,
+    pub data_url: String,
+}
+
 /// One capture as a data URL, ready for `<img>` or `<video>`.
 ///
 /// The webview has no filesystem access, and granting it one for this would give
@@ -253,6 +261,31 @@ pub async fn screenshot_image(state: State<'_, AppState>, id: String) -> Command
         .map_err(|err| capture_error(&err))?;
     let mime = screenshots::mime_for_relative_path(&row.relative_path);
     Ok(media_data_url(mime, &bytes))
+}
+
+/// One capture's metadata and data URL in a single call for journal attachments.
+///
+/// # Errors
+/// `not_found` for an unknown or deleted shot, `io` when the file is gone.
+#[tauri::command]
+pub async fn screenshot_media(
+    state: State<'_, AppState>,
+    id: String,
+) -> CommandResult<ScreenshotMedia> {
+    let row = screenshots::get(state.db().pool(), &id)
+        .await
+        .map_err(|err| CommandError::new("db", err.to_string()))?
+        .ok_or_else(|| CommandError::new("not_found", "that screenshot is gone"))?;
+    let store = ScreenshotStore::new(state.data_dir());
+    let bytes = store
+        .read(&row.relative_path)
+        .await
+        .map_err(|err| capture_error(&err))?;
+    let mime = screenshots::mime_for_relative_path(&row.relative_path);
+    Ok(ScreenshotMedia {
+        shot: row.into(),
+        data_url: media_data_url(mime, &bytes),
+    })
 }
 
 const MAX_IMPORT_IMAGE_BYTES: u64 = 32 * 1024 * 1024;

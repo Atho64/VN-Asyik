@@ -301,7 +301,7 @@
   }
 }
 
-/* Checkpoint photo: sized by aspect ratio using the 640px Rust tile rather than the 1920px lightbox copy. */
+/* Checkpoint media: 16:9 uncropped local capture/video preview; full framing opens in the lightbox. */
 .reading__photo-field {
   display: grid;
   gap: var(--space-2);
@@ -318,11 +318,16 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-.reading__picker-more {
+.reading__picker,
+.reading__picker-empty {
   display: grid;
+  gap: var(--space-3);
+}
+.reading__picker-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
-  justify-items: start;
-  margin-top: var(--space-4);
 }
 .reading__export-choices {
   display: flex;
@@ -343,12 +348,12 @@
   position: relative;
   display: block;
   width: 100%;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 16 / 9;
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-m);
-  background: var(--surface-2);
+  background: var(--surface-solid);
   cursor: zoom-in;
   transition:
     border-color var(--dur-fast) var(--ease),
@@ -358,46 +363,50 @@
   border-color: var(--border-strong);
   transform: translateY(-1px);
 }
+.journal-photo__tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-color: var(--accent);
+}
 .journal-photo__tile:active {
   transform: none;
 }
 .journal-photo__img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
-}
-/* Pre-blurred copy generated in Rust; avoids expensive CSS filter blur on mobile. */
-.journal-photo__img--concealed {
-  transform: scale(1.06);
-}
-.journal-photo__neutral {
-  position: absolute;
-  inset: 0;
-  display: block;
-  background: linear-gradient(160deg, var(--surface-2), var(--bg-elevated) 72%);
-}
-.journal-photo__scrim {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: color-mix(in srgb, var(--bg) 58%, transparent);
-  color: var(--text-muted);
 }
 
-/* Picker grid: the gallery's tiles, without the lightbox affordances. */
+/* Picker grid: local 16:9 captures and videos, with clear selection and focus affordances. */
 .gallery--picker .gallery__tile {
+  aspect-ratio: 16 / 9;
+  background: var(--surface-solid);
   cursor: pointer;
+}
+.gallery--picker .gallery__tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-color: var(--accent);
 }
 .gallery__tile--selected {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
 }
-.gallery__scrim--selected {
-  background: color-mix(in srgb, var(--accent) 42%, transparent);
+.gallery__selected-badge {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--bg);
+  background: var(--accent);
   color: var(--accent-contrast);
+  pointer-events: none;
 }
 
 /* Reading goals panel in Timeline. */

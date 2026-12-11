@@ -13,7 +13,7 @@ export function isVideoShot(shot: ScreenshotCard | null | undefined): boolean {
 }
 
 /** Convert a base64 data URL into a Blob URL so Chromium/WebView2 can seek and buffer videos reliably. */
-function dataUrlToBlobUrl(dataUrl: string): string | null {
+export function dataUrlToBlobUrl(dataUrl: string): string | null {
   if (!dataUrl.startsWith("data:") || typeof URL.createObjectURL !== "function") {
     return null;
   }
@@ -38,6 +38,7 @@ function dataUrlToBlobUrl(dataUrl: string): string | null {
 export function ScreenshotLightbox({
   shot,
   shots,
+  initialMedia,
   onSelect,
   onClose,
   onDeleted,
@@ -45,6 +46,7 @@ export function ScreenshotLightbox({
 }: {
   shot: ScreenshotCard | null;
   shots?: ScreenshotCard[];
+  initialMedia?: { id: string; dataUrl: string } | null;
   onSelect?: (next: ScreenshotCard) => void;
   onClose: () => void;
   onDeleted?: () => void;
@@ -77,26 +79,32 @@ export function ScreenshotLightbox({
     if (!shot) return undefined;
     let active = true;
     let createdBlobUrl: string | null = null;
-    void api
-      .screenshotImage(shot.id)
-      .then((next) => {
-        if (!active) return;
-        if (isVideoShot(shot)) {
-          const blobUrl = dataUrlToBlobUrl(next);
-          if (blobUrl) {
-            createdBlobUrl = blobUrl;
-            setPreview({ id: shot.id, src: blobUrl });
-            return;
-          }
+    const apply = (next: string): void => {
+      if (!active) return;
+      if (isVideoShot(shot)) {
+        const blobUrl = dataUrlToBlobUrl(next);
+        if (blobUrl) {
+          createdBlobUrl = blobUrl;
+          setPreview({ id: shot.id, src: blobUrl });
+          return;
         }
-        setPreview({ id: shot.id, src: next });
-      })
-      .catch(() => undefined);
+      }
+      setPreview({ id: shot.id, src: next });
+    };
+
+    if (initialMedia && initialMedia.id === shot.id) {
+      apply(initialMedia.dataUrl);
+    } else {
+      void api
+        .screenshotImage(shot.id)
+        .then(apply)
+        .catch(() => undefined);
+    }
     return () => {
       active = false;
       if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
     };
-  }, [shot]);
+  }, [shot, initialMedia]);
 
   useEffect(() => {
     if (!shot || !onSelect || (!prevShot && !nextShot)) return undefined;
@@ -307,11 +315,7 @@ export function ScreenshotLightbox({
               aria-label={t("screenshot.next")}
               onClick={() => onSelect(nextShot)}
             >
-              <Icon
-                name="chevronLeft"
-                size={18}
-                className="lightbox__nav-next-icon"
-              />
+              <Icon name="chevronLeft" size={18} className="lightbox__nav-next-icon" />
             </Button>
           ) : null}
         </div>

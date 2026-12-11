@@ -64,28 +64,29 @@ export const en = {
   "reading.conflict":
     "This entry changed or was deleted. The journal has been refreshed. Keep a copy of your text, then close this form before editing again.",
   "reading.retry": "Reload journal",
-  "reading.photo": "Pinned screenshot",
-  "reading.photoPick": "Pin a screenshot",
-  "reading.photoChange": "Change photo",
-  "reading.photoRemove": "Remove photo",
-  "reading.photoChoose": "Pin this screenshot to {{title}}",
-  "reading.photoReveal": "Reveal pinned screenshot",
-  "reading.photoOpen": "Open pinned screenshot from {{title}}",
+  "reading.photo": "Pinned media",
+  "reading.photoPick": "Attach screenshot or video",
+  "reading.photoChange": "Change media",
+  "reading.photoRemove": "Remove media",
+  "reading.photoChoose": "Attach this screenshot to {{title}}",
+  "reading.videoChoose": "Attach this video to {{title}}",
+  "reading.photoOpen": "Open attached screenshot from {{title}}",
+  "reading.videoOpen": "Play attached video from {{title}}",
   "reading.photoTitle": "Screenshot from {{title}}",
-  "reading.photoAlt": "Screenshot pinned to a journal entry in {{title}}",
-  "reading.photoMissing": "This photo is not in the local cache.",
-  "reading.photoNoGallery":
-    "This game has no VNDB link, so there are no screenshots to pin.",
-  "reading.photoPending_one": "{{count}} screenshot still to download.",
-  "reading.photoPending_other": "{{count}} screenshots still to download.",
-  "reading.photoLoadMore": "Download more",
+  "reading.photoAlt": "Screenshot attached to a journal entry in {{title}}",
+  "reading.photoMissing": "This screenshot or video is no longer in your library.",
+  "reading.photoLoadError": "Could not load your screenshots and videos for this game.",
+  "reading.photoEmpty":
+    "No screenshots or videos for this game yet. Capture one while playing, or import an image or video above.",
+  "reading.photoEmptyLinux":
+    "No screenshots or videos for this game yet. Import an image or video above.",
   "reading.export": "Export journal",
   "reading.exportHint":
-    "This game's story journal entries, in reading order, with the photos you pinned. Choose a format; the file is written wherever you save it.",
+    "This game's story journal entries, in reading order, with the screenshots you attached. Choose a format; the file is written wherever you save it.",
   "reading.exportMarkdown": "Markdown (.md)",
   "reading.exportHtml": "HTML (.html)",
   "reading.exportFormats":
-    "Markdown is plain text you can edit or paste anywhere. HTML is a single self-contained page with its own styling, for reading and printing. Both embed their photos, so neither needs a network connection.",
+    "Markdown is plain text you can edit or paste anywhere. HTML is a single self-contained page with its own styling, for reading and printing. Screenshots are embedded directly; video clips stay in the app.",
   "reading.exportDone_one": "Saved {{filename}} with {{count}} entry.",
   "reading.exportDone_other": "Saved {{filename}} with {{count}} entries.",
   "reading.exportError": "The journal could not be exported. Nothing was written.",
@@ -662,7 +663,7 @@ export const en = {
   "routes.remove": "Delete",
   "routes.removeTitle": "Delete route",
   "routes.removeConfirm":
-    "Delete \"{{name}}\"? Playtime, chapters, and endings are kept and moved to No route.",
+    'Delete "{{name}}"? Playtime, chapters, and endings are kept and moved to No route.',
   "routes.removed": "Route deleted",
   "routes.mergeInto": "Same route as {{into}}",
   "routes.merged": "Merged into {{into}}",
@@ -1048,7 +1049,8 @@ export const en = {
   "goals.periodMonthly": "Monthly",
   "goals.periodYearly": "Yearly",
   "goals.periodAllTime": "One-time (all time)",
-  "goals.periodHint": "Daily to Yearly repeat each period. One-time accumulates over all history and never resets.",
+  "goals.periodHint":
+    "Daily to Yearly repeat each period. One-time accumulates over all history and never resets.",
   "goals.fieldHours": "Target hours",
   "goals.fieldMinutes": "Target minutes",
   "goals.fieldTarget": "Target count",
@@ -1107,7 +1109,8 @@ export const en = {
   "notes.pinnedBadge": "Pinned",
   "notes.pinToggle": "Pin to top",
   "notes.titleLabel": "Title (optional)",
-  "notes.titlePlaceholder": "e.g. Reading backlog, SciADV route order, favourite moments…",
+  "notes.titlePlaceholder":
+    "e.g. Reading backlog, SciADV route order, favourite moments…",
   "notes.bodyLabel": "Note",
   "notes.bodyPlaceholder":
     "Write your thoughts, reading plans, cross-VN comparisons, or general notes…",
@@ -1327,7 +1330,8 @@ export const en = {
   "settings.presenceButtonNumber": "Button {{number}}",
   "settings.presenceButtonLabel": "Button label",
   "settings.presenceButtonUrl": "Button URL",
-  "settings.presenceButtonUrlInvalid": "URL must start with https:// or http:// (or use a token like {vndb_url}).",
+  "settings.presenceButtonUrlInvalid":
+    "URL must start with https:// or http:// (or use a token like {vndb_url}).",
   "settings.presenceButtonsSwap": "Swap 1 & 2",
   "settings.presenceButtonPresetVndb": "Fill VNDB",
   "settings.presenceButtonPresetList": "Fill VNDB list",
@@ -1682,7 +1686,7 @@ export const en = {
   "screenshot.captionSaved": "Caption saved",
   "screenshot.openExternal": "Open in system player",
   "screenshot.videoCodecHint":
-    "This video's codec (such as HEVC/H.265 or MKV) cannot render in the built-in player. Use \"Open in system player\" below.",
+    'This video\'s codec (such as HEVC/H.265 or MKV) cannot render in the built-in player. Use "Open in system player" below.',
   "screenshot.error.screenshot_cancelled": "Screen sharing was cancelled.",
   "screenshot.error.screenshot_notifications":
     "Allow VN Asyik notifications in Android Settings so the Capture and Cancel actions are available.",

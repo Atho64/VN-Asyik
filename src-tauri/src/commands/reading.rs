@@ -4,15 +4,14 @@ use std::collections::HashMap;
 
 use tauri::State;
 use vn_core::journal::{JournalDocument, JournalEntryView, JournalFormat, JournalPhoto, PhotoGap};
-use vn_core::model::{Game, NsfwMode};
+use vn_core::model::Game;
 use vn_core::{EntityId, reading::ReadingEntry};
 
 use super::journey::TimelineCursor;
 use super::{CommandError, CommandResult};
 use crate::db::{DbError, notes, queries, reading};
+use crate::screenshots::{self, ScreenshotRow, ScreenshotStore};
 use crate::state::AppState;
-use crate::vndb::cache::{self, CachedScreenshot};
-use crate::vndb::screenshots::{self, ScreenshotStore};
 
 #[tauri::command]
 pub async fn reading_context(
@@ -176,33 +175,26 @@ pub async fn journal_export_file(
         .ok_or_else(|| CommandError::new("not_found", "game not found"))?;
 
     let rows = reading::list_for_export(pool, game_id).await?;
-    let prefs = queries::load_prefs(pool).await?;
-    let mode = prefs.nsfw_mode();
 
-    // One read of the VN's cached screenshots, not one per checkpoint: a journal
-    // with thirty photo entries would otherwise ask the database thirty times.
-    let cached: HashMap<String, CachedScreenshot> = match game.vndb_id.as_deref() {
-        Some(vn_id) => cache::get_screenshots(pool, vn_id)
-            .await?
-            .into_iter()
-            .map(|row| (row.image_id.clone(), row))
-            .collect(),
-        None => HashMap::new(),
-    };
+    // One read of the game's local captures/media rather than querying per checkpoint.
+    let shots: HashMap<String, ScreenshotRow> = screenshots::list(pool, &game_id.to_string())
+        .await
+        .map_err(|err| CommandError::new("db", err.to_string()))?
+        .into_iter()
+        .map(|row| (row.id.clone(), row))
+        .collect();
     let store = ScreenshotStore::new(state.data_dir());
 
     let mut entries = Vec::with_capacity(rows.len());
     let mut photos = 0_usize;
-    let mut concealed = 0_usize;
+    let concealed = 0_usize;
     for row in rows {
         let photo = if row.entry.photo_image_id.is_empty() {
             None
         } else {
-            let resolved = resolve_photo(&cached, &store, &row.entry.photo_image_id, mode).await;
-            match &resolved {
-                JournalPhoto::Embedded { .. } => photos += 1,
-                JournalPhoto::Missing(PhotoGap::Concealed) => concealed += 1,
-                JournalPhoto::Missing(PhotoGap::NotCached) => {}
+            let resolved = resolve_photo(&shots, &store, &row.entry.photo_image_id).await;
+            if matches!(&resolved, JournalPhoto::Embedded { .. }) {
+                photos += 1;
             }
             Some(resolved)
         };
@@ -324,63 +316,37 @@ async fn local_today(pool: &sqlx::SqlitePool) -> CommandResult<String> {
     Ok(today)
 }
 
-/// Resolve a pinned image ID under `NsfwMode` (`show` embeds sharp, `blur` embeds pre-blurred, `hide` embeds none).
-/// Missing sharp files are reported rather than silently substituted with a blurred image.
+/// Resolve a pinned local screenshot or video ID from the reader's `game_screenshots` store.
+/// Videos are reported honestly rather than base64-inlined into Markdown/HTML documents.
 async fn resolve_photo(
-    cached: &HashMap<String, CachedScreenshot>,
+    shots: &HashMap<String, ScreenshotRow>,
     store: &ScreenshotStore,
-    image_id: &str,
-    mode: NsfwMode,
+    shot_id: &str,
 ) -> JournalPhoto {
-    let Some(row) = cached.get(image_id) else {
-        return JournalPhoto::Missing(PhotoGap::NotCached);
+    let Some(row) = shots.get(shot_id) else {
+        return JournalPhoto::Missing(PhotoGap::Missing);
     };
-    let explicit = row.is_explicit();
-    if explicit && mode == NsfwMode::Hide {
-        return JournalPhoto::Missing(PhotoGap::Concealed);
+    if row.source == "imported_video" {
+        return JournalPhoto::Missing(PhotoGap::Video);
     }
-    let blurred = explicit && mode == NsfwMode::Blur;
-    // The cache row's own paths are absolute and were written by the pipeline; ask
-    // the store for the current layout so a moved data directory still resolves.
-    let path = if blurred {
-        store.blur_path(image_id)
-    } else {
-        store.tile_path(image_id)
-    };
-    let path = if path.exists() {
-        Some(path)
-    } else if blurred {
-        // A blur-mode row written before the blurred copy existed still has its
-        // sharp tile; embedding that would publish what the setting conceals.
-        None
-    } else {
-        row.thumb_path.clone().filter(|path| path.exists())
-    };
-    let Some(path) = path else {
-        return JournalPhoto::Missing(if blurred {
-            PhotoGap::Concealed
-        } else {
-            PhotoGap::NotCached
-        });
-    };
-    match screenshots::read_bytes(&path).await {
+    let mime = screenshots::mime_for_relative_path(&row.relative_path);
+    if mime.starts_with("video/") {
+        return JournalPhoto::Missing(PhotoGap::Video);
+    }
+    match store.read(&row.relative_path).await {
         Ok(bytes) => JournalPhoto::Embedded {
-            data_url: super::vndb::to_data_url(&bytes, "image/jpeg"),
-            concealed: blurred,
+            data_url: super::vndb::to_data_url(&bytes, mime),
+            concealed: false,
         },
-        Err(_) => JournalPhoto::Missing(PhotoGap::NotCached),
+        Err(_) => JournalPhoto::Missing(PhotoGap::Missing),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vn_core::model::NsfwMode;
 
-    /// A temp store with one cached screenshot on disk.
-    ///
-    /// The bytes are arbitrary: the export only reads the file and base64s it, so
-    /// what matters here is *which* file was chosen, which is the whole policy.
+    /// A temp store with local captures on disk.
     struct Fixture {
         store: ScreenshotStore,
         root: std::path::PathBuf,
@@ -394,30 +360,39 @@ mod tests {
             ));
             let _ = std::fs::remove_dir_all(&root);
             let store = ScreenshotStore::new(&root);
-            store.ensure().expect("screenshot dir");
-            std::fs::write(store.tile_path("sf1"), b"sharp").expect("tile");
-            std::fs::write(store.blur_path("sf1"), b"blur").expect("blur");
             Self { store, root }
         }
 
-        fn row(&self, sexual: Option<i64>) -> CachedScreenshot {
-            CachedScreenshot {
-                vn_id: "v17".to_owned(),
-                image_id: "sf1".to_owned(),
-                url: "https://t.vndb.org/sf/1/1.jpg".to_owned(),
-                thumb_path: Some(self.store.tile_path("sf1")),
-                full_path: None,
-                blur_path: Some(self.store.blur_path("sf1")),
-                blur_full_path: None,
-                width: Some(640),
-                height: Some(480),
-                sexual,
-                violence: None,
+        async fn write_image(&self, id: &str, bytes: &[u8]) -> ScreenshotRow {
+            let relative_path = self.store.write("game-1", id, bytes).await.expect("write");
+            ScreenshotRow {
+                id: id.to_owned(),
+                game_id: "game-1".to_owned(),
+                relative_path,
+                width: 1280,
+                height: 720,
+                captured_at: 1_700_000_000_000,
+                source: "windows_window".to_owned(),
+                caption: String::new(),
             }
         }
 
-        fn map(&self, sexual: Option<i64>) -> HashMap<String, CachedScreenshot> {
-            HashMap::from([("sf1".to_owned(), self.row(sexual))])
+        async fn write_video(&self, id: &str, bytes: &[u8]) -> ScreenshotRow {
+            let relative_path = self
+                .store
+                .write_with_ext("game-1", id, "mp4", bytes)
+                .await
+                .expect("write video");
+            ScreenshotRow {
+                id: id.to_owned(),
+                game_id: "game-1".to_owned(),
+                relative_path,
+                width: 1280,
+                height: 720,
+                captured_at: 1_700_000_000_000,
+                source: "imported_video".to_owned(),
+                caption: String::new(),
+            }
         }
     }
 
@@ -440,93 +415,39 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn show_embeds_the_sharp_copy() {
-        let fixture = Fixture::new("show");
-        let photo = resolve_photo(
-            &fixture.map(Some(100)),
-            &fixture.store,
-            "sf1",
-            NsfwMode::Show,
-        )
-        .await;
+    async fn embeds_local_screenshot_bytes() {
+        let fixture = Fixture::new("local-img");
+        let row = fixture.write_image("shot-1", b"sharp").await;
+        let shots = HashMap::from([(row.id.clone(), row)]);
+        let photo = resolve_photo(&shots, &fixture.store, "shot-1").await;
         let (url, concealed) = embedded(&photo);
+        assert!(url.starts_with("data:image/jpeg;base64,"));
         // base64("sharp")
-        assert!(url.ends_with("c2hhcnA="), "sharp bytes: {url}");
+        assert!(url.ends_with("c2hhcnA="), "image bytes: {url}");
         assert!(!concealed);
     }
 
     #[tokio::test]
-    async fn blur_embeds_the_pre_blurred_copy_and_says_so() {
-        let fixture = Fixture::new("blur");
-        let photo = resolve_photo(
-            &fixture.map(Some(100)),
-            &fixture.store,
-            "sf1",
-            NsfwMode::Blur,
-        )
-        .await;
-        let (url, concealed) = embedded(&photo);
-        // base64("blur")
-        assert!(url.ends_with("Ymx1cg=="), "blurred bytes: {url}");
-        assert!(concealed, "a soft image must be labelled as such");
+    async fn reports_pinned_video_without_embedding() {
+        let fixture = Fixture::new("local-vid");
+        let row = fixture.write_video("vid-1", b"ftypmp42").await;
+        let shots = HashMap::from([(row.id.clone(), row)]);
+        let photo = resolve_photo(&shots, &fixture.store, "vid-1").await;
+        assert_eq!(photo, JournalPhoto::Missing(PhotoGap::Video));
     }
 
     #[tokio::test]
-    async fn hide_embeds_nothing() {
-        let fixture = Fixture::new("hide");
-        let photo = resolve_photo(
-            &fixture.map(Some(100)),
-            &fixture.store,
-            "sf1",
-            NsfwMode::Hide,
-        )
-        .await;
-        assert_eq!(photo, JournalPhoto::Missing(PhotoGap::Concealed));
-    }
-
-    #[tokio::test]
-    async fn an_unrated_image_is_not_concealed_by_the_blur_setting() {
-        // The in-app policy treats an unrated row as not explicit (AGENTS.md §6).
-        let fixture = Fixture::new("plain");
-        let photo =
-            resolve_photo(&fixture.map(Some(0)), &fixture.store, "sf1", NsfwMode::Blur).await;
-        let (url, concealed) = embedded(&photo);
-        assert!(url.ends_with("c2hhcnA="));
-        assert!(!concealed);
-    }
-
-    #[tokio::test]
-    async fn a_missing_blurred_file_never_falls_back_to_the_sharp_one() {
-        // The failure this guards: a cache written before the blurred copy existed
-        // still has its sharp tile, and embedding that would publish exactly what
-        // the setting conceals.
-        let fixture = Fixture::new("no-blur");
-        std::fs::remove_file(fixture.store.blur_path("sf1")).expect("remove blur");
-        let photo = resolve_photo(
-            &fixture.map(Some(100)),
-            &fixture.store,
-            "sf1",
-            NsfwMode::Blur,
-        )
-        .await;
-        assert_eq!(photo, JournalPhoto::Missing(PhotoGap::Concealed));
-    }
-
-    #[tokio::test]
-    async fn an_unknown_or_uncached_image_is_reported_not_invented() {
+    async fn an_unknown_or_missing_local_screenshot_is_reported_not_invented() {
         let fixture = Fixture::new("unknown");
-        let photo = resolve_photo(
-            &fixture.map(Some(0)),
-            &fixture.store,
-            "sf404",
-            NsfwMode::Show,
-        )
-        .await;
-        assert_eq!(photo, JournalPhoto::Missing(PhotoGap::NotCached));
+        let row = fixture.write_image("shot-1", b"sharp").await;
+        let relative = row.relative_path.clone();
+        let shots = HashMap::from([(row.id.clone(), row)]);
 
-        std::fs::remove_file(fixture.store.tile_path("sf1")).expect("remove tile");
-        let photo =
-            resolve_photo(&fixture.map(Some(0)), &fixture.store, "sf1", NsfwMode::Show).await;
-        assert_eq!(photo, JournalPhoto::Missing(PhotoGap::NotCached));
+        let photo = resolve_photo(&shots, &fixture.store, "shot-404").await;
+        assert_eq!(photo, JournalPhoto::Missing(PhotoGap::Missing));
+
+        fixture.store.remove(&relative).await;
+        let photo = resolve_photo(&shots, &fixture.store, "shot-1").await;
+        assert_eq!(photo, JournalPhoto::Missing(PhotoGap::Missing));
     }
 }

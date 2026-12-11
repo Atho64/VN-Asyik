@@ -195,6 +195,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         commands::screenshots::screenshot_list,
         commands::screenshots::screenshot_list_all,
         commands::screenshots::screenshot_image,
+        commands::screenshots::screenshot_media,
         commands::screenshots::screenshot_delete,
         commands::screenshots::screenshot_copy,
         commands::screenshots::screenshot_save,

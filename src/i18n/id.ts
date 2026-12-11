@@ -63,28 +63,29 @@ export const id: Messages = {
   "reading.conflict":
     "Entri ini telah berubah atau dihapus. Jurnal sudah dimuat ulang. Salin teksmu, lalu tutup formulir sebelum mengedit kembali.",
   "reading.retry": "Muat ulang jurnal",
-  "reading.photo": "Tangkapan layar tersemat",
-  "reading.photoPick": "Sematkan tangkapan layar",
-  "reading.photoChange": "Ganti foto",
-  "reading.photoRemove": "Hapus foto",
-  "reading.photoChoose": "Sematkan tangkapan layar ini ke {{title}}",
-  "reading.photoReveal": "Tampilkan tangkapan layar tersemat",
-  "reading.photoOpen": "Buka tangkapan layar tersemat dari {{title}}",
+  "reading.photo": "Media tersemat",
+  "reading.photoPick": "Sematkan screenshot atau video",
+  "reading.photoChange": "Ganti media",
+  "reading.photoRemove": "Hapus media",
+  "reading.photoChoose": "Sematkan screenshot ini ke {{title}}",
+  "reading.videoChoose": "Sematkan video ini ke {{title}}",
+  "reading.photoOpen": "Buka screenshot tersemat dari {{title}}",
+  "reading.videoOpen": "Putar video tersemat dari {{title}}",
   "reading.photoTitle": "Tangkapan layar dari {{title}}",
-  "reading.photoAlt": "Tangkapan layar yang disematkan ke catatan jurnal di {{title}}",
-  "reading.photoMissing": "Foto ini tidak ada di cache lokal.",
-  "reading.photoNoGallery":
-    "Game ini tidak tertaut ke VNDB, jadi tidak ada tangkapan layar untuk disematkan.",
-  "reading.photoPending_one": "{{count}} tangkapan layar belum diunduh.",
-  "reading.photoPending_other": "{{count}} tangkapan layar belum diunduh.",
-  "reading.photoLoadMore": "Unduh lagi",
+  "reading.photoAlt": "Screenshot yang disematkan ke catatan jurnal di {{title}}",
+  "reading.photoMissing": "Screenshot atau video ini sudah tidak ada di koleksimu.",
+  "reading.photoLoadError": "Gagal memuat screenshot dan video untuk game ini.",
+  "reading.photoEmpty":
+    "Belum ada screenshot atau video untuk game ini. Ambil screenshot saat bermain atau impor foto/video lewat tombol di atas.",
+  "reading.photoEmptyLinux":
+    "Belum ada screenshot atau video untuk game ini. Impor foto atau video lewat tombol di atas.",
   "reading.export": "Ekspor jurnal",
   "reading.exportHint":
-    "Catatan satu game, urut sesuai urutan membaca, lengkap dengan foto yang kamu sematkan. Pilih format; berkasnya ditulis ke lokasi yang kamu tentukan.",
+    "Catatan satu game, urut sesuai urutan membaca, lengkap dengan screenshot yang kamu sematkan. Pilih format; berkasnya ditulis ke lokasi yang kamu tentukan.",
   "reading.exportMarkdown": "Markdown (.md)",
   "reading.exportHtml": "HTML (.html)",
   "reading.exportFormats":
-    "Markdown adalah teks biasa yang bisa diedit atau ditempel di mana saja. HTML adalah satu halaman mandiri dengan gayanya sendiri, untuk dibaca dan dicetak. Keduanya menyertakan foto, jadi tidak butuh koneksi.",
+    "Markdown adalah teks biasa yang bisa diedit atau ditempel di mana saja. HTML adalah satu halaman mandiri dengan gayanya sendiri, untuk dibaca dan dicetak. Screenshot disematkan langsung; klip video tetap tersimpan di aplikasi.",
   "reading.exportDone_one": "{{filename}} tersimpan dengan {{count}} catatan.",
   "reading.exportDone_other": "{{filename}} tersimpan dengan {{count}} catatan.",
   "reading.exportError": "Jurnal gagal diekspor. Tidak ada berkas yang ditulis.",
@@ -665,7 +666,7 @@ export const id: Messages = {
   "routes.remove": "Hapus",
   "routes.removeTitle": "Hapus rute",
   "routes.removeConfirm":
-    "Hapus rute \"{{name}}\"? Waktu main, bab, dan ending tetap aman dan dipindah ke Tanpa rute.",
+    'Hapus rute "{{name}}"? Waktu main, bab, dan ending tetap aman dan dipindah ke Tanpa rute.',
   "routes.removed": "Rute dihapus",
   "routes.mergeInto": "Rute yang sama dengan {{into}}",
   "routes.merged": "Digabung ke {{into}}",
@@ -1052,7 +1053,8 @@ export const id: Messages = {
   "goals.periodMonthly": "Bulanan",
   "goals.periodYearly": "Tahunan",
   "goals.periodAllTime": "Sekali (semua waktu)",
-  "goals.periodHint": "Harian sampai Tahunan berulang tiap periode. Sekali mengakumulasi seluruh riwayat dan tidak reset.",
+  "goals.periodHint":
+    "Harian sampai Tahunan berulang tiap periode. Sekali mengakumulasi seluruh riwayat dan tidak reset.",
   "goals.fieldHours": "Target jam",
   "goals.fieldMinutes": "Target menit",
   "goals.fieldTarget": "Angka target",
@@ -1332,7 +1334,8 @@ export const id: Messages = {
   "settings.presenceButtonNumber": "Tombol {{number}}",
   "settings.presenceButtonLabel": "Label tombol",
   "settings.presenceButtonUrl": "URL tombol",
-  "settings.presenceButtonUrlInvalid": "URL harus diawali https:// atau http:// (atau pakai token seperti {vndb_url}).",
+  "settings.presenceButtonUrlInvalid":
+    "URL harus diawali https:// atau http:// (atau pakai token seperti {vndb_url}).",
   "settings.presenceButtonsSwap": "Tukar 1 & 2",
   "settings.presenceButtonPresetVndb": "Isi VNDB",
   "settings.presenceButtonPresetList": "Isi daftar VNDB",
@@ -1686,7 +1689,7 @@ export const id: Messages = {
   "screenshot.captionSaved": "Keterangan disimpan",
   "screenshot.openExternal": "Buka di pemutar sistem",
   "screenshot.videoCodecHint":
-    "Codec video ini (misalnya HEVC/H.265 atau MKV) tidak dapat ditampilkan oleh pemutar bawaan. Klik \"Buka di pemutar sistem\" di bawah.",
+    'Codec video ini (misalnya HEVC/H.265 atau MKV) tidak dapat ditampilkan oleh pemutar bawaan. Klik "Buka di pemutar sistem" di bawah.',
   "screenshot.error.screenshot_cancelled": "Berbagi layar dibatalkan.",
   "screenshot.error.screenshot_notifications":
     "Izinkan notifikasi VN Asyik di Pengaturan Android agar tindakan Tangkap dan Batal tersedia.",

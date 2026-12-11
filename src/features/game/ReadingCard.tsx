@@ -21,11 +21,6 @@ import { requestAchievementsRefresh } from "@/lib/ipc/achievements";
 
 interface ReadingCardProps {
   gameId: string;
-  /**
-   * The game's VNDB id, when it has one. A pinned photo is a VNDB screenshot, so
-   * without a VN there is nothing to pin and the picker says so.
-   */
-  vnId: string | null;
   /** Game title, used by the photo picker and the export document. */
   title: string;
   onWalkthrough: () => void;
@@ -40,7 +35,6 @@ const noop = () => undefined;
 
 export function ReadingCard({
   gameId,
-  vnId,
   title,
   onWalkthrough,
   sessionVersion,
@@ -345,7 +339,7 @@ export function ReadingCard({
         <p className="caption reading__live-badge">{t("reading.liveBadge")}</p>
       )}
       {entry.photo_image_id && (
-        <JournalPhoto vnId={vnId} imageId={entry.photo_image_id} title={title} />
+        <JournalPhoto imageId={entry.photo_image_id} title={title} />
       )}
       {(entry.route_name || entry.chapter_name || entry.save_slot) && (
         <dl className="reading__position">
@@ -580,10 +574,7 @@ export function ReadingCard({
                   <div>
                     <dt>{t("detail.away")}</dt>
                     <dd>
-                      {formatDurationLong(
-                        selected.session.afkMs + unfocusedMs,
-                        locale,
-                      )}
+                      {formatDurationLong(selected.session.afkMs + unfocusedMs, locale)}
                     </dd>
                   </div>
                 )}
@@ -698,11 +689,7 @@ export function ReadingCard({
               <p className="field__label">{t("reading.photo")}</p>
               {draft.photo_image_id ? (
                 <div className="reading__photo-chosen">
-                  <JournalPhoto
-                    vnId={vnId}
-                    imageId={draft.photo_image_id}
-                    title={title}
-                  />
+                  <JournalPhoto imageId={draft.photo_image_id} title={title} />
                   <div className="reading__photo-actions">
                     <Button
                       variant="ghost"
@@ -727,7 +714,7 @@ export function ReadingCard({
               ) : (
                 <Button
                   variant="secondary"
-                  disabled={busy || !vnId}
+                  disabled={busy}
                   onClick={() => setPickerOpen(true)}
                 >
                   <Icon name="image" />
@@ -761,13 +748,13 @@ export function ReadingCard({
                 variant="primary"
                 disabled={
                   busy ||
-                  !draft.photo_image_id.trim() &&
+                  (!draft.photo_image_id.trim() &&
                     ![
                       draft.note,
                       draft.save_slot,
                       draft.route_name,
                       draft.chapter_name,
-                    ].some((text) => text.trim())
+                    ].some((text) => text.trim()))
                 }
               >
                 {busy ? t("reading.saving") : t("reading.save")}
@@ -784,7 +771,7 @@ export function ReadingCard({
         wide
       >
         <JournalPhotoPicker
-          vnId={vnId}
+          gameId={gameId}
           title={title}
           selected={draft?.photo_image_id ?? ""}
           onSelect={(imageId) => {

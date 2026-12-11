@@ -9,26 +9,36 @@ import type * as ClientModule from "@/lib/ipc/client";
 import type { ReadingContext, ReadingEntry } from "@/lib/ipc/reading";
 import { ReadingCard } from "./ReadingCard";
 
+const openMock = vi.hoisted(() => vi.fn());
 const mocks = vi.hoisted(() => ({
   context: vi.fn(),
   session: vi.fn(),
   save: vi.fn(),
   remove: vi.fn(),
   journalExport: vi.fn(),
-  screenshotTile: vi.fn(),
-  screenshots: vi.fn(),
+  screenshotList: vi.fn(),
+  screenshotImage: vi.fn(),
+  screenshotMedia: vi.fn(),
+  screenshotStatus: vi.fn(),
+  screenshotImport: vi.fn(),
   trackingStatus: vi.fn(),
 }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: openMock,
+}));
 vi.mock("@/lib/ipc/reading", () => ({ readingApi: mocks }));
-// The export action and the pinned-photo tile go through the shared client, not
+// The export action and the pinned-media controls go through the shared client, not
 // through `readingApi`. Keep the real module (the component imports `IpcError`
 // from it) and replace only the calls this screen makes.
 vi.mock("@/lib/ipc/client", async (importOriginal) => ({
   ...(await importOriginal<typeof ClientModule>()),
   api: {
     journalExport: mocks.journalExport,
-    vndbScreenshotTile: mocks.screenshotTile,
-    vndbScreenshots: mocks.screenshots,
+    screenshotList: mocks.screenshotList,
+    screenshotImage: mocks.screenshotImage,
+    screenshotMedia: mocks.screenshotMedia,
+    screenshotStatus: mocks.screenshotStatus,
+    screenshotImport: mocks.screenshotImport,
     trackingStatus: mocks.trackingStatus,
   },
 }));
@@ -67,7 +77,6 @@ function mount(sessionId: string | null = null, onEntriesChange = vi.fn()) {
     >
       <ReadingCard
         gameId="game-1"
-        vnId="v17"
         title="Symphonic Rain"
         onWalkthrough={guide}
         selectedSessionId={sessionId}
@@ -109,7 +118,6 @@ describe("reading checkpoints", () => {
       >
         <ReadingCard
           gameId="game-1"
-          vnId="v17"
           title="Symphonic Rain"
           onWalkthrough={() => undefined}
           selectedSessionId={sessionId}
@@ -254,9 +262,7 @@ describe("reading checkpoints", () => {
     await user.click(within(details).getByRole("button", { name: "Show older entries" }));
     expect(await within(details).findByText("Old checkpoint 10")).toBeInTheDocument();
     expect(mocks.session).toHaveBeenLastCalledWith("game-1", "old-session", 10);
-    await user.click(
-      within(details).getAllByRole("button", { name: "Edit entry" })[0]!,
-    );
+    await user.click(within(details).getAllByRole("button", { name: "Edit entry" })[0]!);
     await user.clear(screen.getByLabelText("Save slot"));
     await user.type(screen.getByLabelText("Save slot"), "21");
     await user.click(screen.getByRole("button", { name: "Save entry" }));
@@ -456,25 +462,38 @@ describe("reading checkpoints", () => {
 });
 
 const shot = {
-  image_id: "sf83040",
-  vndb_url: "https://vndb.org/sf83040",
-  src: "data:image/jpeg;base64,AAAA",
-  blurred_src: "data:image/jpeg;base64,BBBB",
-  sharp: true,
-  explicit: false,
-  width: 640,
-  height: 480,
+  id: "local-shot-1",
+  gameId: "game-1",
+  width: 1280,
+  height: 720,
+  capturedAt: 1_700_000_000_000,
+  source: "windows_window",
+  caption: "",
 };
 
-describe("journal photos and export", () => {
+const videoShot = {
+  id: "local-vid-1",
+  gameId: "game-1",
+  width: 1280,
+  height: 720,
+  capturedAt: 1_700_000_001_000,
+  source: "imported_video",
+  caption: "Opening clip",
+};
+
+describe("journal media and export", () => {
   beforeEach(() => {
-    mocks.screenshots.mockResolvedValue({
-      shots: [shot],
-      reported: 1,
-      complete: true,
-      pending: 0,
+    mocks.screenshotStatus.mockResolvedValue({
+      supported: true,
+      gameId: null,
+      reason: "screenshot_no_game",
     });
-    mocks.screenshotTile.mockResolvedValue(shot);
+    mocks.screenshotList.mockResolvedValue([shot]);
+    mocks.screenshotImage.mockResolvedValue("data:image/jpeg;base64,AAAA");
+    mocks.screenshotMedia.mockResolvedValue({
+      shot,
+      dataUrl: "data:image/jpeg;base64,AAAA",
+    });
     mocks.journalExport.mockResolvedValue({
       saved: true,
       filename: "Symphonic-Rain-journal.md",
@@ -484,56 +503,146 @@ describe("journal photos and export", () => {
     });
   });
 
-  it("pins a screenshot to a checkpoint and saves its id", async () => {
+  it("attaches a local screenshot to a checkpoint and saves its id", async () => {
     const user = userEvent.setup();
     mount();
     await user.click(await screen.findByRole("button", { name: "Add journal entry" }));
-    await user.click(screen.getByRole("button", { name: "Pin a screenshot" }));
+    await user.click(screen.getByRole("button", { name: "Attach screenshot or video" }));
 
-    const picker = await screen.findByRole("dialog", { name: "Pin a screenshot" });
+    const picker = await screen.findByRole("dialog", {
+      name: "Attach screenshot or video",
+    });
     await user.click(
       await within(picker).findByRole("button", {
-        name: "Pin this screenshot to Symphonic Rain",
+        name: "Attach this screenshot to Symphonic Rain",
       }),
     );
 
-    // The chosen photo is painted in the form, and it alone is enough to save:
-    // a photo diary entry does not need a caption.
+    // The chosen capture is painted in the form, and it alone is enough to save:
+    // a media diary entry does not need a caption.
     const form = screen.getByRole("dialog", { name: "Add journal entry" });
-    expect(await within(form).findByAltText(/Screenshot pinned to a journal/)).toBeInTheDocument();
+    expect(
+      await within(form).findByAltText(/Screenshot attached to a journal/),
+    ).toBeInTheDocument();
     const save = within(form).getByRole("button", { name: "Save entry" });
     expect(save).toBeEnabled();
     await user.click(save);
     expect(mocks.save).toHaveBeenCalledWith(
-      expect.objectContaining({ photo_image_id: "sf83040" }),
+      expect.objectContaining({ photo_image_id: "local-shot-1" }),
     );
   });
 
-  it("renders a pinned photo on an existing checkpoint, fetching each image once", async () => {
-    // Distinct id avoids leaking into the module-level tile cache while verifying one fetch per image.
-    const pinned = { ...shot, image_id: "sf99999" };
-    mocks.screenshotTile.mockResolvedValue(pinned);
+  it("lets readers filter and attach a local video clip", async () => {
+    const user = userEvent.setup();
+    mocks.screenshotList.mockResolvedValue([videoShot, shot]);
+    mocks.screenshotImage.mockImplementation((id: string) =>
+      Promise.resolve(
+        id === "local-vid-1"
+          ? "data:video/mp4;base64,AAAA"
+          : "data:image/jpeg;base64,AAAA",
+      ),
+    );
+    mocks.screenshotMedia.mockResolvedValue({
+      shot: videoShot,
+      dataUrl: "data:video/mp4;base64,AAAA",
+    });
+
+    mount();
+    await user.click(await screen.findByRole("button", { name: "Add journal entry" }));
+    await user.click(screen.getByRole("button", { name: "Attach screenshot or video" }));
+
+    const picker = await screen.findByRole("dialog", {
+      name: "Attach screenshot or video",
+    });
+    await user.click(await within(picker).findByRole("button", { name: "Videos" }));
+    expect(
+      within(picker).queryByRole("button", {
+        name: "Attach this screenshot to Symphonic Rain",
+      }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      within(picker).getByRole("button", {
+        name: /Attach this video to Symphonic Rain/,
+      }),
+    );
+
+    const form = screen.getByRole("dialog", { name: "Add journal entry" });
+    expect(
+      await within(form).findByRole("button", {
+        name: "Play attached video from Symphonic Rain",
+      }),
+    ).toBeInTheDocument();
+    await user.click(within(form).getByRole("button", { name: "Save entry" }));
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({ photo_image_id: "local-vid-1" }),
+    );
+  });
+
+  it("renders a pinned local photo on an existing checkpoint, fetching each id once", async () => {
+    // Distinct id avoids leaking into the module-level media cache while verifying one fetch per item.
+    const pinned = { ...shot, id: "local-shot-999" };
+    mocks.screenshotMedia.mockResolvedValue({
+      shot: pinned,
+      dataUrl: "data:image/jpeg;base64,AAAA",
+    });
     mocks.context.mockResolvedValue({
       ...initial,
-      entries: [{ ...entry, photo_image_id: "sf99999" }],
+      entries: [{ ...entry, photo_image_id: "local-shot-999" }],
     });
     mount();
     expect(
-      await screen.findByAltText(/Screenshot pinned to a journal/),
+      await screen.findByAltText(/Screenshot attached to a journal/),
     ).toBeInTheDocument();
-    expect(mocks.screenshotTile).toHaveBeenCalledWith("v17", "sf99999");
-    // The same image on a second checkpoint must not be fetched again.
-    mocks.screenshotTile.mockClear();
+    expect(mocks.screenshotMedia).toHaveBeenCalledWith("local-shot-999");
+    // The same media on a second checkpoint must not be fetched again.
+    mocks.screenshotMedia.mockClear();
     mocks.context.mockResolvedValue({
       ...initial,
       entries: [
-        { ...entry, photo_image_id: "sf99999" },
-        { ...entry, meta: { ...entry.meta, id: "note-2" }, photo_image_id: "sf99999" },
+        { ...entry, photo_image_id: "local-shot-999" },
+        {
+          ...entry,
+          meta: { ...entry.meta, id: "note-2" },
+          photo_image_id: "local-shot-999",
+        },
       ],
     });
     fireEvent(window, new Event("focus"));
     await waitFor(() => expect(mocks.context).toHaveBeenCalledTimes(2));
-    expect(mocks.screenshotTile).not.toHaveBeenCalled();
+    expect(mocks.screenshotMedia).not.toHaveBeenCalled();
+  });
+
+  it("imports a screenshot or video directly from the journal picker", async () => {
+    const user = userEvent.setup();
+    mocks.screenshotList.mockResolvedValueOnce([]).mockResolvedValueOnce([videoShot]);
+    openMock.mockResolvedValue(["C:/clips/opening.mp4"]);
+    mocks.screenshotImport.mockResolvedValue([videoShot]);
+
+    mount();
+    await user.click(await screen.findByRole("button", { name: "Add journal entry" }));
+    await user.click(screen.getByRole("button", { name: "Attach screenshot or video" }));
+
+    const picker = await screen.findByRole("dialog", {
+      name: "Attach screenshot or video",
+    });
+    expect(
+      await within(picker).findByText(/No screenshots or videos for this game yet/),
+    ).toBeInTheDocument();
+
+    await user.click(
+      within(picker).getByRole("button", { name: "Import photo / video" }),
+    );
+    await waitFor(() =>
+      expect(mocks.screenshotImport).toHaveBeenCalledWith("game-1", [
+        "C:/clips/opening.mp4",
+      ]),
+    );
+    expect(
+      await within(picker).findByRole("button", {
+        name: /Attach this video to Symphonic Rain/,
+      }),
+    ).toBeInTheDocument();
   });
 
   it("exports the journal in the format the reader picks", async () => {

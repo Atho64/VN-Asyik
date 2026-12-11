@@ -472,7 +472,9 @@ export function GameDetailScreen() {
               >
                 <Icon name="image" size={14} />
                 <span className="detail__art-edit-label">
-                  {game.custom_cover_path ? t("detail.coverChange") : t("detail.coverAdd")}
+                  {game.custom_cover_path
+                    ? t("detail.coverChange")
+                    : t("detail.coverAdd")}
                 </span>
               </button>
               {game.custom_cover_path ? (
@@ -484,7 +486,9 @@ export function GameDetailScreen() {
                   title={t("detail.coverRemove")}
                 >
                   <Icon name="trash" size={14} />
-                  <span className="detail__art-edit-label">{t("detail.coverRemove")}</span>
+                  <span className="detail__art-edit-label">
+                    {t("detail.coverRemove")}
+                  </span>
                 </button>
               ) : null}
             </div>
@@ -611,7 +615,6 @@ export function GameDetailScreen() {
         <ReadingCard
           key={id}
           gameId={id}
-          vnId={game.vndb_id}
           title={game.title}
           sessionVersion={sessions[0]?.meta.updated_at}
           selectedSessionId={selectedSession?.gameId === id ? selectedSession.id : null}

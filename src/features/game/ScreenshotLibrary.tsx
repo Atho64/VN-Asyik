@@ -10,6 +10,7 @@ import { Icon } from "@/components/Icon";
 import { api, IpcError } from "@/lib/ipc/client";
 import type { ScreenshotCard } from "@/lib/ipc/types";
 import { ScreenshotButton } from "@/features/game/ScreenshotButton";
+import { invalidateJournalMedia } from "@/features/game/JournalPhoto";
 import {
   ScreenshotLightbox,
   isVideoShot,
@@ -17,7 +18,17 @@ import {
 
 type MediaFilter = "all" | "photos" | "videos";
 
-const IMPORT_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "mp4", "webm", "mov", "mkv", "m4v"];
+const IMPORT_EXTENSIONS = [
+  "png",
+  "jpg",
+  "jpeg",
+  "webp",
+  "mp4",
+  "webm",
+  "mov",
+  "mkv",
+  "m4v",
+];
 
 /**
  * Reader's local game captures and imported media (photos and videos), distinct
@@ -112,11 +123,7 @@ export function ScreenshotLibrary({ gameId }: { gameId: string }) {
         gameId={gameId}
         onCaptured={() => setToken((current) => current + 1)}
       />
-      <Button
-        variant="secondary"
-        onClick={() => void importMedia()}
-        disabled={importing}
-      >
+      <Button variant="secondary" onClick={() => void importMedia()} disabled={importing}>
         <Icon name="image" size={16} />
         {importing ? t("screenshot.importing") : t("screenshot.import")}
       </Button>
@@ -207,8 +214,14 @@ export function ScreenshotLibrary({ gameId }: { gameId: string }) {
         shots={filteredShots}
         onSelect={(next) => setOpenId(next.id)}
         onClose={() => setOpenId(null)}
-        onDeleted={() => setToken((current) => current + 1)}
-        onUpdated={() => setToken((current) => current + 1)}
+        onDeleted={() => {
+          if (openShot) invalidateJournalMedia(openShot.id);
+          setToken((current) => current + 1);
+        }}
+        onUpdated={() => {
+          if (openShot) invalidateJournalMedia(openShot.id);
+          setToken((current) => current + 1);
+        }}
       />
     </>
   );
@@ -217,15 +230,7 @@ export function ScreenshotLibrary({ gameId }: { gameId: string }) {
 /**
  * One tile's media preview, fetched on mount and cached by the browser afterwards.
  */
-function Thumbnail({
-  id,
-  video,
-  alt,
-}: {
-  id: string;
-  video: boolean;
-  alt: string;
-}) {
+function Thumbnail({ id, video, alt }: { id: string; video: boolean; alt: string }) {
   const [src, setSrc] = useState<string | null>(null);
 
   useEffect(() => {

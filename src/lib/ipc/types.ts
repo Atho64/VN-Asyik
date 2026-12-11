@@ -587,6 +587,13 @@ export const screenshotFeedCardSchema = screenshotCardSchema.extend({
 });
 export type ScreenshotFeedCard = z.infer<typeof screenshotFeedCardSchema>;
 
+/** One capture's metadata together with its data URL for journal attachments. */
+export const screenshotMediaSchema = z.object({
+  shot: screenshotCardSchema,
+  dataUrl: z.string(),
+});
+export type ScreenshotMedia = z.infer<typeof screenshotMediaSchema>;
+
 /** Whether the capture button can act right now, and why not. */
 export const captureStatusSchema = z.object({
   supported: z.boolean(),

@@ -162,7 +162,9 @@ import {
   type ThemeView,
   screenshotCardSchema,
   screenshotFeedCardSchema,
+  screenshotMediaSchema,
   type ScreenshotFeedCard,
+  type ScreenshotMedia,
   captureStatusSchema,
   type ScreenshotCard,
   type CaptureStatus,
@@ -403,6 +405,7 @@ export interface Api {
   screenshotList(gameId: string): Promise<ScreenshotCard[]>;
   screenshotListAll(): Promise<ScreenshotFeedCard[]>;
   screenshotImage(id: string): Promise<string>;
+  screenshotMedia(id: string): Promise<ScreenshotMedia>;
   screenshotDelete(id: string): Promise<void>;
   screenshotCopy(dataUrl: string): Promise<void>;
   screenshotSave(dataUrl: string, filename: string): Promise<boolean>;
@@ -656,8 +659,7 @@ export const api: Api = {
       excludeAfk,
     }),
   getCountUnfocused: () => call("get_count_unfocused", z.boolean()),
-  setCountUnfocused: (value) =>
-    call("set_count_unfocused", z.boolean(), { value }),
+  setCountUnfocused: (value) => call("set_count_unfocused", z.boolean(), { value }),
   vndbSearch: (query, page) => call("vndb_search", searchResponseSchema, { query, page }),
   forYouProfile: () => call("for_you_profile", forYouProfileSchema),
   forYouSearch: (request) => call("for_you_search", forYouPageSchema, { request }),
@@ -752,6 +754,7 @@ export const api: Api = {
     call("screenshot_list", z.array(screenshotCardSchema), { gameId }),
   screenshotListAll: () => call("screenshot_list_all", z.array(screenshotFeedCardSchema)),
   screenshotImage: (id) => call("screenshot_image", z.string(), { id }),
+  screenshotMedia: (id) => call("screenshot_media", screenshotMediaSchema, { id }),
   screenshotDelete: (id) => call("screenshot_delete", voidSchema, { id }),
   screenshotCopy: (dataUrl) => call("screenshot_copy", voidSchema, { dataUrl }),
   screenshotSave: (dataUrl, filename) =>

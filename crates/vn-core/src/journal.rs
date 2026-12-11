@@ -75,6 +75,10 @@ pub enum PhotoGap {
     Concealed,
     /// The image was never cached (or the cache was cleared).
     NotCached,
+    /// The pinned local screenshot or file is no longer in the local library.
+    Missing,
+    /// A pinned video clip is stored in the app and not embedded in exported text/HTML.
+    Video,
 }
 
 /// A pinned screenshot as the document can show it.
@@ -300,6 +304,12 @@ fn write_markdown_photo(out: &mut String, photo: &JournalPhoto) {
         JournalPhoto::Missing(PhotoGap::NotCached) => {
             out.push_str("*Photo is not in the local cache.*\n\n");
         }
+        JournalPhoto::Missing(PhotoGap::Missing) => {
+            out.push_str("*Pinned screenshot is no longer in the local library.*\n\n");
+        }
+        JournalPhoto::Missing(PhotoGap::Video) => {
+            out.push_str("*Pinned video clip is stored in the app and not embedded here.*\n\n");
+        }
     }
 }
 
@@ -416,6 +426,16 @@ fn write_html_photo(out: &mut String, photo: &JournalPhoto) {
         }
         JournalPhoto::Missing(PhotoGap::NotCached) => {
             out.push_str("<p class=\"entry__gap\">Photo is not in the local cache.</p>\n");
+        }
+        JournalPhoto::Missing(PhotoGap::Missing) => {
+            out.push_str(
+                "<p class=\"entry__gap\">Pinned screenshot is no longer in the local library.</p>\n",
+            );
+        }
+        JournalPhoto::Missing(PhotoGap::Video) => {
+            out.push_str(
+                "<p class=\"entry__gap\">Pinned video clip is stored in the app and not embedded here.</p>\n",
+            );
         }
     }
 }
@@ -681,6 +701,23 @@ mod tests {
             doc.render(JournalFormat::Markdown)
                 .contains("*Photo is not in the local cache.*")
         );
+    }
+
+    #[test]
+    fn a_missing_local_screenshot_and_pinned_video_are_reported_honestly() {
+        let mut missing = entry("2026-11-07", "21:14", "");
+        missing.photo = Some(JournalPhoto::Missing(PhotoGap::Missing));
+        let mut video = entry("2026-11-07", "22:00", "");
+        video.photo = Some(JournalPhoto::Missing(PhotoGap::Video));
+        let doc = document(vec![missing, video]);
+
+        let md = doc.render(JournalFormat::Markdown);
+        assert!(md.contains("*Pinned screenshot is no longer in the local library.*"));
+        assert!(md.contains("*Pinned video clip is stored in the app and not embedded here.*"));
+
+        let html = doc.render(JournalFormat::Html);
+        assert!(html.contains("Pinned screenshot is no longer in the local library."));
+        assert!(html.contains("Pinned video clip is stored in the app and not embedded here."));
     }
 
     #[test]

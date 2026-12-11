@@ -9,8 +9,8 @@ use crate::model::SyncMeta;
 pub const MAX_NOTE_CHARS: usize = 4_000;
 pub const MAX_SLOT_CHARS: usize = 80;
 pub const MAX_POSITION_CHARS: usize = 200;
-/// Longest accepted VNDB image id. Real ids are six or seven characters
-/// (`sf83040`); the cap only bounds what arrives from sync or a hand-edited row.
+/// Longest accepted pinned media id. Local screenshot/video UUIDs are 36 chars;
+/// the cap bounds what arrives from sync or a hand-edited row.
 pub const MAX_PHOTO_ID_CHARS: usize = 40;
 pub const MAX_GLOBAL_NOTE_TITLE_CHARS: usize = 200;
 pub const MAX_GLOBAL_NOTE_BODY_CHARS: usize = 12_000;
@@ -28,8 +28,8 @@ pub struct ReadingEntry {
     pub save_slot: String,
     pub route_name: String,
     pub chapter_name: String,
-    /// VNDB screenshot id pinned to this checkpoint, or empty.
-    /// Only the id syncs (bytes live in the disposable cache); defaulted for legacy rows.
+    /// Local screenshot or video id (`game_screenshots.id`) pinned to this checkpoint, or empty.
+    /// Only the id syncs (media files stay local or travel in library backups); defaulted for legacy rows.
     #[serde(default)]
     pub photo_image_id: String,
     /// Session that was still running when this note was written. The note is saved
