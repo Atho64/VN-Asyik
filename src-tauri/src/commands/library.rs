@@ -22,6 +22,10 @@ pub struct GameCard {
     /// Time the user was away during tracked sessions, ms. Shown separately and
     /// never folded into `tracked_ms`.
     pub afk_ms: i64,
+    /// Time the game ran unfocused during tracked sessions, ms: per session the
+    /// part of the span that is neither counted nor recorded away. Shown together
+    /// with `afk_ms` as the Away figure, never folded into `tracked_ms`.
+    pub unfocused_ms: i64,
     /// Active tracked time plus the manual adjustment, ms.
     pub total_ms: i64,
 }
@@ -39,15 +43,18 @@ pub async fn list_games(state: State<'_, AppState>) -> CommandResult<Vec<GameCar
     Ok(games
         .into_iter()
         .map(|game| {
-            let (tracked_ms, afk_ms) = totals
+            let (tracked_ms, afk_ms, unfocused_ms) = totals
                 .iter()
-                .find(|(id, _, _)| *id == game.meta.id)
-                .map_or((0, 0), |(_, active, afk)| (*active, *afk));
+                .find(|(id, _, _, _)| *id == game.meta.id)
+                .map_or((0, 0, 0), |(_, active, afk, unfocused)| {
+                    (*active, *afk, *unfocused)
+                });
             let total_ms = game.total_playtime_ms(tracked_ms);
             GameCard {
                 game,
                 tracked_ms,
                 afk_ms,
+                unfocused_ms,
                 total_ms,
             }
         })
@@ -64,11 +71,13 @@ pub async fn get_game(state: State<'_, AppState>, id: String) -> CommandResult<O
     };
     let tracked_ms = queries::tracked_playtime_ms(pool, parsed).await?;
     let afk_ms = queries::afk_playtime_ms(pool, parsed).await?;
+    let unfocused_ms = queries::unfocused_playtime_ms(pool, parsed).await?;
     let total_ms = game.total_playtime_ms(tracked_ms);
     Ok(Some(GameCard {
         game,
         tracked_ms,
         afk_ms,
+        unfocused_ms,
         total_ms,
     }))
 }
@@ -430,8 +439,8 @@ pub async fn playtime_by_day(state: State<'_, AppState>) -> CommandResult<Vec<(i
 #[tauri::command]
 pub async fn playtime_totals(state: State<'_, AppState>) -> CommandResult<(i64, i64)> {
     let totals = queries::playtime_totals(state.db().pool()).await?;
-    let active = totals.iter().map(|(_, active, _)| *active).sum();
-    let afk = totals.iter().map(|(_, _, afk)| *afk).sum();
+    let active = totals.iter().map(|(_, active, _, _)| *active).sum();
+    let afk = totals.iter().map(|(_, _, afk, _)| *afk).sum();
     Ok((active, afk))
 }
 

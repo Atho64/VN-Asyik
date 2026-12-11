@@ -45,6 +45,7 @@ function makeCard(
     },
     tracked_ms: totalMs,
     afk_ms: 0,
+    unfocused_ms: 0,
     total_ms: totalMs,
   };
 }

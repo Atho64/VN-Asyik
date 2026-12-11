@@ -81,6 +81,8 @@ export const gameCardSchema = z.object({
   tracked_ms: z.number(),
   /** Away time recorded separately, never folded into tracked_ms. */
   afk_ms: z.number(),
+  /** Unfocused time inside session spans, never folded into tracked_ms. */
+  unfocused_ms: z.number(),
   total_ms: z.number(),
 });
 export type GameCard = z.infer<typeof gameCardSchema>;

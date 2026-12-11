@@ -277,7 +277,10 @@ export function GameDetailScreen() {
     );
   }
 
-  const { game, total_ms: totalMs, afk_ms: afkMs } = card;
+  const { game, total_ms: totalMs, afk_ms: afkMs, unfocused_ms: unfocusedMs } = card;
+  // The Away chip is the same combined figure the sessions list and the detail
+  // sheet show (`sessionAwayMs`): recorded idle plus the unfocused gap.
+  const awayMs = afkMs + unfocusedMs;
   const fallback = fallbackPalette(game.title);
   const progress = lengthProgress(totalMs, game.length_minutes);
   // The percentage reads against the estimate itself: "0% dari 62 j" is
@@ -343,6 +346,7 @@ export function GameDetailScreen() {
         game: saved,
         tracked_ms: tracked,
         afk_ms: card?.afk_ms ?? 0,
+        unfocused_ms: card?.unfocused_ms ?? 0,
         // Same rule as `Game::total_playtime_ms`: tracked plus adjustment, never negative.
         total_ms: Math.max(0, tracked + saved.manual_playtime_ms),
       });
@@ -565,9 +569,9 @@ export function GameDetailScreen() {
               <Icon name="clock" size={12} />
               {formatDurationLong(totalMs, locale)}
             </span>
-            {afkMs > 0 ? (
+            {awayMs > 0 ? (
               <span className="chip tnum" title={t("game.afkHint")}>
-                {t("detail.away")}: {formatDurationLong(afkMs, locale)}
+                {t("detail.away")}: {formatDurationLong(awayMs, locale)}
               </span>
             ) : null}
           </div>

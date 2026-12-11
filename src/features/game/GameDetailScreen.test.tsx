@@ -87,6 +87,7 @@ function detail(overrides: Partial<GameCard["game"]> = {}): GameCard {
     tracked_ms: 0,
     total_ms: 0,
     afk_ms: 0,
+    unfocused_ms: 0,
   };
 }
 
@@ -313,6 +314,30 @@ describe("returning to a game", () => {
     await waitFor(() =>
       expect(mocks.localArt.mock.calls.length).toBeLessThanOrEqual(callsAfterFirst + 1),
     );
+  });
+});
+
+describe("game detail away chip", () => {
+  it("shows recorded idle plus unfocused time as one Away figure", async () => {
+    // 10 min recorded away + 20 min unfocused gap must read as 30 min, the same
+    // combined figure the sessions list shows per session (`sessionAwayMs`).
+    const card = detail();
+    card.afk_ms = 600_000;
+    card.unfocused_ms = 1_200_000;
+    mocks.getGame.mockResolvedValue(card);
+    renderDetail();
+
+    expect(await screen.findByText("Away: 30 min")).toBeInTheDocument();
+  });
+
+  it("shows the chip when only unfocused time is present", async () => {
+    const card = detail();
+    card.afk_ms = 0;
+    card.unfocused_ms = 600_000;
+    mocks.getGame.mockResolvedValue(card);
+    renderDetail();
+
+    expect(await screen.findByText("Away: 10 min")).toBeInTheDocument();
   });
 });
 

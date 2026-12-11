@@ -63,6 +63,7 @@ function card(overrides: Partial<GameCard["game"]> = {}): GameCard {
     tracked_ms: 0,
     total_ms: 0,
     afk_ms: 0,
+    unfocused_ms: 0,
   };
 }
 

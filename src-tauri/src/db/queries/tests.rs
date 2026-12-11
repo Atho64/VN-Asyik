@@ -492,7 +492,60 @@ async fn afk_time_persists_and_stays_separate_from_active_time() {
     );
 
     let totals = playtime_totals(db.pool()).await.expect("totals");
-    assert_eq!(totals, vec![(game.meta.id, 40_000, 60_000)]);
+    assert_eq!(totals, vec![(game.meta.id, 40_000, 60_000, 0)]);
+}
+
+#[tokio::test]
+async fn unfocused_time_is_the_unaccounted_part_of_the_span() {
+    let (db, device) = fixture().await;
+    let game = Game::new(&device, now(), "A", GameStatus::Playing).unwrap();
+    upsert_game(db.pool(), &game).await.expect("insert");
+
+    // Span 100s, 40s counted, 10s recorded away: 50s ran unfocused.
+    let gapped = PlaySession::new(
+        &device,
+        now(),
+        game.meta.id,
+        Timestamp::from_millis(0),
+        Timestamp::from_millis(100_000),
+        40_000,
+        SessionSource::Desktop,
+    )
+    .unwrap()
+    .with_afk(10_000)
+    .unwrap();
+    insert_session(db.pool(), &gapped).await.expect("insert");
+
+    // Span 60s, 40s counted, 30s recorded away: counted plus away overrun the
+    // span, so there is no unfocused gap to report, not a negative one.
+    let overrun = PlaySession::new(
+        &device,
+        now(),
+        game.meta.id,
+        Timestamp::from_millis(200_000),
+        Timestamp::from_millis(260_000),
+        40_000,
+        SessionSource::Desktop,
+    )
+    .unwrap()
+    .with_afk(30_000)
+    .unwrap();
+    insert_session(db.pool(), &overrun).await.expect("insert");
+
+    assert_eq!(
+        unfocused_playtime_ms(db.pool(), game.meta.id)
+            .await
+            .expect("unfocused"),
+        50_000,
+        "only the real gap counts, and the overrun floors at zero"
+    );
+
+    let totals = playtime_totals(db.pool()).await.expect("totals");
+    assert_eq!(
+        totals,
+        vec![(game.meta.id, 80_000, 40_000, 50_000)],
+        "the per-game rollup carries the same unfocused figure"
+    );
 }
 
 #[tokio::test]

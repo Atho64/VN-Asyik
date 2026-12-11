@@ -690,6 +690,202 @@ async fn a_failing_focus_read_is_no_focus_not_a_poll_error() {
     );
 }
 
+/// Fail `list_processes()` five polls in a row, tripping the breaker. The
+/// probe must already be set up with a focused mapped game, so the failing
+/// read is actually reached; the caller asserts the paused behaviour.
+async fn trip_breaker(service: &TrackingService, db: &Db, device: &DeviceId) {
+    for step in 0..5 {
+        let result = service
+            .poll(db.pool(), device, t(i64::from(step) * 2_000))
+            .await;
+        assert!(
+            result.is_err(),
+            "poll {step} must still report the probe failure"
+        );
+    }
+}
+
+#[tokio::test]
+async fn repeated_probe_failures_trip_the_breaker_and_pause_polls() {
+    let (db, device, _game, probe, service) = fixture().await;
+    probe.set(
+        vec![process(900, "game.exe", "C:/Games/Tracked/game.exe", true)],
+        Some(900),
+        0,
+    );
+    *probe.fail.lock().expect("lock") = true;
+    trip_breaker(&service, &db, &device).await;
+    assert!(
+        service.status(db.pool()).await.probe_paused,
+        "the breaker must be tripped after {PROBE_BREAKER_THRESHOLD} failures"
+    );
+
+    // While tripped, polls succeed silently instead of logging every 2 s,
+    // and no run starts off a broken probe.
+    for step in 5..10 {
+        let segments = service
+            .poll(db.pool(), &device, t(i64::from(step) * 2_000))
+            .await
+            .expect("a paused poll must not fail");
+        assert!(segments.is_empty(), "a paused poll emits nothing");
+    }
+    assert_eq!(
+        service.status(db.pool()).await.phase,
+        "idle",
+        "no run starts while the probe is broken"
+    );
+}
+
+#[tokio::test]
+async fn a_tripped_breaker_resumes_when_the_probe_recovers() {
+    let (db, device, _game, probe, service) = fixture().await;
+    probe.set(
+        vec![process(900, "game.exe", "C:/Games/Tracked/game.exe", true)],
+        Some(900),
+        0,
+    );
+    *probe.fail.lock().expect("lock") = true;
+    trip_breaker(&service, &db, &device).await;
+
+    // The probe is fixed, but the cooldown has not elapsed yet: the poll
+    // stays paused rather than retrying early.
+    *probe.fail.lock().expect("lock") = false;
+    service
+        .poll(db.pool(), &device, t(20_000))
+        .await
+        .expect("paused poll");
+    assert!(
+        service.status(db.pool()).await.probe_paused,
+        "the cooldown must run its course"
+    );
+    assert_eq!(service.status(db.pool()).await.phase, "idle");
+
+    // Past the 30 s cooldown the next poll retries the probe, resumes, and
+    // starts the run in the same tick.
+    service
+        .poll(db.pool(), &device, t(40_000))
+        .await
+        .expect("resumed poll");
+    assert!(
+        !service.status(db.pool()).await.probe_paused,
+        "a successful probe read closes the breaker"
+    );
+    assert_eq!(
+        service.status(db.pool()).await.phase,
+        "tracking",
+        "tracking resumes in the same tick as the recovery"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_half_open_retry_stays_paused_without_failing_the_poll() {
+    let (db, device, _game, probe, service) = fixture().await;
+    probe.set(
+        vec![process(900, "game.exe", "C:/Games/Tracked/game.exe", true)],
+        Some(900),
+        0,
+    );
+    *probe.fail.lock().expect("lock") = true;
+    trip_breaker(&service, &db, &device).await;
+
+    // Past the cooldown the retry fails again: the poll still succeeds (no
+    // fresh "playtime poll failed" line) and the pause is extended.
+    service
+        .poll(db.pool(), &device, t(40_000))
+        .await
+        .expect("a failed retry must not fail the poll");
+    assert!(
+        service.status(db.pool()).await.probe_paused,
+        "a failed retry keeps the breaker tripped"
+    );
+    service
+        .poll(db.pool(), &device, t(50_000))
+        .await
+        .expect("paused poll");
+    assert!(
+        service.status(db.pool()).await.probe_paused,
+        "the retry extended the pause"
+    );
+}
+
+#[tokio::test]
+async fn one_or_two_probe_failures_do_not_trip_the_breaker() {
+    let (db, device, _game, probe, service) = fixture().await;
+    probe.set(
+        vec![process(900, "game.exe", "C:/Games/Tracked/game.exe", true)],
+        Some(900),
+        0,
+    );
+    *probe.fail.lock().expect("lock") = true;
+    for step in 0..2 {
+        assert!(
+            service
+                .poll(db.pool(), &device, t(i64::from(step) * 2_000))
+                .await
+                .is_err(),
+            "a transient failure still fails the poll, as before"
+        );
+    }
+    assert!(
+        !service.status(db.pool()).await.probe_paused,
+        "two failures must not trip the breaker"
+    );
+
+    *probe.fail.lock().expect("lock") = false;
+    service
+        .poll(db.pool(), &device, t(4_000))
+        .await
+        .expect("poll");
+    assert_eq!(
+        service.status(db.pool()).await.phase,
+        "tracking",
+        "a transient blip costs two polls, not the session"
+    );
+}
+
+#[test]
+fn the_probe_breaker_trips_after_five_consecutive_failures_and_resets_on_success() {
+    let mut breaker = ProbeBreaker::default();
+    for _ in 0..PROBE_BREAKER_THRESHOLD - 1 {
+        assert!(!breaker.record_failure(0), "below the threshold: no trip");
+        assert!(!breaker.tripped());
+    }
+    assert!(
+        breaker.record_failure(0),
+        "the fifth consecutive failure trips it"
+    );
+    assert!(breaker.tripped());
+    assert!(
+        breaker.open(29_999),
+        "still cooling down just before the retry"
+    );
+    assert!(!breaker.open(30_000), "the cooldown has elapsed at 30 s");
+
+    // A failure on the half-open retry re-trips silently and extends the cooldown.
+    assert!(
+        !breaker.record_failure(30_000),
+        "already tripped: no second trip report"
+    );
+    assert!(breaker.open(59_999));
+    assert!(
+        breaker.record_success(),
+        "a success reports the resume once"
+    );
+    assert!(!breaker.tripped());
+    assert!(!breaker.record_success(), "no resume to report twice");
+}
+
+#[test]
+fn only_probe_errors_count_toward_the_breaker() {
+    assert!(TrackingError::Probe("boom".to_owned()).is_probe_error());
+    assert!(TrackingError::Denied("no".to_owned()).is_probe_error());
+    assert!(!TrackingError::Unsupported.is_probe_error());
+    assert!(
+        !TrackingError::Db(crate::db::DbError::Corrupt("locked".to_owned())).is_probe_error(),
+        "a transient database error must never trip the probe breaker"
+    );
+}
+
 /// Poll `steps` times, two seconds apart, starting at `from`.
 async fn poll_range(service: &TrackingService, db: &Db, device: &DeviceId, from: i64, steps: i64) {
     for step in from..=from + steps {

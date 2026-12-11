@@ -64,6 +64,7 @@ const card = (id: string, title: string, status: GameCard["game"]["status"]): Ga
     },
     tracked_ms: id === "a" ? 3_600_000 : 0,
     afk_ms: 0,
+    unfocused_ms: 0,
     total_ms: id === "a" ? 3_600_000 : 0,
   }) as GameCard;
 

@@ -885,19 +885,39 @@ pub async fn afk_playtime_ms(pool: &SqlitePool, game_id: EntityId) -> Result<i64
     Ok(row.0)
 }
 
-/// Tracked and away totals for every game, as `(game_id, counted_ms, afk_ms)`.
-pub async fn playtime_totals(pool: &SqlitePool) -> Result<Vec<(EntityId, i64, i64)>, DbError> {
-    let rows: Vec<(String, i64, i64)> = sqlx::query_as(
-        "SELECT ps.game_id, COALESCE(SUM(ps.counted_ms), 0), COALESCE(SUM(ps.afk_ms), 0)          FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0          WHERE ps.deleted = 0 GROUP BY ps.game_id",
+/// Unfocused time for one game, ms: per session the part of the span that is
+/// neither counted nor recorded away, floored at zero. This is the same gap
+/// the frontend's `sessionAwayMs` adds on top of `afk_ms`, so the hero chip
+/// and the session list cannot disagree. A negative gap (counted plus away
+/// overrunning the span, e.g. after a manual edit) contributes nothing.
+pub async fn unfocused_playtime_ms(pool: &SqlitePool, game_id: EntityId) -> Result<i64, DbError> {
+    let row: (i64,) = sqlx::query_as(
+        "SELECT COALESCE(SUM(MAX(0, ps.ended_at - ps.started_at - ps.counted_ms - ps.afk_ms)), 0) \
+         FROM play_sessions ps \
+         JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
+         WHERE ps.game_id = ? AND ps.deleted = 0",
+    )
+    .bind(game_id.to_string())
+    .fetch_one(pool)
+    .await?;
+    Ok(row.0)
+}
+
+/// Tracked, away, and unfocused totals for every game, as
+/// `(game_id, counted_ms, afk_ms, unfocused_ms)`.
+pub async fn playtime_totals(pool: &SqlitePool) -> Result<Vec<(EntityId, i64, i64, i64)>, DbError> {
+    let rows: Vec<(String, i64, i64, i64)> = sqlx::query_as(
+        "SELECT ps.game_id, COALESCE(SUM(ps.counted_ms), 0), COALESCE(SUM(ps.afk_ms), 0), COALESCE(SUM(MAX(0, ps.ended_at - ps.started_at - ps.counted_ms - ps.afk_ms)), 0)          FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0          WHERE ps.deleted = 0 GROUP BY ps.game_id",
     )
     .fetch_all(pool)
     .await?;
     rows.into_iter()
-        .map(|(id, counted, afk)| {
+        .map(|(id, counted, afk, unfocused)| {
             Ok((
                 EntityId::parse(&id).map_err(|err| corrupt(&err))?,
                 counted,
                 afk,
+                unfocused,
             ))
         })
         .collect::<Result<Vec<_>, DbError>>()

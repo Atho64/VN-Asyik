@@ -23,13 +23,81 @@ use vn_core::ids::{DeviceId, EntityId};
 use vn_core::tracker::{Event, Phase, Segment, TrackTarget, Tracker, TrackerConfig};
 
 use crate::db::DbError;
-use crate::platform::probe::{self, ProbeError, SystemProbe};
+use crate::platform::probe::{self, ProbeError, RunningProcess, SystemProbe};
 
 /// How often the loop polls the OS.
 ///
 /// Two seconds is a compromise: fine enough that a chapter change or a blur is
 /// attributed to the right second, coarse enough to be invisible in CPU usage.
 pub const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Failed probe reads in a row before polling pauses.
+///
+/// Five polls at the 2 s interval is 10 s of a broken probe: long enough that
+/// a transient hiccup (one or two failed reads) never trips the breaker, short
+/// enough that a dead probe stops logging quickly.
+pub const PROBE_BREAKER_THRESHOLD: u32 = 5;
+
+/// How long polling stays paused after the breaker trips before one probe
+/// read is retried. Thirty seconds is fifteen skipped ticks: negligible load
+/// on a broken probe, and recovery is noticed within half a minute.
+pub const PROBE_BREAKER_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Circuit breaker for the platform probe.
+///
+/// The poll loop logs every failure, so a probe that stays broken (a dead X
+/// connection, an unreadable `/proc`) would log "playtime poll failed" every
+/// 2 s forever. After [`PROBE_BREAKER_THRESHOLD`] consecutive failed probe
+/// reads the breaker trips: polls are skipped entirely until one probe read
+/// per cooldown succeeds again, which closes the breaker and resumes
+/// tracking in the same tick.
+///
+/// Only real probe errors count. A failed focus read is already "nothing
+/// focused", not an error, so it never reaches the breaker; a database error
+/// later in the poll never reaches the probe read, so a transient DB lock
+/// cannot trip it either.
+#[derive(Debug, Default)]
+struct ProbeBreaker {
+    /// Failed probe reads in a row since the last success.
+    consecutive_failures: u32,
+    /// Wall-clock millis after which one probe read may be retried, when tripped.
+    retry_after_ms: Option<i64>,
+}
+
+impl ProbeBreaker {
+    /// Whether the breaker has tripped, regardless of the cooldown.
+    fn tripped(&self) -> bool {
+        self.retry_after_ms.is_some()
+    }
+
+    /// Whether polls are still paused at `now_ms`.
+    fn open(&self, now_ms: i64) -> bool {
+        self.retry_after_ms.is_some_and(|retry| now_ms < retry)
+    }
+
+    /// Record a successful probe read. Returns `true` when the breaker was
+    /// tripped, so the caller can report the resume exactly once.
+    fn record_success(&mut self) -> bool {
+        let was_tripped = self.retry_after_ms.take().is_some();
+        self.consecutive_failures = 0;
+        was_tripped
+    }
+
+    /// Record a failed probe read. Returns `true` only when this failure
+    /// trips the breaker for the first time, so the trip is logged once.
+    fn record_failure(&mut self, now_ms: i64) -> bool {
+        self.consecutive_failures = self.consecutive_failures.saturating_add(1);
+        if self.consecutive_failures < PROBE_BREAKER_THRESHOLD {
+            return false;
+        }
+        let newly_tripped = self.retry_after_ms.is_none();
+        self.retry_after_ms =
+            Some(now_ms.saturating_add(
+                i64::try_from(PROBE_BREAKER_COOLDOWN.as_millis()).unwrap_or(30_000),
+            ));
+        newly_tripped
+    }
+}
 
 /// What the UI shows while tracking.
 #[derive(Debug, Clone, Serialize)]
@@ -59,6 +127,9 @@ pub struct TrackingStatus {
     pub session_id: Option<String>,
     /// Running processes that match a known executable but are not tracked yet.
     pub candidates: Vec<ProcessCandidate>,
+    /// Whether the probe circuit breaker has tripped and polling is paused
+    /// until the probe recovers.
+    pub probe_paused: bool,
 }
 
 /// A running executable that is mapped to a game and could be tracked.
@@ -104,6 +175,15 @@ impl From<ProbeError> for TrackingError {
     }
 }
 
+impl TrackingError {
+    /// Whether this came from the platform probe (as opposed to the database):
+    /// only probe errors count toward the circuit breaker.
+    #[must_use]
+    pub const fn is_probe_error(&self) -> bool {
+        matches!(self, Self::Probe(_) | Self::Denied(_))
+    }
+}
+
 /// Shared tracking service.
 ///
 /// Owns the state machine behind a lock so a command can read status while the
@@ -131,6 +211,9 @@ pub struct TrackingService {
     manual: RwLock<Option<manual::ManualRun>>,
     /// Whether the current pause was caused by a manual timer taking over.
     manual_paused: RwLock<bool>,
+    /// Circuit breaker for the platform probe: after repeated failed probe
+    /// reads, polling pauses until the probe recovers. See `ProbeBreaker`.
+    probe_breaker: std::sync::Mutex<ProbeBreaker>,
     /// Explicit per-game launch binding on desktop: when the user clicks Play on
     /// a game in VN Asyik, the spawned PID/executable is bound to that `game_id`
     /// for its lifetime so shared emulators (`Vita3K`, RPCS3, PCSX2, Eden, Citron,
@@ -216,6 +299,7 @@ impl TrackingService {
             auto_resume_route: RwLock::new(true),
             manual: RwLock::new(None),
             manual_paused: RwLock::new(false),
+            probe_breaker: std::sync::Mutex::new(ProbeBreaker::default()),
             launched: RwLock::new(None),
         }
     }
@@ -234,6 +318,7 @@ impl TrackingService {
             auto_resume_route: RwLock::new(true),
             manual: RwLock::new(None),
             manual_paused: RwLock::new(false),
+            probe_breaker: std::sync::Mutex::new(ProbeBreaker::default()),
             launched: RwLock::new(None),
         }
     }
@@ -455,6 +540,7 @@ impl TrackingService {
     /// Current status for the UI.
     pub async fn status(&self, pool: &SqlitePool) -> TrackingStatus {
         let snapshot = self.snapshot.read().await.clone();
+        let probe_paused = self.probe_breaker_tripped();
         let manual = self
             .manual_state()
             .await
@@ -488,6 +574,7 @@ impl TrackingService {
                 .or(snapshot.session_id)
                 .map(|id| id.to_string()),
             candidates,
+            probe_paused,
         }
     }
 
@@ -549,10 +636,78 @@ impl TrackingService {
         Ok(out)
     }
 
+    /// Whether the probe circuit breaker has tripped; the cooldown may or
+    /// may not still be running.
+    fn probe_breaker_tripped(&self) -> bool {
+        self.probe_breaker
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .tripped()
+    }
+
+    /// Check the probe circuit breaker for this poll.
+    ///
+    /// Returns `Some(was_tripped)` when the poll may run — `was_tripped` is
+    /// whether the breaker tripped before this poll, so a failed half-open
+    /// retry can stay silent — and `None` while the breaker is still cooling
+    /// down and the poll must be skipped.
+    fn probe_breaker_gate(&self, now: Timestamp) -> Option<bool> {
+        let breaker = self
+            .probe_breaker
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if breaker.open(now.as_millis()) {
+            None
+        } else {
+            Some(breaker.tripped())
+        }
+    }
+
+    /// Read the process list, counted toward the probe circuit breaker.
+    ///
+    /// A success closes a tripped breaker and is reported once; a failure
+    /// counts toward the trip threshold and is reported once when it trips.
+    /// Only the probe read is counted here, so a database error elsewhere in
+    /// the poll cannot trip the breaker.
+    fn list_processes_tracked(&self, now: Timestamp) -> Result<Vec<RunningProcess>, TrackingError> {
+        match self.probe.list_processes() {
+            Ok(processes) => {
+                let resumed = self
+                    .probe_breaker
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .record_success();
+                if resumed {
+                    eprintln!("playtime probe recovered; tracking resumed");
+                }
+                Ok(processes)
+            }
+            Err(err) => {
+                let tripped = self
+                    .probe_breaker
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .record_failure(now.as_millis());
+                if tripped {
+                    eprintln!(
+                        "playtime probe failed {PROBE_BREAKER_THRESHOLD} times in a row; \
+                         pausing tracking polls for {}s until the probe recovers",
+                        PROBE_BREAKER_COOLDOWN.as_secs()
+                    );
+                }
+                Err(TrackingError::from(err))
+            }
+        }
+    }
+
     /// Feed one poll into the state machine.
     ///
     /// Returns the segments that must be persisted, so the caller owns the
     /// database write and this stays testable.
+    ///
+    /// When the probe circuit breaker has tripped, the poll returns no
+    /// segments without touching the probe until the cooldown elapses; see
+    /// `ProbeBreaker`.
     pub async fn poll(
         &self,
         pool: &SqlitePool,
@@ -562,6 +717,13 @@ impl TrackingService {
         if !self.available || !self.is_enabled().await {
             return Ok(Vec::new());
         }
+
+        // Circuit breaker: while the probe is cooling down, skip the poll
+        // instead of logging a failure every 2 s. Past the cooldown the poll
+        // below runs normally; its process-list read is the half-open retry.
+        let Some(was_tripped) = self.probe_breaker_gate(now) else {
+            return Ok(Vec::new());
+        };
 
         let mut tracker = self.tracker.lock().await;
         let mut events: Vec<(Event, Timestamp)> = Vec::new();
@@ -583,8 +745,16 @@ impl TrackingService {
             // Wall-clock mode starts when a mapped game starts running, because
             // playing it behind another window is the case it exists for.
             let next = match self.mode().await {
-                TrackingMode::Auto => self.focused_mapped_process(pool).await?,
-                TrackingMode::Always => self.running_mapped_process(pool).await?,
+                TrackingMode::Auto => self.focused_mapped_process(pool, now).await,
+                TrackingMode::Always => self.running_mapped_process(pool, now).await,
+            };
+            let next = match next {
+                Ok(next) => next,
+                // The half-open retry after a trip failed again: stay paused
+                // without failing the poll, so the loop logs nothing more
+                // until the probe recovers.
+                Err(err) if was_tripped && err.is_probe_error() => return Ok(Vec::new()),
+                Err(err) => return Err(err),
             };
             if let Some(process) = next {
                 let game_id = EntityId::parse(&process.1)?;
@@ -766,6 +936,7 @@ impl TrackingService {
     async fn focused_mapped_process(
         &self,
         pool: &SqlitePool,
+        now: Timestamp,
     ) -> Result<Option<(u32, String, String)>, TrackingError> {
         // A focus read that fails is "nothing focused", not a poll error:
         // every other focus consumer (focus_event, candidates, chapter
@@ -774,7 +945,7 @@ impl TrackingService {
         let Some(focused_pid) = self.probe.focused_pid().unwrap_or(None) else {
             return Ok(None);
         };
-        let processes = self.probe.list_processes()?;
+        let processes = self.list_processes_tracked(now)?;
         let Some(process) = processes.iter().find(|p| p.pid == focused_pid) else {
             return Ok(None);
         };
@@ -1026,6 +1197,7 @@ impl TrackingService {
     async fn running_mapped_process(
         &self,
         pool: &SqlitePool,
+        now: Timestamp,
     ) -> Result<Option<(u32, String, String)>, TrackingError> {
         // As in focused_mapped_process: a failed focus read is "nothing
         // focused", not a poll error.
@@ -1033,7 +1205,7 @@ impl TrackingService {
         let focused_win = self.probe.focused_window().ok().flatten();
         let binding = self.launched.read().await.clone();
         let mut fallback: Option<(u32, String, String)> = None;
-        for process in self.probe.list_processes()? {
+        for process in self.list_processes_tracked(now)? {
             if process.pid == std::process::id() {
                 continue;
             }

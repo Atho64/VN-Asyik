@@ -97,6 +97,7 @@ describe("StatsScreen", () => {
           },
           tracked_ms: 7_200_000,
           afk_ms: 0,
+          unfocused_ms: 0,
           total_ms: 7_200_000,
         },
       ],

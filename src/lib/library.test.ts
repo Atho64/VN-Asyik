@@ -56,6 +56,7 @@ function makeCard(overrides: Partial<Game>, totalMs = 0): GameCard {
     game: makeGame(overrides),
     tracked_ms: totalMs,
     afk_ms: 0,
+    unfocused_ms: 0,
     total_ms: totalMs,
   };
 }

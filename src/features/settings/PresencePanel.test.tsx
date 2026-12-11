@@ -115,6 +115,7 @@ beforeEach(() => {
       },
       tracked_ms: 0,
       afk_ms: 0,
+      unfocused_ms: 0,
       total_ms: 0,
     },
   ] as never);
@@ -646,6 +647,7 @@ describe("PresencePanel", () => {
         },
         tracked_ms: 0,
         afk_ms: 0,
+        unfocused_ms: 0,
         total_ms: 0,
       },
     ] as never);
@@ -821,6 +823,7 @@ describe("PresencePanel", () => {
         },
         tracked_ms: 0,
         afk_ms: 0,
+        unfocused_ms: 0,
         total_ms: 0,
       },
       {
@@ -845,6 +848,7 @@ describe("PresencePanel", () => {
         },
         tracked_ms: 0,
         afk_ms: 0,
+        unfocused_ms: 0,
         total_ms: 0,
       },
     ] as never);

@@ -1356,6 +1356,7 @@ mod presence_target_tests {
             chapter_id: None,
             session_id: None,
             candidates: Vec::new(),
+            probe_paused: false,
         }
     }
 
