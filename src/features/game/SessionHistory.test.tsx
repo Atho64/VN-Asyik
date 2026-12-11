@@ -167,4 +167,26 @@ describe("session history", () => {
       screen.getByRole("button", { name: /^View reading session:/ }),
     ).not.toHaveAttribute("aria-describedby");
   });
+
+  it("folds unfocused time into the list Away figure, matching the detail sheet", () => {
+    // Same numbers as the detail sheet's Haruoto case: 2h 54m span, 29 min
+    // read, 9 min idle. The 2h 16m unfocused gap belongs to Away, so the
+    // list must show 2h 25m — not just the 9 recorded idle minutes.
+    const gapped: PlaySession = {
+      ...first[0]!,
+      meta: { ...first[0]!.meta, id: "gapped-session" },
+      started_at: 0,
+      ended_at: 174 * 60000,
+      counted_ms: 29 * 60000,
+      afk_ms: 9 * 60000,
+    };
+    render(
+      <AppContext.Provider
+        value={{ t: createTranslator("en"), locale: "en", ready: true, bootError: null }}
+      >
+        <SessionHistory gameId="game" sessions={[gapped]} total={1} onSelect={vi.fn()} />
+      </AppContext.Provider>,
+    );
+    expect(screen.getByText("Away: 2h 25m")).toBeInTheDocument();
+  });
 });

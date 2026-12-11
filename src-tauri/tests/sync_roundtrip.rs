@@ -476,6 +476,98 @@ async fn syncing_twice_changes_nothing_the_second_time() {
 }
 
 #[tokio::test]
+async fn a_conflict_is_reported_once_then_never_again() {
+    // A edits a game after both devices hold it. The first sync on A
+    // reports the discard once; a second sync before B adopts reports
+    // nothing — the same discard must not be re-logged on every re-sync.
+    // B then adopts A's title and reports the discard once, on its side.
+    let folder = temp_folder("local-win");
+    let a = device().await;
+    let b = device().await;
+
+    let game = add_game(&a, "Original", 1_000).await;
+    sync::sync_folder(a.db.pool(), &a.device_id, &folder)
+        .await
+        .expect("a");
+    sync::sync_folder(b.db.pool(), &b.device_id, &folder)
+        .await
+        .expect("b");
+
+    // A edits later than anything B holds.
+    let mut edited = queries::get_game(a.db.pool(), game)
+        .await
+        .expect("get")
+        .expect("exists");
+    edited.title = "A's newer title".to_owned();
+    edited.meta = edited.meta.touch(Timestamp::from_millis(5_000));
+    queries::upsert_game(a.db.pool(), &edited)
+        .await
+        .expect("edit a");
+
+    let a_first = sync::sync_folder(a.db.pool(), &a.device_id, &folder)
+        .await
+        .expect("a push");
+    assert_eq!(a_first.pulled, 0, "A already holds the winner");
+    assert_eq!(
+        a_first.conflicts.len(),
+        1,
+        "the discard is reported once, got {:?}",
+        a_first.conflicts
+    );
+    assert_eq!(a_first.conflicts[0].record_id, game.to_string());
+
+    // Simulate the run being recorded, as the sync command does: the next
+    // sync must treat this discard as already reported.
+    sqlx::query(
+        "INSERT INTO sync_runs (id, peer_device, pushed, pulled, conflicts, started_at, finished_at, outcome) \
+         VALUES ('run-1', NULL, 0, 0, 1, 0, 1, 'ok')",
+    )
+    .execute(a.db.pool())
+    .await
+    .expect("record run");
+    let logged = &a_first.conflicts[0];
+    sqlx::query(
+        "INSERT INTO sync_conflicts (id, run_id, table_name, record_id, kept, reason, \
+         discarded_updated_at, discarded_device, created_at) \
+         VALUES ('c1', 'run-1', ?, ?, ?, ?, ?, NULL, 1)",
+    )
+    .bind(&logged.table)
+    .bind(&logged.record_id)
+    .bind(&logged.kept)
+    .bind(&logged.reason)
+    .bind(logged.discarded_updated_at_ms)
+    .execute(a.db.pool())
+    .await
+    .expect("log the first conflict");
+
+    let a_again = sync::sync_folder(a.db.pool(), &a.device_id, &folder)
+        .await
+        .expect("a again");
+    assert_eq!(a_again.pulled, 0);
+    assert!(
+        a_again.conflicts.is_empty(),
+        "re-sync must not re-report the same discard, got {:?}",
+        a_again.conflicts
+    );
+
+    let b_pull = sync::sync_folder(b.db.pool(), &b.device_id, &folder)
+        .await
+        .expect("b pull");
+    assert_eq!(
+        title_of(b.db.pool(), game).await.as_deref(),
+        Some("A's newer title")
+    );
+    assert_eq!(
+        b_pull.conflicts.len(),
+        1,
+        "the adopting device logs the discard once"
+    );
+    assert_eq!(b_pull.conflicts[0].record_id, game.to_string());
+
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[tokio::test]
 async fn a_corrupt_peer_file_is_reported_and_does_not_block_the_rest() {
     let folder = temp_folder("corrupt");
     let a = device().await;

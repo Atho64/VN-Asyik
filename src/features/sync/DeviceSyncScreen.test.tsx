@@ -242,6 +242,23 @@ describe("backup and device transfer", () => {
     expect(screen.getByRole("heading", { name: "Last run" })).toBeInTheDocument();
   });
 
+  it("shows why each logged conflict kept its side", async () => {
+    mocks.conflicts.mockResolvedValue([
+      {
+        table: "games",
+        recordId: "game-12345678",
+        kept: "remote",
+        reason: "newer",
+        discardedUpdatedAtMs: 1_000,
+        createdAtMs: 2_000,
+      },
+    ]);
+    renderScreen();
+    await screen.findByText("games · game-123");
+    expect(screen.getByText("kept the other device")).toBeInTheDocument();
+    expect(screen.getByText("newer change won")).toBeInTheDocument();
+  });
+
   it("allows a same-device file to merge without requiring a second device", async () => {
     mocks.open.mockResolvedValue({ ...transfer, sameDevice: true });
     renderScreen();

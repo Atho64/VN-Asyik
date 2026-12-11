@@ -412,6 +412,7 @@ export function DeviceSyncScreen() {
                       </span>
                     </div>
                     <Chip>{t(`devices.kept.${conflict.kept}`)}</Chip>
+                    <Chip>{t(`devices.reason.${conflict.reason}`)}</Chip>
                   </li>
                 ))}
               </ul>

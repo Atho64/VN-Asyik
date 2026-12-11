@@ -1544,6 +1544,12 @@ export const id: Messages = {
     "Semua catatan tergabung dengan bersih. Konflik muncul di sini kalau dua perangkat mengubah hal yang sama sebelum sinkron.",
   "devices.kept.local": "pakai perangkat ini",
   "devices.kept.remote": "pakai perangkat lain",
+  "devices.reason.newer": "perubahan terbaru menang",
+  "devices.reason.tie_break": "seri diputus urutan perangkat",
+  "devices.reason.delete_wins": "penghapusan menang",
+  "devices.reason.unlock_wins": "unlock terawal menang",
+  "devices.reason.identical": "salinan identik",
+  "devices.reason.only_one_side": "hanya di satu perangkat",
   "taste.title": "Selera kamu",
   "taste.intro":
     "Tema, studio, penulis, dan pengisi suara yang paling sering muncul di game-game-mu. Inilah benih yang dipakai rekomendasi Untukmu, game yang kamu beri rating paling berpengaruh. Arahkan kursor ke chip untuk melihat game di baliknya.",

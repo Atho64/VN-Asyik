@@ -1540,6 +1540,12 @@ export const en = {
     "Every record merged cleanly. Conflicts appear here if two devices edit the same thing before syncing.",
   "devices.kept.local": "kept this device",
   "devices.kept.remote": "kept the other device",
+  "devices.reason.newer": "newer change won",
+  "devices.reason.tie_break": "tie broken by device order",
+  "devices.reason.delete_wins": "deletion won",
+  "devices.reason.unlock_wins": "earliest unlock won",
+  "devices.reason.identical": "identical copies",
+  "devices.reason.only_one_side": "only on one device",
   "taste.title": "Your taste",
   "taste.intro":
     "The themes, studios, writers and voices your games share. These are the seeds your For-you recommendations rank with, rated games counting most. Hover a chip for the games behind it.",

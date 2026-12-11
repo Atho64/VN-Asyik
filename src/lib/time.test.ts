@@ -10,6 +10,7 @@ import {
   lengthProgress,
   localDateTimeToMs,
   parseTimeInput,
+  sessionAwayMs,
 } from "./time";
 
 describe("formatDuration", () => {
@@ -133,5 +134,41 @@ describe("time input", () => {
   it("returns null for a malformed date", () => {
     expect(localDateTimeToMs("14-03-2026", "20:30")).toBeNull();
     expect(localDateTimeToMs("2026-03-14", "nope")).toBeNull();
+  });
+});
+
+describe("sessionAwayMs", () => {
+  it("returns the recorded idle when the numbers already add up", () => {
+    expect(
+      sessionAwayMs({
+        started_at: 0,
+        ended_at: 60_000,
+        counted_ms: 51_000,
+        afk_ms: 9_000,
+      }),
+    ).toBe(9_000);
+  });
+
+  it("folds the unfocused gap into Away", () => {
+    // 2h 54m span, 29 min counted, 9 min idle: the 2h 16m gap was unfocused.
+    expect(
+      sessionAwayMs({
+        started_at: 0,
+        ended_at: 174 * 60_000,
+        counted_ms: 29 * 60_000,
+        afk_ms: 9 * 60_000,
+      }),
+    ).toBe(145 * 60_000);
+  });
+
+  it("never drops below the recorded idle on inconsistent numbers", () => {
+    expect(
+      sessionAwayMs({
+        started_at: 0,
+        ended_at: 60_000,
+        counted_ms: 70_000,
+        afk_ms: 9_000,
+      }),
+    ).toBe(9_000);
   });
 });

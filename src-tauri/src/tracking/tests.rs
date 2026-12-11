@@ -22,6 +22,9 @@ struct FakeProbe {
     focused: std::sync::Mutex<Option<u32>>,
     idle_for_ms: std::sync::Mutex<i64>,
     fail: std::sync::Mutex<bool>,
+    /// Fail `focused_pid()` (and, through it, `focused_window()`), as a
+    /// window destroyed mid-read does on X11.
+    fail_focus: std::sync::Mutex<bool>,
     /// Caption of the focused window, so the title path can be exercised.
     title: std::sync::Mutex<String>,
 }
@@ -31,6 +34,11 @@ impl FakeProbe {
         *self.processes.lock().expect("lock") = processes;
         *self.focused.lock().expect("lock") = focused;
         *self.idle_for_ms.lock().expect("lock") = idle_for_ms;
+    }
+
+    /// Make `focused_pid()` fail, as a destroyed window does on X11.
+    fn set_fail_focus(&self, fail: bool) {
+        *self.fail_focus.lock().expect("lock") = fail;
     }
 
     /// Set the focused window's caption.
@@ -55,6 +63,9 @@ impl SystemProbe for FakeProbe {
     }
 
     fn focused_pid(&self) -> Result<Option<u32>, ProbeError> {
+        if *self.fail_focus.lock().expect("lock") {
+            return Err(ProbeError::Failed("focus read failed".to_owned()));
+        }
         Ok(*self.focused.lock().expect("lock"))
     }
 
@@ -646,6 +657,36 @@ async fn a_probe_failure_does_not_panic_the_loop() {
         status.candidates.len(),
         0,
         "status.candidates should be empty"
+    );
+}
+
+#[tokio::test]
+async fn a_failing_focus_read_is_no_focus_not_a_poll_error() {
+    let (db, device, _game, probe, service) = fixture().await;
+    probe.set(
+        vec![process(900, "game.exe", "C:/Games/Tracked/game.exe", true)],
+        Some(900),
+        0,
+    );
+    // Start the run.
+    service.poll(db.pool(), &device, t(0)).await.expect("poll");
+    // The window and its process go away, and the focus read itself starts
+    // failing — a window destroyed mid-read answers BadWindow on X11.
+    probe.set(vec![], None, 0);
+    probe.set_fail_focus(true);
+    // Every further poll must succeed: a failed focus read means "nothing
+    // is focused", not a broken loop — otherwise the loop logs every 2 s
+    // forever after the window closes.
+    for step in 1..=5 {
+        service
+            .poll(db.pool(), &device, t(step * 2_000))
+            .await
+            .expect("a failed focus read must not fail the poll");
+    }
+    let status = service.status(db.pool()).await;
+    assert_eq!(
+        status.phase, "idle",
+        "the run ends when the process is gone"
     );
 }
 

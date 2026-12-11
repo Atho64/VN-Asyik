@@ -7,11 +7,25 @@
 use std::sync::Mutex;
 
 use x11rb::connection::Connection;
+use x11rb::errors::ReplyError;
+use x11rb::protocol::ErrorKind;
 use x11rb::protocol::screensaver::ConnectionExt as ScreensaverExt;
 use x11rb::protocol::xproto::{Atom, AtomEnum, ConnectionExt as _, Window};
 use x11rb::rust_connection::RustConnection;
 
 use super::{FocusedWindow, Presence, ProbeError, RunningProcess, SystemProbe};
+
+/// A reply for a window that no longer exists is "no window", not a probe
+/// failure: the window manager can destroy a window between the
+/// `_NET_ACTIVE_WINDOW` read and the property query on it. Anything else
+/// stays an error.
+fn reply_or_gone<T>(result: Result<T, ReplyError>) -> Result<Option<T>, ProbeError> {
+    match result {
+        Ok(reply) => Ok(Some(reply)),
+        Err(ReplyError::X11Error(err)) if err.error_kind == ErrorKind::Window => Ok(None),
+        Err(err) => Err(ProbeError::Failed(err.to_string())),
+    }
+}
 
 /// Atoms this probe asks for, resolved once at connect time.
 struct Atoms {
@@ -109,22 +123,24 @@ impl LinuxProbe {
         connection: &RustConnection,
         window: Window,
     ) -> Result<Option<u32>, ProbeError> {
-        let reply = connection
+        let cookie = connection
             .get_property(false, window, self.atoms.wm_pid, AtomEnum::CARDINAL, 0, 1)
-            .map_err(|err| ProbeError::Failed(err.to_string()))?
-            .reply()
             .map_err(|err| ProbeError::Failed(err.to_string()))?;
+        let Some(reply) = reply_or_gone(cookie.reply())? else {
+            return Ok(None);
+        };
         Ok(reply.value32().and_then(|mut values| values.next()))
     }
 
     /// Reads window caption from UTF-8 `_NET_WM_NAME`, falling back to Latin-1 `WM_NAME`.
     /// UTF-8 is preferred so Japanese chapter titles are not mangled.
+    /// `None` when the window is gone before the caption can be read.
     fn window_title(
         &self,
         connection: &RustConnection,
         window: Window,
-    ) -> Result<String, ProbeError> {
-        let utf8 = connection
+    ) -> Result<Option<String>, ProbeError> {
+        let cookie = connection
             .get_property(
                 false,
                 window,
@@ -133,16 +149,17 @@ impl LinuxProbe {
                 0,
                 u32::MAX,
             )
-            .map_err(|err| ProbeError::Failed(err.to_string()))?
-            .reply()
             .map_err(|err| ProbeError::Failed(err.to_string()))?;
+        let Some(utf8) = reply_or_gone(cookie.reply())? else {
+            return Ok(None);
+        };
         if !utf8.value.is_empty()
             && let Ok(text) = String::from_utf8(utf8.value)
         {
-            return Ok(text);
+            return Ok(Some(text));
         }
 
-        let legacy = connection
+        let cookie = connection
             .get_property(
                 false,
                 window,
@@ -151,11 +168,14 @@ impl LinuxProbe {
                 0,
                 u32::MAX,
             )
-            .map_err(|err| ProbeError::Failed(err.to_string()))?
-            .reply()
             .map_err(|err| ProbeError::Failed(err.to_string()))?;
+        let Some(legacy) = reply_or_gone(cookie.reply())? else {
+            return Ok(None);
+        };
         // Latin-1 is a byte-per-character encoding, so this is lossless for it.
-        Ok(legacy.value.iter().map(|byte| char::from(*byte)).collect())
+        Ok(Some(
+            legacy.value.iter().map(|byte| char::from(*byte)).collect(),
+        ))
     }
 }
 
@@ -220,10 +240,10 @@ impl SystemProbe for LinuxProbe {
         let Some(pid) = self.window_pid(&connection, window)? else {
             return Ok(None);
         };
-        Ok(Some(FocusedWindow {
-            pid,
-            title: self.window_title(&connection, window)?,
-        }))
+        let Some(title) = self.window_title(&connection, window)? else {
+            return Ok(None);
+        };
+        Ok(Some(FocusedWindow { pid, title }))
     }
 
     fn presence(&self) -> Result<Presence, ProbeError> {
@@ -269,7 +289,42 @@ fn process_is_running(pid: u32) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use x11rb::errors::ReplyError;
+    use x11rb::x11_utils::X11Error;
+
     use super::*;
+
+    /// A window destroyed between the focus read and the property query
+    /// answers `BadWindow`: that is "no window", not a probe failure.
+    #[test]
+    fn a_destroyed_window_is_no_window_not_a_probe_error() {
+        let gone = ReplyError::X11Error(X11Error {
+            error_kind: ErrorKind::Window,
+            error_code: 3,
+            sequence: 0,
+            bad_value: 0,
+            minor_opcode: 0,
+            major_opcode: 0,
+            extension_name: None,
+            request_name: None,
+        });
+        assert_eq!(reply_or_gone::<u32>(Err(gone)).expect("gone"), None);
+
+        // Any other X11 error is still a failure.
+        let other = ReplyError::X11Error(X11Error {
+            error_kind: ErrorKind::Value,
+            error_code: 2,
+            sequence: 0,
+            bad_value: 0,
+            minor_opcode: 0,
+            major_opcode: 0,
+            extension_name: None,
+            request_name: None,
+        });
+        assert!(reply_or_gone::<u32>(Err(other)).is_err());
+
+        assert_eq!(reply_or_gone(Ok(42_u32)).expect("reply"), Some(42));
+    }
 
     /// A child that exited but was never reaped is a zombie: it must not
     /// count as running, or a game launched from the app would never

@@ -767,7 +767,11 @@ impl TrackingService {
         &self,
         pool: &SqlitePool,
     ) -> Result<Option<(u32, String, String)>, TrackingError> {
-        let Some(focused_pid) = self.probe.focused_pid()? else {
+        // A focus read that fails is "nothing focused", not a poll error:
+        // every other focus consumer (focus_event, candidates, chapter
+        // detection) already treats it that way, and a window can vanish
+        // between the focus query and the property read.
+        let Some(focused_pid) = self.probe.focused_pid().unwrap_or(None) else {
             return Ok(None);
         };
         let processes = self.probe.list_processes()?;
@@ -1023,7 +1027,9 @@ impl TrackingService {
         &self,
         pool: &SqlitePool,
     ) -> Result<Option<(u32, String, String)>, TrackingError> {
-        let focused_pid = self.probe.focused_pid()?;
+        // As in focused_mapped_process: a failed focus read is "nothing
+        // focused", not a poll error.
+        let focused_pid = self.probe.focused_pid().unwrap_or(None);
         let focused_win = self.probe.focused_window().ok().flatten();
         let binding = self.launched.read().await.clone();
         let mut fallback: Option<(u32, String, String)> = None;

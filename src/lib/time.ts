@@ -66,6 +66,27 @@ export function formatDurationLong(ms: number, locale = "en"): string {
   return `${hours}${hourUnit} ${minutes}m`;
 }
 
+/**
+ * Away time for one session: recorded focused idle plus the unfocused gap
+ * inside the span (span − counted − afk). Never below the recorded idle;
+ * 0 when the numbers already add up. One source of truth for the Away
+ * figure, so the sessions list and the detail sheet cannot drift apart.
+ */
+export function sessionAwayMs(session: {
+  started_at: number;
+  ended_at: number;
+  counted_ms: number;
+  afk_ms: number;
+}): number {
+  return (
+    session.afk_ms +
+    Math.max(
+      0,
+      session.ended_at - session.started_at - session.counted_ms - session.afk_ms,
+    )
+  );
+}
+
 /** Progress toward the VNDB-reported length, 0..1, or `null` when unknown. */
 export function lengthProgress(
   playedMs: number,

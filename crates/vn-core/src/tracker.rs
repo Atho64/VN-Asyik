@@ -762,8 +762,10 @@ mod tests {
     fn count_unfocused_credits_the_gap_on_refocus() {
         // With the setting on, the same 60 s gap counts as active time in
         // full: no idle split while unfocused.
-        let mut config = TrackerConfig::default();
-        config.count_unfocused = true;
+        let config = TrackerConfig {
+            count_unfocused: true,
+            ..Default::default()
+        };
         let game_id = game();
         let mut tracker = Tracker::new(config, t(0));
         tracker.start(target(game_id), t(0));
@@ -786,8 +788,10 @@ mod tests {
     fn count_unfocused_credits_the_gap_on_stop() {
         // Stopping from the UI while unfocused also credits the gap: the run
         // ends at Stop, and the setting says the gap counts.
-        let mut config = TrackerConfig::default();
-        config.count_unfocused = true;
+        let config = TrackerConfig {
+            count_unfocused: true,
+            ..Default::default()
+        };
         let game_id = game();
         let mut tracker = Tracker::new(config, t(0));
         tracker.start(target(game_id), t(0));
@@ -807,8 +811,10 @@ mod tests {
     #[test]
     fn count_unfocused_credits_the_gap_on_process_exit() {
         // Same as Stop, for a game closed while unfocused.
-        let mut config = TrackerConfig::default();
-        config.count_unfocused = true;
+        let config = TrackerConfig {
+            count_unfocused: true,
+            ..Default::default()
+        };
         let game_id = game();
         let mut tracker = Tracker::new(config, t(0));
         tracker.start(target(game_id), t(0));

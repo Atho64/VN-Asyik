@@ -2,6 +2,7 @@
 //! Each device writes `vn-asyik-<device_id>.json` with its whole library, merges peer files via [`vn_core::sync`],
 //! and rewrites its own file; merges are commutative and idempotent, and play sessions remain append-only by ID.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -409,6 +410,10 @@ async fn apply_payload(
     tx.commit().await.map_err(DbError::from)?;
     outcome.pulled += delta.pulled;
     outcome.conflicts.extend(delta.conflicts);
+    // A discard is reported once, ever: re-syncing the same divergent rows
+    // must not re-log a conflict that is already in the log, and two peers
+    // carrying the same loser must not log it twice in one run.
+    prune_already_logged(pool, outcome).await?;
     Ok(())
 }
 
@@ -533,6 +538,48 @@ fn record(outcome: &mut SyncOutcome, conflicts: Vec<Conflict>) {
             discarded_updated_at_ms: conflict.discarded_updated_at_ms,
         });
     }
+}
+
+/// Drop conflicts this device has already logged.
+///
+/// The identity of a discard is the full tuple: a genuinely new edit from
+/// the peer has a different `discarded_updated_at_ms` and is still
+/// reported. Within one run, the first occurrence wins, so two peers
+/// carrying the same loser log it once.
+async fn prune_already_logged(
+    pool: &SqlitePool,
+    outcome: &mut SyncOutcome,
+) -> Result<(), SyncError> {
+    use sqlx::Row as _;
+    let rows = sqlx::query(
+        "SELECT table_name, record_id, kept, reason, discarded_updated_at \
+         FROM sync_conflicts",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(DbError::from)?;
+    let mut seen: HashSet<(String, String, String, String, i64)> = rows
+        .iter()
+        .map(|row| {
+            (
+                row.get::<String, _>("table_name"),
+                row.get::<String, _>("record_id"),
+                row.get::<String, _>("kept"),
+                row.get::<String, _>("reason"),
+                row.get::<i64, _>("discarded_updated_at"),
+            )
+        })
+        .collect();
+    outcome.conflicts.retain(|conflict| {
+        seen.insert((
+            conflict.table.clone(),
+            conflict.record_id.clone(),
+            conflict.kept.clone(),
+            conflict.reason.clone(),
+            conflict.discarded_updated_at_ms,
+        ))
+    });
+    Ok(())
 }
 
 /// Explain why a peer file would be skipped, without touching anything.

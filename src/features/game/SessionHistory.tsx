@@ -4,7 +4,7 @@ import { useI18n } from "@/app/useI18n";
 import { Button } from "@/components/Button";
 import { api } from "@/lib/ipc/client";
 import type { PlaySession } from "@/lib/ipc/types";
-import { formatDateTime, formatDurationLong } from "@/lib/time";
+import { formatDateTime, formatDurationLong, sessionAwayMs } from "@/lib/time";
 
 type Cursor = { startedAt: number; id: string } | undefined;
 
@@ -97,11 +97,16 @@ export function SessionHistory({
                 </span>
                 <span className="session-history__duration tnum">
                   {formatDurationLong(session.counted_ms, locale)}
-                  {session.afk_ms > 0 && (
-                    <span className="caption">
-                      {t("detail.away")}: {formatDurationLong(session.afk_ms, locale)}
-                    </span>
-                  )}
+                  {(() => {
+                    const awayMs = sessionAwayMs(session);
+                    return (
+                      awayMs > 0 && (
+                        <span className="caption">
+                          {t("detail.away")}: {formatDurationLong(awayMs, locale)}
+                        </span>
+                      )
+                    );
+                  })()}
                 </span>
                 <span className="session-history__arrow" aria-hidden="true">
                   ›

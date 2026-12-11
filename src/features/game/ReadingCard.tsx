@@ -16,7 +16,7 @@ import {
   type SaveReadingInput,
   type SessionReadingContext,
 } from "@/lib/ipc/reading";
-import { formatDateTime, formatDurationLong } from "@/lib/time";
+import { formatDateTime, formatDurationLong, sessionAwayMs } from "@/lib/time";
 import { requestAchievementsRefresh } from "@/lib/ipc/achievements";
 
 interface ReadingCardProps {
@@ -151,16 +151,15 @@ export function ReadingCard({
   // away) or the run was paused. It belongs to the Away bucket, so the two
   // rows always add up to the span. (With count-unfocused on, this is 0:
   // the gap was credited as counted time instead.)
-  const unfocusedMs =
+  const awayMs =
     selected == null
       ? 0
-      : Math.max(
-          0,
-          selected.session.endedAt -
-            selected.session.startedAt -
-            selected.session.countedMs -
-            selected.session.afkMs,
-        );
+      : sessionAwayMs({
+          started_at: selected.session.startedAt,
+          ended_at: selected.session.endedAt,
+          counted_ms: selected.session.countedMs,
+          afk_ms: selected.session.afkMs,
+        });
   const sessionError =
     selectedSessionId !== null && failedSessionId === selectedSessionId;
   const reloadSession = (offset = 0) => {
@@ -570,12 +569,10 @@ export function ReadingCard({
                   <dt>{t("reading.readingTime")}</dt>
                   <dd>{formatDurationLong(selected.session.countedMs, locale)}</dd>
                 </div>
-                {selected.session.afkMs + unfocusedMs > 0 && (
+                {awayMs > 0 && (
                   <div>
                     <dt>{t("detail.away")}</dt>
-                    <dd>
-                      {formatDurationLong(selected.session.afkMs + unfocusedMs, locale)}
-                    </dd>
+                    <dd>{formatDurationLong(awayMs, locale)}</dd>
                   </div>
                 )}
                 {selected.session.routeName && (
