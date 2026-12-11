@@ -162,15 +162,18 @@ impl RunnerKind {
     #[must_use]
     pub const fn platforms(self) -> Platforms {
         match self {
-            Self::Vita3k
-            | Self::Eden
-            | Self::Citron
-            | Self::Ppsspp
-            | Self::Onscripter
-            | Self::Artemis => Platforms {
+            Self::Vita3k | Self::Eden | Self::Citron | Self::Ppsspp => Platforms {
                 windows: true,
                 android: true,
                 linux: true,
+            },
+            // ONScripter and Artemis keep Windows and Android support only:
+            // their Linux builds are unmaintained, so they are not offered
+            // as Linux runners.
+            Self::Onscripter | Self::Artemis => Platforms {
+                windows: true,
+                android: true,
+                linux: false,
             },
             Self::Native | Self::Rpcs3 | Self::Pcsx2 | Self::ShadPs4 => Platforms {
                 windows: true,
@@ -586,8 +589,6 @@ mod tests {
             RunnerKind::Citron,
             RunnerKind::ShadPs4,
             RunnerKind::Ppsspp,
-            RunnerKind::Onscripter,
-            RunnerKind::Artemis,
         ] {
             assert!(kind.platforms().linux, "{kind:?} should run on Linux");
         }
@@ -598,8 +599,11 @@ mod tests {
             RunnerKind::GameHub,
             RunnerKind::AndroidApk,
             RunnerKind::Custom,
+            // ONScripter and Artemis are Windows/Android only.
+            RunnerKind::Onscripter,
+            RunnerKind::Artemis,
         ] {
-            assert!(!kind.platforms().linux, "{kind:?} is Android-only");
+            assert!(!kind.platforms().linux, "{kind:?} should not run on Linux");
         }
     }
 

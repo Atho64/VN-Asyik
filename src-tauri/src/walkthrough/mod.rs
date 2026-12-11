@@ -45,6 +45,14 @@ pub enum WalkthroughError {
     Parse(String),
     #[error("Translation error: {0}")]
     Translation(String),
+    /// Google Translate is rate-limiting this device (HTTP 429) even after
+    /// retries. The block is per-IP and usually lifts on its own, so the
+    /// user should wait a while and try again; the Japanese original is
+    /// untouched and still available.
+    #[error(
+        "Google Translate is rate-limiting this device right now. Please wait a while and try again — the original Japanese walkthrough is still available."
+    )]
+    RateLimited,
     #[error("No walkthrough found for this game")]
     NotFound,
 }
@@ -419,18 +427,90 @@ pub async fn translate_batch_google(
         urlencoding(target_lang)
     );
 
-    let resp = client
-        .post(&url)
-        .form(&[("q", &joined)])
-        .send()
-        .await
-        .map_err(WalkthroughError::Http)?
-        .error_for_status()
-        .map_err(WalkthroughError::Http)?;
-
+    let resp = post_google_translate(client, &url, &joined).await?;
     let val: serde_json::Value = resp.json().await.map_err(WalkthroughError::Http)?;
 
     parse_google_translation(&val, texts.len())
+}
+
+/// How many times a throttled Google Translate request is retried before
+/// giving up.
+const GOOGLE_MAX_RETRIES: u32 = 4;
+
+/// POST one translation batch, retrying HTTP 429 (and transient 5xx) with
+/// exponential backoff, mirroring the retry policy in `crate::vndb`.
+///
+/// A 429 from Google's unofficial endpoint is usually a per-IP throttle that
+/// lifts on its own, so a few spaced retries are worth it. After
+/// [`GOOGLE_MAX_RETRIES`] retries a 429 becomes
+/// [`WalkthroughError::RateLimited`] — a message meant for the user — instead
+/// of the raw HTTP error.
+async fn post_google_translate(
+    client: &reqwest::Client,
+    url: &str,
+    joined: &str,
+) -> Result<reqwest::Response, WalkthroughError> {
+    let mut attempt = 0u32;
+    loop {
+        let resp = client
+            .post(url)
+            .form(&[("q", joined)])
+            .send()
+            .await
+            .map_err(WalkthroughError::Http)?;
+
+        match resp.status().as_u16() {
+            200 => return Ok(resp),
+            429 => {
+                attempt += 1;
+                if attempt > GOOGLE_MAX_RETRIES {
+                    return Err(WalkthroughError::RateLimited);
+                }
+                let delay = retry_after_delay(&resp).unwrap_or_else(|| backoff_delay(attempt));
+                tokio::time::sleep(delay).await;
+            }
+            500 | 502 | 503 => {
+                attempt += 1;
+                if attempt > GOOGLE_MAX_RETRIES {
+                    return Err(http_error(resp));
+                }
+                tokio::time::sleep(backoff_delay(attempt)).await;
+            }
+            _ => return Err(http_error(resp)),
+        }
+    }
+}
+
+/// Exponential backoff matching `crate::vndb`: 500ms, 1s, 2s, 4s.
+fn backoff_delay(attempt: u32) -> Duration {
+    Duration::from_millis(500 * (1u64 << (attempt - 1)))
+}
+
+/// Honor a `Retry-After` header in seconds when Google sends one, capped so
+/// one wait never stalls the command for too long. Returns `None` when the
+/// header is missing or is an HTTP date instead of seconds.
+fn retry_after_delay(resp: &reqwest::Response) -> Option<Duration> {
+    let secs: u64 = resp
+        .headers()
+        .get(reqwest::header::RETRY_AFTER)?
+        .to_str()
+        .ok()?
+        .trim()
+        .parse()
+        .ok()?;
+    Some(Duration::from_secs(secs.min(60)))
+}
+
+/// Turn a non-2xx response into the error the old `error_for_status()` call
+/// used to produce, without panicking on an unexpected 3xx.
+fn http_error(resp: reqwest::Response) -> WalkthroughError {
+    let status = resp.status();
+    match resp.error_for_status() {
+        Ok(_) => WalkthroughError::Translation(format!(
+            "Google Translate returned unexpected HTTP status {status}"
+        )),
+        Err(err) => WalkthroughError::Http(err),
+    }
 }
 
 fn parse_google_translation(
@@ -469,6 +549,13 @@ fn urlencoding(s: &str) -> String {
 mod tests {
     use super::*;
     use crate::db::{Db, queries};
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    use std::thread;
     use vn_core::walkthrough::{ItemKind, WalkthroughItem};
     use vn_core::{
         clock::Timestamp,
@@ -687,5 +774,130 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    /// A canned HTTP server for retry tests: serves the given
+    /// `(status, extra headers, body)` responses in order, one per
+    /// connection, and counts the requests served. Every response carries
+    /// `Connection: close` so the client opens a fresh connection per
+    /// request. The serving thread is detached; the test binary exiting
+    /// ends it.
+    fn serve_canned(responses: Vec<(u16, &'static str, String)>) -> (u16, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let count = Arc::new(AtomicUsize::new(0));
+        let count_clone = Arc::clone(&count);
+        thread::spawn(move || {
+            for (status, extra_headers, body) in responses {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
+                read_request(&mut stream);
+                let reason = match status {
+                    200 => "OK",
+                    429 => "Too Many Requests",
+                    _ => "Error",
+                };
+                let response = format!(
+                    "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n{extra_headers}\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(response.as_bytes());
+                let _ = stream.flush();
+                count_clone.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+        (port, count)
+    }
+
+    /// Read one request (headers + body) so the client can finish sending
+    /// before the server answers.
+    fn read_request(stream: &mut TcpStream) {
+        let mut buf = Vec::new();
+        let mut byte = [0u8; 1];
+        while !buf.ends_with(b"\r\n\r\n") {
+            match stream.read(&mut byte) {
+                Ok(0) | Err(_) => return,
+                Ok(_) => buf.push(byte[0]),
+            }
+        }
+        let headers = String::from_utf8_lossy(&buf);
+        let len = headers
+            .lines()
+            .find_map(|line| line.strip_prefix("Content-Length:"))
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .unwrap_or(0);
+        let mut remaining = len;
+        let mut chunk = [0u8; 1024];
+        while remaining > 0 {
+            match stream.read(&mut chunk[..remaining.min(1024)]) {
+                Ok(0) | Err(_) => return,
+                Ok(n) => remaining -= n,
+            }
+        }
+    }
+
+    fn test_client() -> reqwest::Client {
+        reqwest::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .build()
+            .unwrap()
+    }
+
+    /// The server counts after writing; give it a moment to record the
+    /// last hit before asserting.
+    async fn wait_for_count(count: &Arc<AtomicUsize>, expected: usize) {
+        for _ in 0..100 {
+            if count.load(Ordering::SeqCst) == expected {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn google_translate_retries_429_then_succeeds() {
+        let body =
+            r#"[[["Kotori route\n", "小鳥ルート"], ["From Save 01", "セーブ01から"]]]"#.to_string();
+        let (port, count) = serve_canned(vec![
+            (429, "Retry-After: 0\r\n", String::new()),
+            (429, "", String::new()),
+            (200, "", body),
+        ]);
+        let client = test_client();
+        let resp =
+            post_google_translate(&client, &format!("http://127.0.0.1:{port}/translate"), "x")
+                .await
+                .unwrap();
+        wait_for_count(&count, 3).await;
+        assert_eq!(count.load(Ordering::SeqCst), 3);
+        let val: serde_json::Value = resp.json().await.unwrap();
+        assert_eq!(
+            parse_google_translation(&val, 2).unwrap(),
+            ["Kotori route", "From Save 01"]
+        );
+    }
+
+    #[tokio::test]
+    async fn google_translate_gives_up_with_rate_limited_after_repeated_429() {
+        let (port, count) = serve_canned(vec![(429, "", String::new()); 5]);
+        let client = test_client();
+        let err =
+            post_google_translate(&client, &format!("http://127.0.0.1:{port}/translate"), "x")
+                .await
+                .unwrap_err();
+        assert!(matches!(err, WalkthroughError::RateLimited));
+        // Initial attempt + 4 retries.
+        wait_for_count(&count, 5).await;
+        assert_eq!(count.load(Ordering::SeqCst), 5);
+    }
+
+    #[test]
+    fn rate_limited_error_is_friendly() {
+        let text = WalkthroughError::RateLimited.to_string();
+        assert!(text.contains("rate-limiting"), "{text}");
+        assert!(text.contains("wait a while"), "{text}");
+        assert!(!text.contains("translate.googleapis.com"), "{text}");
+        assert!(!text.contains("429"), "{text}");
     }
 }
