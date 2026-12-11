@@ -37,20 +37,27 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
           RELEASE_NOTES: |
-            ## What's new in v1.0.0
+            ## What's new in v1.0.1
 
-            - **First stable release.** VN Asyik leaves pre-release.
-            - **Linux game launch.** Launch native Linux games directly, run Windows games through the new Wine runner, and use emulator runners with Linux builds (RPCS3, PCSX2, shadPS4, Vita3K, Eden, Citron, PPSSPP). A Windows executable mapped as Native is refused with a clear message instead of failing silently.
-            - **Session detail that adds up.** The detail sheet now shows two buckets — real reading time and away time (unfocused + idle combined). New "Count unfocused time as playtime" setting, off by default. Fixed sessions getting stuck when a game exits and when stopping one of two running games.
-            - **Linux fixes.** Hero images fall back to the cached cover, Ctrl+K now lists Achievements, backups include appearance settings, the screenshots screen explains capture is unavailable on Linux, and VNDB search handles spacing ("SummerPockets" finds Summer Pockets) without showing stale Import buttons for games you own.
-            - **Folder sync verified.** Two libraries sync through a shared folder, both directions, without duplicates.
-            - **Docs.** New Quick start guide with screenshots, Discover folded into Features, and a tidied Features list.
+            - **Reading journal photos from your own media.** Journal entries now pin your local screenshots and videos instead of VNDB gallery images.
+              - Old VNDB pins show as "missing" — that change is intentional.
+              - Videos play from the picker and the lightbox; the journal export notes pinned videos instead of embedding them.
+            - **Linux support dropped for ONScripter and Artemis.** Both runners now work on Windows and Android only.
+            - **Walkthrough translation handles Google Translate rate limits.** Translation retries with backoff (up to 4 times, respecting Retry-After) and shows a clear message when the limit still applies, instead of a raw error.
+            - **Away time now adds up everywhere.** The Sessions list, the detail sheet, and the game hero all show the same Away time (idle + unfocused combined).
+            - **Tracking fixes.**
+              - Fixed the repeated "playtime poll failed" log spam when a window closes.
+              - If the probe keeps failing, tracking pauses for 30 seconds and resumes by itself when the probe recovers.
+            - **Folder sync fixes.**
+              - The same conflict is no longer reported again on every re-sync; each discarded change is reported once.
+              - The sync log now shows why each change was kept.
+            - **Code cleanup.** The tracker is clippy-clean again.
 
             ## Downloads
 
             - **Windows:** use the `.exe` or `.msi` installer. These builds are unsigned;
               Windows SmartScreen may display a warning.
-            - **Android:** use `VN.Asyik_1.0.0_universal-release.apk`, signed with the release key,
+            - **Android:** use `VN.Asyik_1.0.1_universal-release.apk`, signed with the release key,
               package `com.atho.vnasyik`.
             - **Linux (Beta):** use the `.AppImage`. Make it executable and run it.
 
@@ -63,8 +70,8 @@ jobs:
               older versions share the whole display. Protected content may be blank.
               Live device capture remains unverified.
             - All stats, achievements, and goals are computed locally with no telemetry.
-            - Frontend typecheck, ESLint (0 warnings), and Vitest (67 files, 707 tests)
-              passed before tagging; Rust tests (1,075) passed; CI builds and checks Rust/Android/desktop targets.
+            - Frontend typecheck, ESLint (0 warnings), and Vitest (67 files, 716 tests)
+              passed before tagging; Rust tests (1,086) passed; CI builds and checks Rust/Android/desktop targets.
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "release already exists"

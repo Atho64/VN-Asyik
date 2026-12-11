@@ -10,7 +10,7 @@ Windows, Android and Linux (Beta). Your collection stays on your device and work
 Get the latest release from [GitHub Releases](https://github.com/Atho64/VN-Asyik/releases).
 
 - Windows: `.exe` or `.msi` installer. Both are unsigned, so SmartScreen may show a warning.
-- Android: the signed `VN.Asyik_1.0.0_universal-release.apk`.
+- Android: the signed `VN.Asyik_1.0.1_universal-release.apk`.
 - Linux (Beta): `.AppImage`. Make it executable, then run it.
 
 ## Quick start

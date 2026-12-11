@@ -12,7 +12,7 @@ Ambil rilis terbaru di [GitHub Releases](https://github.com/Atho64/VN-Asyik/rele
 
 - Windows: installer `.exe` atau `.msi`. Keduanya belum ditandatangani, jadi SmartScreen
   mungkin menampilkan peringatan.
-- Android: `VN.Asyik_1.0.0_universal-release.apk` yang sudah ditandatangani.
+- Android: `VN.Asyik_1.0.1_universal-release.apk` yang sudah ditandatangani.
 - Linux (Beta): `.AppImage`. Beri izin eksekusi, lalu jalankan.
 
 ## Mulai cepat
