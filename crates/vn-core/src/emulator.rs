@@ -15,7 +15,7 @@
 //! [`Verification::Documented`] and **not** `Verified`. A unit test enforces that
 //! nothing claims `Verified` without a recorded build (AGENTS.md §8.3, §13).
 //!
-//! The `Winlator`, `Kirikiroid2`, `Tyranor`, `ONScripter`, `Artemis`, and `GameHub` launch
+//! The `Winlator`, `Kirikiroid2`, `Tyranor`, and `GameHub` launch
 //! protocols and package lists are adapted from `KireiBox` (`Yukin0a/KireiBox`,
 //! GPL-3.0, files `SupportedEngines.kt`, `EmulatorLauncher.kt`,
 //! `external/winlator/WinlatorContract.kt` and `WinlatorLauncher.kt`); the Android
@@ -67,10 +67,6 @@ pub enum RunnerKind {
     Kirikiroid2,
     /// `Tyranor` / `TyranoEmu` (Tyrano games on Android).
     Tyranor,
-    /// `ONScripter` / `ONScripter-Yuri` / `ONScripter Plus`.
-    Onscripter,
-    /// `Artemis Engine` runner.
-    Artemis,
     /// Any `Winlator` build (Windows games on Android).
     Winlator,
     /// `GameHub` PC/container launcher on Android.
@@ -101,7 +97,7 @@ pub struct Platforms {
 
 impl RunnerKind {
     /// Every kind, in the order the UI lists them.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 15] = [
         Self::Native,
         Self::Wine,
         Self::Vita3k,
@@ -113,8 +109,6 @@ impl RunnerKind {
         Self::Ppsspp,
         Self::Kirikiroid2,
         Self::Tyranor,
-        Self::Onscripter,
-        Self::Artemis,
         Self::Winlator,
         Self::GameHub,
         Self::AndroidApk,
@@ -136,8 +130,6 @@ impl RunnerKind {
             Self::Ppsspp => "ppsspp",
             Self::Kirikiroid2 => "kirikiroid2",
             Self::Tyranor => "tyranor",
-            Self::Onscripter => "onscripter",
-            Self::Artemis => "artemis",
             Self::Winlator => "winlator",
             Self::GameHub => "gamehub",
             Self::AndroidApk => "android_apk",
@@ -151,7 +143,6 @@ impl RunnerKind {
         match value.trim() {
             "native_apk" => Some(Self::AndroidApk),
             "citron_neo" | "citron-neo" => Some(Self::Citron),
-            "ons" | "onscripter_yuri" => Some(Self::Onscripter),
             "krkr2" | "krkr" => Some(Self::Kirikiroid2),
             "tyrano" | "tyranoemu" => Some(Self::Tyranor),
             "egggame" => Some(Self::GameHub),
@@ -166,14 +157,6 @@ impl RunnerKind {
                 windows: true,
                 android: true,
                 linux: true,
-            },
-            // ONScripter and Artemis keep Windows and Android support only:
-            // their Linux builds are unmaintained, so they are not offered
-            // as Linux runners.
-            Self::Onscripter | Self::Artemis => Platforms {
-                windows: true,
-                android: true,
-                linux: false,
             },
             Self::Native | Self::Rpcs3 | Self::Pcsx2 | Self::ShadPs4 => Platforms {
                 windows: true,
@@ -221,8 +204,6 @@ impl RunnerKind {
             Self::Citron => &["citron.exe", "citron-neo.exe"],
             Self::ShadPs4 => &["shadps4.exe"],
             Self::Ppsspp => &["ppssppwindows64.exe", "ppssppwindows.exe", "ppssppgold.exe"],
-            Self::Onscripter => &["onscripter.exe", "onscripter-ru.exe", "nscripter.exe"],
-            Self::Artemis => &["artemis.exe", "artemisengine.exe"],
             Self::Native
             | Self::Wine
             | Self::Kirikiroid2
@@ -265,13 +246,6 @@ impl RunnerKind {
                 "com.pseudogram.tyranor",
                 "tyranor.emu",
             ],
-            Self::Onscripter => &[
-                "com.onscripter.plus",
-                "cn.natdon.onscripterv2",
-                "org.onscripter.plus",
-                "com.yuri.onscripter",
-            ],
-            Self::Artemis => &["com.ies_net.artemis", "com.akira.tyranoemu"],
             Self::Winlator => &[
                 "com.winlator",
                 "com.winlator.cmod",
@@ -314,8 +288,8 @@ impl RunnerKind {
             Self::Pcsx2 => &["-batch", "--"],
             // yuzu-lineage frontends and shadPS4 take `-g <path>`.
             Self::Eden | Self::Citron | Self::ShadPs4 => &["-g"],
-            // PPSSPP, ONScripter, Artemis, and Wine take the file as a bare argument.
-            Self::Ppsspp | Self::Onscripter | Self::Artemis | Self::Wine => &[],
+            // PPSSPP and Wine take the file as a bare argument.
+            Self::Ppsspp | Self::Wine => &[],
             Self::Native
             | Self::Kirikiroid2
             | Self::Tyranor
@@ -475,8 +449,6 @@ mod tests {
             RunnerKind::Eden,
             RunnerKind::Citron,
             RunnerKind::Ppsspp,
-            RunnerKind::Onscripter,
-            RunnerKind::Artemis,
         ] {
             let platforms = kind.platforms();
             assert!(platforms.windows && platforms.android, "{kind:?}");
@@ -599,9 +571,6 @@ mod tests {
             RunnerKind::GameHub,
             RunnerKind::AndroidApk,
             RunnerKind::Custom,
-            // ONScripter and Artemis are Windows/Android only.
-            RunnerKind::Onscripter,
-            RunnerKind::Artemis,
         ] {
             assert!(!kind.platforms().linux, "{kind:?} should not run on Linux");
         }
@@ -628,11 +597,6 @@ mod tests {
             RunnerKind::Tyranor
                 .android_packages()
                 .contains(&"com.akira.tyranoemu")
-        );
-        assert!(
-            RunnerKind::Onscripter
-                .android_packages()
-                .contains(&"cn.natdon.onscripterv2")
         );
         assert!(
             RunnerKind::GameHub

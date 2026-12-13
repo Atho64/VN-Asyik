@@ -800,8 +800,6 @@ export type RunnerKind =
   | "gamehub"
   | "kirikiroid2"
   | "tyranor"
-  | "onscripter"
-  | "artemis"
   | "native_apk"
   | "custom";
 

@@ -74,18 +74,6 @@ const RUNNER_DEFAULTS: Record<
     pkgPrefixes: ["com.pseudogram.tyranor", "com.tyranor"],
     targetPlaceholder: "game folder path",
   },
-  onscripter: {
-    exe: "com.yuri.onscripter",
-    androidPkg: "com.yuri.onscripter",
-    pkgPrefixes: ["com.yuri.onscripter", "cn.natdon.onscripter", "com.onscripter"],
-    targetPlaceholder: "0.txt / nscript.dat folder path",
-  },
-  artemis: {
-    exe: "com.artemis.engine",
-    androidPkg: "com.artemis.engine",
-    pkgPrefixes: ["com.artemis", "jp.co.imel", "jp.co.ENTERGRAM", "jp.co.prototype"],
-    targetPlaceholder: "root.pfs or game folder path",
-  },
   winlator: {
     exe: "com.winlator",
     androidPkg: "com.winlator",
@@ -115,9 +103,9 @@ const RUNNER_DEFAULTS: Record<
 /**
  * Point at a game's executable directly or map an emulator / runner target.
  *
- * Supports native PC game executables as well as multi-game emulators and
- * runners (Vita3K, RPCS3, PCSX2, Eden, Citron Neo, shadPS4, PPSSPP,
- * Kirikiroid2, Tyranor, ONScripter, Artemis, Winlator, GameHub, and Native APK).
+ * Supports native PC game executables as well as multi-game emulators
+ * (Vita3K, RPCS3, PCSX2, Eden, Citron Neo, shadPS4, PPSSPP) and runners
+ * (Wine, Kirikiroid2, Tyranor, Winlator, GameHub, and Native APK).
  */
 export function MapExecutable({
   games,
@@ -195,7 +183,7 @@ export function MapExecutable({
       const chosen = await open({
         multiple: false,
         directory: false,
-        title: t("tracking.browseEmulator"),
+        title: t("tracking.browseBinary"),
         filters: [
           {
             name: "Executable",
@@ -395,17 +383,21 @@ export function MapExecutable({
                 }
               }}
             >
-              <option value="vita3k">{t("tracking.runnerVita3k")}</option>
-              <option value="rpcs3">{t("tracking.runnerRpcs3")}</option>
-              <option value="pcsx2">{t("tracking.runnerPcsx2")}</option>
-              <option value="eden">{t("tracking.runnerEden")}</option>
-              <option value="citron">{t("tracking.runnerCitron")}</option>
-              <option value="shadps4">{t("tracking.runnerShadps4")}</option>
-              <option value="ppsspp">{t("tracking.runnerPpsspp")}</option>
-              {platform?.os === "linux" ? (
-                <option value="wine">{t("tracking.runnerWine")}</option>
-              ) : null}
-              <option value="custom">{t("tracking.runnerCustom")}</option>
+              <optgroup label={t("tracking.groupEmulator")}>
+                <option value="vita3k">{t("tracking.runnerVita3k")}</option>
+                <option value="rpcs3">{t("tracking.runnerRpcs3")}</option>
+                <option value="pcsx2">{t("tracking.runnerPcsx2")}</option>
+                <option value="eden">{t("tracking.runnerEden")}</option>
+                <option value="citron">{t("tracking.runnerCitron")}</option>
+                <option value="shadps4">{t("tracking.runnerShadps4")}</option>
+                <option value="ppsspp">{t("tracking.runnerPpsspp")}</option>
+              </optgroup>
+              <optgroup label={t("tracking.groupRunner")}>
+                {platform?.os === "linux" ? (
+                  <option value="wine">{t("tracking.runnerWine")}</option>
+                ) : null}
+                <option value="custom">{t("tracking.runnerCustom")}</option>
+              </optgroup>
             </select>
           </label>
 
@@ -424,7 +416,7 @@ export function MapExecutable({
                 onClick={() => void pickRunnerBinary()}
                 disabled={busy}
               >
-                {t("tracking.browseEmulator")}
+                {t("tracking.browseBinary")}
               </Button>
             </div>
             <span className="field__hint">{t("tracking.runnerExeOrPackageHint")}</span>
@@ -642,18 +634,20 @@ function AndroidRunnerMapping({
                 }
               }}
             >
-              <option value="custom">{t("tracking.runnerCustom")}</option>
-              <option value="kirikiroid2">{t("tracking.runnerKirikiroid2")}</option>
-              <option value="tyranor">{t("tracking.runnerTyranor")}</option>
-              <option value="onscripter">{t("tracking.runnerOnscripter")}</option>
-              <option value="artemis">{t("tracking.runnerArtemis")}</option>
-              <option value="winlator">{t("tracking.runnerWinlator")}</option>
-              <option value="gamehub">{t("tracking.runnerGamehub")}</option>
-              <option value="vita3k">{t("tracking.runnerVita3k")}</option>
-              <option value="ppsspp">{t("tracking.runnerPpsspp")}</option>
-              <option value="eden">{t("tracking.runnerEden")}</option>
-              <option value="citron">{t("tracking.runnerCitron")}</option>
-              <option value="native_apk">{t("tracking.runnerNativeApk")}</option>
+              <optgroup label={t("tracking.groupRunner")}>
+                <option value="custom">{t("tracking.runnerCustom")}</option>
+                <option value="kirikiroid2">{t("tracking.runnerKirikiroid2")}</option>
+                <option value="tyranor">{t("tracking.runnerTyranor")}</option>
+                <option value="winlator">{t("tracking.runnerWinlator")}</option>
+                <option value="gamehub">{t("tracking.runnerGamehub")}</option>
+                <option value="native_apk">{t("tracking.runnerNativeApk")}</option>
+              </optgroup>
+              <optgroup label={t("tracking.groupEmulator")}>
+                <option value="vita3k">{t("tracking.runnerVita3k")}</option>
+                <option value="ppsspp">{t("tracking.runnerPpsspp")}</option>
+                <option value="eden">{t("tracking.runnerEden")}</option>
+                <option value="citron">{t("tracking.runnerCitron")}</option>
+              </optgroup>
             </select>
           </label>
           <label className="field">

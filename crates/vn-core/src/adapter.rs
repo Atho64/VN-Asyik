@@ -83,8 +83,9 @@ impl UnavailableReason {
     }
 }
 
-/// Sources to try in order for `engine` (`siglus`, `kirikiri`, `artemis`, or `None`)
-/// on `platform`. Unknown engines still try window titles because parsing needs no engine support.
+/// Sources to try in order for `engine` (`siglus`, or `None` when undetected)
+/// on `platform`. An undetected engine still tries window titles because parsing
+/// needs no engine support; a named engine without verified title chapters does not.
 pub fn source_order(engine: Option<&str>, platform: Platform) -> Vec<ChapterSource> {
     let mut sources = Vec::new();
 
@@ -105,8 +106,9 @@ pub fn source_order(engine: Option<&str>, platform: Platform) -> Vec<ChapterSour
 }
 
 /// Engine families this build can name for user selection and window-title profiles.
-/// Listing a name does not imply automatic process detection.
-pub const KNOWN_ENGINES: &[&str] = &["siglus", "kirikiri", "artemis"];
+/// Siglus is the only one with a verified chapter source; listing a name does
+/// not imply automatic process detection.
+pub const KNOWN_ENGINES: &[&str] = &["siglus"];
 
 #[must_use]
 pub fn is_known_engine(engine: &str) -> bool {
@@ -162,10 +164,11 @@ mod tests {
     }
 
     #[test]
-    fn kirikiri_does_not_get_the_window_title_source() {
-        // Its caption is the game name, so a title read would attribute
-        // chapters named after the game itself.
-        let order = source_order(Some("kirikiri"), Platform::Windows);
+    fn a_named_engine_without_title_chapters_gets_no_window_title_source() {
+        // Engines like KiriKiri set the caption to the game name alone, so a
+        // title read would attribute chapters named after the game itself.
+        // Only an undetected engine (`None`) gets the benefit of the doubt.
+        let order = source_order(Some("renpy"), Platform::Windows);
         assert!(order.is_empty(), "got {order:?}");
     }
 
@@ -214,7 +217,7 @@ mod tests {
         // hand-written profile might not.
         assert!(engine_writes_title_chapters(Some("Siglus")));
         assert!(engine_has_scene_table("SIGLUS"));
-        assert!(!engine_has_scene_table("kirikiri"));
+        assert!(!engine_has_scene_table("renpy"));
     }
 
     #[test]
@@ -225,41 +228,35 @@ mod tests {
         // `engine_writes_title_chapters`, so widening that function widened the
         // expectation too and the test could never fail.
         assert!(engine_writes_title_chapters(Some("siglus")));
-        assert!(!engine_writes_title_chapters(Some("kirikiri")));
-        assert!(!engine_writes_title_chapters(Some("artemis")));
+        assert!(!engine_writes_title_chapters(Some("renpy")));
         assert!(!engine_writes_title_chapters(None));
 
-        // And the order reflects it: KiriKiri gets no source at all on desktop,
-        // because neither a title read nor a scene table applies to it.
+        // And the order reflects it: a named engine without title chapters
+        // gets no source at all on desktop, because neither a title read nor
+        // a scene table applies to it.
         assert_eq!(
-            source_order(Some("kirikiri"), Platform::Windows).len(),
+            source_order(Some("renpy"), Platform::Windows).len(),
             0,
-            "source_order(Some(\"kirikiri\"), Platform::Windows) should be empty"
+            "source_order(Some(\"renpy\"), Platform::Windows) should be empty"
         );
     }
 
     #[test]
     fn only_siglus_has_a_scene_table() {
         assert!(engine_has_scene_table("siglus"));
-        assert!(!engine_has_scene_table("kirikiri"));
-        assert!(!engine_has_scene_table("artemis"));
+        assert!(!engine_has_scene_table("renpy"));
     }
 
     #[test]
-    fn a_recognised_engine_with_no_verified_source_offers_nothing() {
-        // The capability report must be able to say "we know this engine, and we
-        // still cannot read a chapter out of it". Reporting them as unknown would
-        // be the wrong reason and would hide a real gap.
-        for engine in ["kirikiri", "artemis"] {
-            assert!(is_known_engine(engine), "{engine} should be recognised");
-            assert_eq!(
-                source_order(Some(engine), Platform::Windows).len(),
-                0,
-                "{engine} has no verified chapter source"
-            );
-        }
+    fn siglus_is_the_only_known_engine() {
+        // KiriKiri and Artemis used to be listed here as placeholders with no
+        // verified chapter source; they were removed so the list only names
+        // what this build can actually read chapters from.
+        assert!(is_known_engine("siglus"));
         assert!(is_known_engine("Siglus"));
-        assert!(!is_known_engine("renpy"));
+        for engine in ["kirikiri", "artemis", "renpy"] {
+            assert!(!is_known_engine(engine), "{engine} is not a known engine");
+        }
     }
 
     #[test]
@@ -272,7 +269,7 @@ mod tests {
 
     #[test]
     fn an_engine_without_a_scene_table_still_gets_nothing_from_memory() {
-        let order = source_order(Some("artemis"), Platform::Windows);
+        let order = source_order(Some("renpy"), Platform::Windows);
         assert!(!order.contains(&ChapterSource::MemoryScene));
     }
 }
