@@ -34,9 +34,9 @@ pub struct TimelineEvent {
     /// The live game the event belongs to; the row renders its cover and links
     /// to the game page.
     pub game: Game,
-    /// Session fields: counted/away time, ms.
+    /// Session fields: counted time, and away time (idle plus unfocused), ms.
     pub counted_ms: Option<i64>,
-    pub afk_ms: Option<i64>,
+    pub away_ms: Option<i64>,
     /// Session field: what wrote the session.
     pub source: Option<SessionSource>,
     /// Journal field: the note (session events carry their latest note preview),
@@ -169,7 +169,8 @@ pub struct YearMoment {
 #[serde(rename_all = "camelCase")]
 pub struct LibraryWrapped {
     pub total_ms: i64,
-    pub afk_ms: i64,
+    /// Away time: idle plus unfocused, never folded into `total_ms`.
+    pub away_ms: i64,
     pub session_count: i64,
     /// Distinct local days with recorded time, across every year.
     pub active_days: i64,
@@ -211,7 +212,8 @@ pub struct YearReview {
     pub year: i32,
     /// Active reading time in the year, ms.
     pub total_ms: i64,
-    pub afk_ms: i64,
+    /// Away time: idle plus unfocused, never folded into `total_ms`.
+    pub away_ms: i64,
     pub session_count: i64,
     /// Distinct local days with recorded time.
     pub active_days: i64,

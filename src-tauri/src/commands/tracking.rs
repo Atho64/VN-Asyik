@@ -1353,6 +1353,7 @@ mod presence_target_tests {
             pid: Some(1),
             active_ms: 90_000,
             afk_ms: 0,
+            unfocused_ms: 0,
             chapter_id: None,
             session_id: None,
             candidates: Vec::new(),

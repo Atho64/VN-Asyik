@@ -413,13 +413,21 @@ describe("game detail layout", () => {
     expect(heroChildren[1]).toHaveClass("detail__head");
 
     const headChildren = Array.from(container.querySelectorAll(".detail__head > *"));
-    const introIndex = headChildren.findIndex((el) => el.classList.contains("detail__intro"));
+    const introIndex = headChildren.findIndex((el) =>
+      el.classList.contains("detail__intro"),
+    );
     const actionsIndex = headChildren.findIndex((el) =>
       el.classList.contains("detail__actions"),
     );
-    const factsIndex = headChildren.findIndex((el) => el.classList.contains("detail__facts"));
-    const titlesIndex = headChildren.findIndex((el) => el.classList.contains("detail__titles"));
-    const statusIndex = headChildren.findIndex((el) => el.classList.contains("detail__status"));
+    const factsIndex = headChildren.findIndex((el) =>
+      el.classList.contains("detail__facts"),
+    );
+    const titlesIndex = headChildren.findIndex((el) =>
+      el.classList.contains("detail__titles"),
+    );
+    const statusIndex = headChildren.findIndex((el) =>
+      el.classList.contains("detail__status"),
+    );
     expect(introIndex).toBe(0);
     expect(actionsIndex).toBe(1);
     expect(factsIndex).toBeGreaterThan(actionsIndex);

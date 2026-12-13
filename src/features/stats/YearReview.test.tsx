@@ -53,7 +53,7 @@ describe("yearsWithDays", () => {
 const review2024 = {
   year: 2024,
   totalMs: 7_200_000,
-  afkMs: 0,
+  awayMs: 0,
   sessionCount: 2,
   activeDays: 1,
   endingsReached: 1,

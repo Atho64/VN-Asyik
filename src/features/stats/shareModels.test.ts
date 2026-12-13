@@ -8,7 +8,7 @@ import { allTimeShareModel, yearShareModel } from "./shareModels";
 const review: YearReview = {
   year: 2024,
   totalMs: 7_200_000,
-  afkMs: 0,
+  awayMs: 0,
   sessionCount: 2,
   activeDays: 1,
   endingsReached: 1,
@@ -36,7 +36,7 @@ const review: YearReview = {
 
 const wrapped: LibraryWrapped = {
   totalMs: 6_000_000,
-  afkMs: 0,
+  awayMs: 0,
   sessionCount: 4,
   activeDays: 4,
   gamesTracked: 2,

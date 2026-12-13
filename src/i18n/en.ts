@@ -171,6 +171,9 @@ export const en = {
   "tracking.stop": "Stop",
   "tracking.active": "Active",
   "tracking.away": "Away",
+  "tracking.probePaused": "Tracking paused",
+  "tracking.probePausedHint":
+    "The system probe keeps failing, so playtime is not being recorded. It retries on its own.",
   "tracking.detected": "Detected",
   "tracking.startHint": "Open the game and it starts counting on its own.",
 

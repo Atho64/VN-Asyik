@@ -132,7 +132,12 @@ fn render(icon: HICON, background: u8) -> Option<Vec<u8>> {
 
 fn rgba_from_backdrops(black: &[u8], white: &[u8]) -> Vec<u8> {
     let mut rgba = Vec::with_capacity(black.len());
-    for (black, white) in black.chunks_exact(4).zip(white.chunks_exact(4)) {
+    for (black, white) in black
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(white.as_chunks::<4>().0)
+    {
         let transparent = (0..3)
             .map(|i| white[i].saturating_sub(black[i]))
             .max()

@@ -1268,7 +1268,7 @@ async fn year_review_aggregates_one_local_year() {
     let review = journey::year_review(db.pool(), 2023).await.expect("review");
     assert_eq!(review.year, 2023);
     assert_eq!(review.total_ms, 60_000);
-    assert_eq!(review.afk_ms, 1_000);
+    assert_eq!(review.away_ms, 1_000);
     assert_eq!(review.session_count, 2);
     assert_eq!(review.active_days, 1);
     assert_eq!(review.endings_reached, 1);

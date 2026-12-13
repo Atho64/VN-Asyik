@@ -137,11 +137,19 @@ describe("StatsCharts component", () => {
       </AppContext.Provider>,
     );
 
-    expect(screen.getByRole("heading", { name: "Library by status" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Library by status" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Playtime share" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Monthly reading trend" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Reading by weekday" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Score distribution" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Monthly reading trend" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Reading by weekday" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Score distribution" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Avg 8.5")).toBeInTheDocument();
 
     // Hovering a legend item highlights its percentage in the donut center.

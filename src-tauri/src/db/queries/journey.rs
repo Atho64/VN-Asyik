@@ -30,7 +30,7 @@ struct EventRow {
     kind: String,
     game_id: String,
     counted_ms: Option<i64>,
-    afk_ms: Option<i64>,
+    away_ms: Option<i64>,
     source: Option<String>,
     note: Option<String>,
     route_name: Option<String>,
@@ -101,11 +101,12 @@ pub async fn timeline_page(
     // is what the AssertSqlSafe audit attests to.
     let finish_ts = finish_ts_sql("g");
     let rows: Vec<EventRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT ts, event_id, kind, game_id, counted_ms, afk_ms, source, note, route_name, \
+        "SELECT ts, event_id, kind, game_id, counted_ms, away_ms, source, note, route_name, \
                 chapter_name, ending_name \
          FROM ( \
              SELECT s.started_at AS ts, s.id AS event_id, 'session' AS kind, \
-                    s.game_id AS game_id, s.counted_ms AS counted_ms, s.afk_ms AS afk_ms, \
+                    s.game_id AS game_id, s.counted_ms AS counted_ms, \
+                    s.afk_ms + MAX(0, s.ended_at - s.started_at - s.counted_ms - s.afk_ms) AS away_ms, \
                     s.source AS source, \
                     (SELECT substr(e.note, 1, 241) FROM reading_entries e \
                      WHERE e.game_id = s.game_id AND e.session_id = s.id AND e.deleted = 0 \
@@ -180,7 +181,7 @@ pub async fn timeline_page(
             id: row.event_id,
             game: game.clone(),
             counted_ms: row.counted_ms,
-            afk_ms: row.afk_ms,
+            away_ms: row.away_ms,
             source,
             note: row.note,
             route_name: row.route_name,
@@ -286,7 +287,8 @@ pub async fn on_this_day(pool: &SqlitePool) -> Result<Vec<MemoryEvent>, DbError>
 /// sitting, the first game of the year, the top list.
 struct SessionFigures {
     total_ms: i64,
-    afk_ms: i64,
+    /// Away time: recorded idle plus the unfocused gap inside session spans.
+    away_ms: i64,
     session_count: i64,
     active_days: i64,
     longest_session: Option<LongestSessionMoment>,
@@ -316,8 +318,8 @@ pub(crate) fn bucket_index(value: i64, len: usize, label: &str) -> Result<usize,
 /// # Errors
 /// `db_error` when a query fails, `corrupt` for an unparseable id.
 async fn session_figures(pool: &SqlitePool, year_text: &str) -> Result<SessionFigures, DbError> {
-    let (total_ms, afk_ms, session_count): (i64, i64, i64) = sqlx::query_as(
-        "SELECT COALESCE(SUM(ps.counted_ms), 0), COALESCE(SUM(ps.afk_ms), 0), COUNT(*) \
+    let (total_ms, away_ms, session_count): (i64, i64, i64) = sqlx::query_as(
+        "SELECT COALESCE(SUM(ps.counted_ms), 0), COALESCE(SUM(ps.afk_ms + MAX(0, ps.ended_at - ps.started_at - ps.counted_ms - ps.afk_ms)), 0), COUNT(*) \
          FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
          WHERE ps.deleted = 0 \
            AND strftime('%Y', ps.started_at / 1000, 'unixepoch', 'localtime') = ?",
@@ -343,7 +345,7 @@ async fn session_figures(pool: &SqlitePool, year_text: &str) -> Result<SessionFi
 
     Ok(SessionFigures {
         total_ms,
-        afk_ms,
+        away_ms,
         session_count,
         active_days,
         longest_session,
@@ -732,7 +734,7 @@ pub async fn year_review(pool: &SqlitePool, year: i32) -> Result<YearReview, DbE
     Ok(YearReview {
         year,
         total_ms: sessions.total_ms,
-        afk_ms: sessions.afk_ms,
+        away_ms: sessions.away_ms,
         session_count: sessions.session_count,
         active_days: sessions.active_days,
         endings_reached,

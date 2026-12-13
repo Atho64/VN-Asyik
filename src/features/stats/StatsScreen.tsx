@@ -90,7 +90,10 @@ export function StatsScreen() {
     () => cards.filter((card) => card.total_ms > 0).length,
     [cards],
   );
-  const afkMs = useMemo(() => cards.reduce((sum, card) => sum + card.afk_ms, 0), [cards]);
+  const awayMs = useMemo(
+    () => cards.reduce((sum, card) => sum + card.afk_ms + card.unfocused_ms, 0),
+    [cards],
+  );
   const top = useMemo(
     () =>
       [...cards]
@@ -231,10 +234,10 @@ export function StatsScreen() {
                 <p className="body" style={{ marginTop: "var(--space-3)" }}>
                   {t("stats.gamesTracked")}: <span className="tnum">{trackedGames}</span>
                 </p>
-                {afkMs > 0 ? (
+                {awayMs > 0 ? (
                   <p className="caption" style={{ marginTop: "var(--space-1)" }}>
                     {t("stats.awayTime")}:{" "}
-                    <span className="tnum">{formatDurationLong(afkMs, locale)}</span>
+                    <span className="tnum">{formatDurationLong(awayMs, locale)}</span>
                   </p>
                 ) : null}
               </div>

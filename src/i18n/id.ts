@@ -170,6 +170,9 @@ export const id: Messages = {
   "tracking.stop": "Hentikan",
   "tracking.active": "Aktif",
   "tracking.away": "Pergi",
+  "tracking.probePaused": "Pelacakan dijeda",
+  "tracking.probePausedHint":
+    "Probe sistem terus gagal, jadi waktu bermain tidak tercatat. Akan dicoba lagi otomatis.",
   "tracking.detected": "Terdeteksi",
   "tracking.startHint": "Buka gamenya dan waktu mulai dihitung sendiri.",
 

@@ -86,7 +86,8 @@ export function CoverCard({ card, size = "grid" }: CoverCardProps) {
   const { t, locale } = useI18n();
   const { openMenu } = useContextMenu();
   const navigate = useNavigate();
-  const { game, total_ms: totalMs, afk_ms: afkMs } = card;
+  const { game, total_ms: totalMs } = card;
+  const awayMs = card.afk_ms + card.unfocused_ms;
   const art = useLibraryArt(game);
   const { policy, imageUrl, artUrl, palette, fallback, publishAccent } = art;
   const concealed = policy !== "visible";
@@ -184,10 +185,10 @@ export function CoverCard({ card, size = "grid" }: CoverCardProps) {
               : t("game.notPlayed")}
             {/* Away time is always shown separately; it is never merged into the
                 playtime figure above. */}
-            {afkMs > 0 ? (
+            {awayMs > 0 ? (
               <span title={t("game.afkHint")}>
                 {" · "}
-                {t("game.afk", { time: formatDuration(afkMs, locale) })}
+                {t("game.afk", { time: formatDuration(awayMs, locale) })}
               </span>
             ) : null}
           </div>
@@ -206,7 +207,8 @@ export function CoverCard({ card, size = "grid" }: CoverCardProps) {
 /** Dense row used by the list view. Same data, one line. */
 export function GameRow({ card }: { card: GameCard }) {
   const { t, locale } = useI18n();
-  const { game, total_ms: totalMs, afk_ms: afkMs } = card;
+  const { game, total_ms: totalMs } = card;
+  const awayMs = card.afk_ms + card.unfocused_ms;
   const art = useLibraryArt(game);
   const { policy, imageUrl, fallback, publishAccent } = art;
   const concealed = policy !== "visible";
@@ -251,7 +253,9 @@ export function GameRow({ card }: { card: GameCard }) {
         <div className="row__sub">
           {t(`status.${game.status}`)}
           {totalMs > 0 ? ` · ${formatDuration(totalMs, locale)}` : ""}
-          {afkMs > 0 ? ` · ${t("game.afk", { time: formatDuration(afkMs, locale) })}` : ""}
+          {awayMs > 0
+            ? ` · ${t("game.afk", { time: formatDuration(awayMs, locale) })}`
+            : ""}
         </div>
         {concealed ? (
           <div className="row__reveal">

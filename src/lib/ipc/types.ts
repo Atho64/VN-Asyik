@@ -138,7 +138,8 @@ export const timelineEventSchema = z.object({
   /** The live game the event belongs to; rows render its cover and link it. */
   game: gameSchema,
   countedMs: z.number().nullable(),
-  afkMs: z.number().nullable(),
+  /** Away time (idle plus unfocused) for session events. */
+  awayMs: z.number().nullable(),
   source: sessionSourceSchema.nullable(),
   /** Journal note (or a session's latest note preview), 240 chars + ellipsis. */
   note: z.string().nullable(),
@@ -196,7 +197,8 @@ export type YearMoment = z.infer<typeof yearMomentSchema>;
 export const yearReviewSchema = z.object({
   year: z.number(),
   totalMs: z.number(),
-  afkMs: z.number(),
+  /** Away time: idle plus unfocused. */
+  awayMs: z.number(),
   sessionCount: z.number(),
   /** Distinct local days with recorded time. */
   activeDays: z.number(),
@@ -245,7 +247,8 @@ export type YearReview = z.infer<typeof yearReviewSchema>;
 /** Library-wide aggregates for the all-time wrapped card. */
 export const libraryWrappedSchema = z.object({
   totalMs: z.number(),
-  afkMs: z.number(),
+  /** Away time: idle plus unfocused. */
+  awayMs: z.number(),
   sessionCount: z.number(),
   /** Distinct local days with recorded time, across every year. */
   activeDays: z.number(),
@@ -767,6 +770,10 @@ export const trackingStatusSchema = z.object({
   pid: z.number().nullable(),
   active_ms: z.number(),
   afk_ms: z.number(),
+  /** Unfocused time in the open run; Away is afk_ms + unfocused_ms. */
+  unfocused_ms: z.number().default(0),
+  /** Probe circuit breaker tripped: polling paused until the probe recovers. */
+  probe_paused: z.boolean().default(false),
   chapter_id: z.string().nullable(),
   /** Session the open run will be saved as; lets the journal link notes before it ends. */
   session_id: z.string().nullish(),

@@ -145,11 +145,15 @@ export function NowPlayingBar() {
 
   const running = status.phase !== "idle" && status.game_id !== null;
   const detected = !running && status.candidates.length > 0;
-  if (!running && !detected) return null;
+  // A tripped probe breaker keeps the bar up on its own: with polling paused
+  // nothing will be detected or recorded, and silence would look like the
+  // game simply is not running.
+  if (!running && !detected && !status.probe_paused) return null;
 
   const game = cards.find((card) => card.game.meta.id === status.game_id);
   const title = game?.game.title ?? (detected ? status.candidates[0]?.exe_name : null);
-  if (!title) return null;
+  if (!title && !status.probe_paused) return null;
+  const awayMs = status.afk_ms + status.unfocused_ms;
 
   const act = async (action: () => Promise<void>): Promise<void> => {
     setBusy(true);
@@ -178,8 +182,9 @@ export function NowPlayingBar() {
           width: 8,
           height: 8,
           borderRadius: "50%",
-          background:
-            status.phase === "tracking"
+          background: status.probe_paused
+            ? "var(--warning)"
+            : status.phase === "tracking"
               ? "var(--success)"
               : status.phase === "paused"
                 ? "var(--warning)"
@@ -189,18 +194,22 @@ export function NowPlayingBar() {
 
       <div style={{ minWidth: 0, flex: 1 }}>
         <div className="row__title" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-          {detected ? `${t("tracking.detected")}: ${title}` : title}
+          {detected
+            ? `${t("tracking.detected")}: ${title}`
+            : (title ?? t("tracking.probePaused"))}
         </div>
         <div className="caption tnum">
           {detected
             ? t("tracking.startHint")
-            : `${t(`tracking.${status.phase}`) } · ${t("tracking.active")} ${formatDuration(
-                status.active_ms,
-              )}${
-                status.afk_ms > 0
-                  ? ` · ${t("tracking.away")} ${formatDuration(status.afk_ms, locale)}`
-                  : ""
-              }`}
+            : running
+              ? `${t(`tracking.${status.phase}`)} · ${t("tracking.active")} ${formatDuration(
+                  status.active_ms,
+                )}${
+                  awayMs > 0
+                    ? ` · ${t("tracking.away")} ${formatDuration(awayMs, locale)}`
+                    : ""
+                }${status.probe_paused ? ` · ${t("tracking.probePaused")}` : ""}`
+              : t("tracking.probePausedHint")}
         </div>
       </div>
 

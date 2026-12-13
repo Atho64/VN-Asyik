@@ -72,15 +72,13 @@ pub fn capture_game_window(pid: u32) -> Result<Captured, ScreenshotError> {
     let hwnd = HWND(target.handle as *mut _);
     let window_attempt = capture_once(target.clone(), CaptureMode::Window);
     match window_attempt {
-        Ok(pixels) if !is_blank(&pixels.rgba) => {
-            return Ok(Captured {
-                width: pixels.width,
-                height: pixels.height,
-                rgba: pixels.rgba,
-                source: "windows_window",
-            });
-        }
-        Err(ScreenshotError::Protected) => return Err(ScreenshotError::Protected),
+        Ok(pixels) if !is_blank(&pixels.rgba) => Ok(Captured {
+            width: pixels.width,
+            height: pixels.height,
+            rgba: pixels.rgba,
+            source: "windows_window",
+        }),
+        Err(ScreenshotError::Protected) => Err(ScreenshotError::Protected),
         other => {
             // Exclusive Fullscreen (DX9/DX11/OpenGL) often bypasses DWM window composition,
             // causing CreateForWindow to time out or return a solid black frame. Fall back
@@ -285,7 +283,9 @@ fn is_fullscreen_foreground(hwnd: HWND) -> Option<HMONITOR> {
 fn is_blank(rgba: &[u8]) -> bool {
     // Sample every 16th pixel for fast blank-frame detection on 4K buffers.
     !rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .step_by(16)
         .any(|px| px[0] > 8 || px[1] > 8 || px[2] > 8)
 }

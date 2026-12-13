@@ -121,9 +121,9 @@ function TimelineRow({ event }: { event: TimelineEvent }) {
             </span>
           ) : null}
         </div>
-        {event.kind === "session" && event.afkMs ? (
+        {event.kind === "session" && event.awayMs ? (
           <span className="timeline__aside caption tnum">
-            {t("detail.away")}: {formatDurationLong(event.afkMs, locale)}
+            {t("detail.away")}: {formatDurationLong(event.awayMs, locale)}
           </span>
         ) : null}
       </Link>

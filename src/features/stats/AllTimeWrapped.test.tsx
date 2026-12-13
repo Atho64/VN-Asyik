@@ -27,7 +27,7 @@ vi.mock("./shareCardCanvas", async (importOriginal) => {
 
 const wrapped: LibraryWrapped = {
   totalMs: 6_000_000,
-  afkMs: 0,
+  awayMs: 0,
   sessionCount: 4,
   activeDays: 4,
   gamesTracked: 2,

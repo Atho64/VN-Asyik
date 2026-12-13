@@ -40,7 +40,9 @@ struct LibraryCounts {
 
 struct LibraryTime {
     total_ms: i64,
-    afk_ms: i64,
+    /// Away time: recorded idle plus the unfocused gap inside session spans,
+    /// the same figure the sessions list shows per session.
+    away_ms: i64,
     average_session_ms: Option<i64>,
     average_rating_decivotes: Option<i64>,
 }
@@ -127,8 +129,8 @@ async fn library_counts(pool: &SqlitePool) -> Result<LibraryCounts, DbError> {
 /// # Errors
 /// `db_error` when a query fails.
 async fn library_time(pool: &SqlitePool) -> Result<LibraryTime, DbError> {
-    let (total_ms, afk_ms): (i64, i64) = sqlx::query_as(
-        "SELECT COALESCE(SUM(ps.counted_ms), 0), COALESCE(SUM(ps.afk_ms), 0) \
+    let (total_ms, away_ms): (i64, i64) = sqlx::query_as(
+        "SELECT COALESCE(SUM(ps.counted_ms), 0), COALESCE(SUM(ps.afk_ms + MAX(0, ps.ended_at - ps.started_at - ps.counted_ms - ps.afk_ms)), 0) \
          FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
          WHERE ps.deleted = 0",
     )
@@ -160,7 +162,7 @@ async fn library_time(pool: &SqlitePool) -> Result<LibraryTime, DbError> {
 
     Ok(LibraryTime {
         total_ms,
-        afk_ms,
+        away_ms,
         average_session_ms,
         average_rating_decivotes,
     })
@@ -400,7 +402,7 @@ pub async fn library_wrapped(pool: &SqlitePool) -> Result<LibraryWrapped, DbErro
 
     Ok(LibraryWrapped {
         total_ms: time.total_ms,
-        afk_ms: time.afk_ms,
+        away_ms: time.away_ms,
         session_count: counts.session_count,
         active_days: counts.active_days,
         games_tracked: counts.games_tracked,

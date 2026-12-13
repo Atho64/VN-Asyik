@@ -118,8 +118,13 @@ pub struct TrackingStatus {
     pub pid: Option<u32>,
     /// Active milliseconds in the open run.
     pub active_ms: i64,
-    /// Away milliseconds in the open run.
+    /// Idle (away-from-keyboard) milliseconds in the open run.
     pub afk_ms: i64,
+    /// Unfocused milliseconds in the open run: the span the run has covered
+    /// minus active and idle time. The Away figure is `afk_ms + unfocused_ms`,
+    /// matching what a saved session shows. Zero while a manual timer owns
+    /// the game; the manual timer files its own away time in `afk_ms`.
+    pub unfocused_ms: i64,
     /// Chapter, when the adapter knows one.
     pub chapter_id: Option<String>,
     /// Session the open run will be saved as: the manual timer's when it owns the game,
@@ -238,6 +243,7 @@ struct RunSnapshot {
     pid: Option<u32>,
     active_ms: i64,
     afk_ms: i64,
+    unfocused_ms: i64,
     chapter_id: Option<EntityId>,
     /// Session id of the open automatic run, which `play_sessions` only gets on close.
     session_id: Option<EntityId>,
@@ -252,6 +258,7 @@ impl Default for RunSnapshot {
             pid: None,
             active_ms: 0,
             afk_ms: 0,
+            unfocused_ms: 0,
             chapter_id: None,
             session_id: None,
             phase: Phase::Idle,
@@ -564,6 +571,11 @@ impl TrackingService {
                 .as_ref()
                 .map_or(snapshot.active_ms, |run| run.active_ms),
             afk_ms: manual.as_ref().map_or(snapshot.afk_ms, |run| run.afk_ms),
+            unfocused_ms: if manual.is_some() {
+                0
+            } else {
+                snapshot.unfocused_ms
+            },
             chapter_id: manual
                 .as_ref()
                 .map_or(snapshot.chapter_id, |run| run.chapter_id)
@@ -819,20 +831,7 @@ impl TrackingService {
                 .await?;
         }
 
-        // Publish a snapshot for status reads.
-        {
-            let mut snapshot = self.snapshot.write().await;
-            snapshot.phase = tracker.phase();
-            snapshot.game_id = tracker.target().map(|target| target.game_id);
-            snapshot.exe_path = tracker.target().map(|target| target.exe_path.clone());
-            snapshot.pid = tracker.target().map(|target| target.pid);
-            snapshot.session_id = tracker.peek(now).map(|open| open.session_id);
-            if let Some(open) = tracker.peek(now) {
-                snapshot.active_ms = open.active_ms;
-                snapshot.afk_ms = open.afk_ms;
-                snapshot.chapter_id = open.chapter_id;
-            }
-        }
+        self.publish_snapshot(&tracker, now).await;
 
         // Persist checkpoints as pending rows so a crash loses at most one interval.
         for segment in &segments {
@@ -1321,10 +1320,32 @@ impl TrackingService {
             snapshot.pid = None;
             snapshot.active_ms = 0;
             snapshot.afk_ms = 0;
+            snapshot.unfocused_ms = 0;
             snapshot.chapter_id = None;
             snapshot.session_id = None;
         }
         Ok(segments)
+    }
+
+    /// Publish a snapshot of the open run for status reads.
+    async fn publish_snapshot(&self, tracker: &Tracker, now: Timestamp) {
+        let mut snapshot = self.snapshot.write().await;
+        snapshot.phase = tracker.phase();
+        snapshot.game_id = tracker.target().map(|target| target.game_id);
+        snapshot.exe_path = tracker.target().map(|target| target.exe_path.clone());
+        snapshot.pid = tracker.target().map(|target| target.pid);
+        let open = tracker.peek(now);
+        snapshot.session_id = open.as_ref().map(|open| open.session_id);
+        if let Some(open) = open {
+            snapshot.active_ms = open.active_ms;
+            snapshot.afk_ms = open.afk_ms;
+            snapshot.unfocused_ms = (open.ended_at.as_millis()
+                - open.started_at.as_millis()
+                - open.active_ms
+                - open.afk_ms)
+                .max(0);
+            snapshot.chapter_id = open.chapter_id;
+        }
     }
 
     /// Write or clear the open-run marker to match the machine's current state.

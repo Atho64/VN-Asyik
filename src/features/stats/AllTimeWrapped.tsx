@@ -140,10 +140,10 @@ export function AllTimeWrapped() {
               label={t("review.journalEntries")}
               value={String(wrapped.journalEntries)}
             />
-            {wrapped.afkMs > 0 ? (
+            {wrapped.awayMs > 0 ? (
               <Figure
                 label={t("stats.awayTime")}
-                value={formatDurationLong(wrapped.afkMs, locale)}
+                value={formatDurationLong(wrapped.awayMs, locale)}
               />
             ) : null}
             {wrapped.averageSessionMs !== null ? (
