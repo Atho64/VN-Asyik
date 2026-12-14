@@ -1954,6 +1954,27 @@ export function PresencePanel() {
   );
 }
 
+const PREVIEW_IMAGE_HOSTS = new Set([
+  "t.vndb.org",
+  "s.vndb.org",
+  "files.catbox.moe",
+  "i.ibb.co",
+]);
+
+function previewableImage(source?: string | null): string | undefined {
+  if (!source) return undefined;
+  if (source.startsWith("data:image/")) return source;
+  try {
+    const parsed = new URL(source);
+    if (parsed.protocol === "https:" && PREVIEW_IMAGE_HOSTS.has(parsed.hostname)) {
+      return source;
+    }
+  } catch {
+    // Discord application asset keys and malformed strings are not URLs.
+  }
+  return undefined;
+}
+
 /** Fixed Discord-palette preview card representing how the activity appears on Discord. */
 function DiscordCardPreview({
   activity,
@@ -1969,10 +1990,13 @@ function DiscordCardPreview({
   imagePlaceholder: string;
 }) {
   const buttons = (activity?.buttons ?? []).slice(0, MAX_BUTTONS);
-  const localImage = (source?: string | null) =>
-    source?.startsWith("data:image/") ? source : undefined;
-  const largeImage = localImage(activity?.large_image);
-  const smallImage = localImage(activity?.small_image);
+  const [failedLarge, setFailedLarge] = useState<string | null>(null);
+  const [failedSmall, setFailedSmall] = useState<string | null>(null);
+
+  const largeCandidate = previewableImage(activity?.large_image);
+  const smallCandidate = previewableImage(activity?.small_image);
+  const largeImage = largeCandidate && largeCandidate !== failedLarge ? largeCandidate : undefined;
+  const smallImage = smallCandidate && smallCandidate !== failedSmall ? smallCandidate : undefined;
   const hasRemoteImage =
     (activity?.large_image && !largeImage) || (activity?.small_image && !smallImage);
 
@@ -1981,12 +2005,17 @@ function DiscordCardPreview({
       <div className="dc-card__label">{label}</div>
       <div className="dc-card__body">
         <div className="dc-card__art-wrap">
-          <div
-            className="dc-card__art"
-            title={activity?.large_text ?? undefined}
-            style={largeImage ? { backgroundImage: `url(${largeImage})` } : undefined}
-          >
-            {largeImage ? null : <Icon name="image" size={28} />}
+          <div className="dc-card__art" title={activity?.large_text ?? undefined}>
+            {largeImage ? (
+              <img
+                className="dc-card__art-img"
+                src={largeImage}
+                alt=""
+                onError={() => setFailedLarge(largeImage)}
+              />
+            ) : (
+              <Icon name="image" size={28} />
+            )}
           </div>
           {activity?.small_image ? (
             <div
@@ -1994,9 +2023,17 @@ function DiscordCardPreview({
               role="img"
               aria-label={activity.small_text || imagePlaceholder}
               title={activity.small_text || imagePlaceholder}
-              style={smallImage ? { backgroundImage: `url(${smallImage})` } : undefined}
             >
-              {smallImage ? null : <Icon name="image" size={14} />}
+              {smallImage ? (
+                <img
+                  className="dc-card__art-img"
+                  src={smallImage}
+                  alt=""
+                  onError={() => setFailedSmall(smallImage)}
+                />
+              ) : (
+                <Icon name="image" size={14} />
+              )}
             </div>
           ) : null}
         </div>

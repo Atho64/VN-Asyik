@@ -398,6 +398,35 @@ describe("PresencePanel", () => {
     ).toBeInTheDocument();
   });
 
+  it("renders uncached VNDB cover URLs in the preview and falls back on load error", async () => {
+    vi.mocked(api.presenceGetSettings).mockResolvedValue({
+      ...defaultSettings,
+      enabled: true,
+    });
+    vi.mocked(api.presencePreview).mockResolvedValue({
+      name: "FORTUNE×WORLD",
+      buttons: [],
+      large_image: "https://t.vndb.org/cv/12/3456.jpg",
+      large_text: "FORTUNE×WORLD",
+    });
+    renderPanel();
+    await waitFor(() => {
+      const img = document.querySelector<HTMLImageElement>(".dc-card__art img");
+      expect(img).not.toBeNull();
+      expect(img?.src).toBe("https://t.vndb.org/cv/12/3456.jpg");
+    });
+    expect(
+      screen.queryByText(/Custom and uncached images are shown as placeholders/),
+    ).not.toBeInTheDocument();
+
+    const img = document.querySelector<HTMLImageElement>(".dc-card__art img")!;
+    fireEvent.error(img);
+    expect(document.querySelector(".dc-card__art img")).toBeNull();
+    expect(
+      screen.getByText(/Custom and uncached images are shown as placeholders/),
+    ).toBeInTheDocument();
+  });
+
   it("shows a load error and retries instead of disappearing", async () => {
     const user = userEvent.setup();
     vi.mocked(api.presenceGetSettings).mockRejectedValueOnce(new Error("load failed"));

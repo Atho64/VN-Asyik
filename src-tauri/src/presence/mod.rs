@@ -449,7 +449,8 @@ pub async fn preview_cached_cover_data_url(
     let vn_id = game.vndb_id.as_deref()?;
     let path = crate::vndb::images::ImageStore::new(data_dir).cover_path(vn_id);
     let bytes = tokio::fs::read(path).await.ok()?;
-    Some(image_data_url(&preview_sized(&bytes)?))
+    let bounded = preview_sized(&bytes).unwrap_or(bytes);
+    Some(image_data_url(&bounded))
 }
 
 /// Longest edge of the image the settings preview carries.
