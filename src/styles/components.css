@@ -125,10 +125,12 @@ button.chip--link:hover {
 }
 
 .chip[aria-pressed="true"],
+.chip[aria-selected="true"],
 .chip--selected {
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 44%, transparent);
   color: var(--text);
+  font-weight: 600;
 }
 
 /* Static reading labels stay compact; interactive filters keep their touch targets. */
