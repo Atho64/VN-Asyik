@@ -326,7 +326,14 @@ export function VirtualLibrary({
     if (restored.current || layout.cardWidth === 0) return;
     restored.current = true;
     const saved = restoreTarget;
-    if (!saved) return;
+    if (!saved) {
+      // No saved position: the shared scroller may still hold the previous
+      // screen's offset, and the shell no longer resets it for the library.
+      hostRef.current
+        ?.closest<HTMLElement>(".app__main")
+        ?.scrollTo?.({ top: 0, behavior: "instant" });
+      return;
+    }
     const host = hostRef.current;
     // Go through the virtualizer so its internal offset agrees with the
     // DOM position; a raw scrollTop assignment gets compensated away by

@@ -88,7 +88,10 @@ export function AppShell() {
   }, [t]);
 
   useEffect(() => {
-    mainRef.current?.scrollTo?.({ top: 0 });
+    // The library restores its own scroll position when returning from a
+    // VN page; scrolling to top here would stomp that (parent effects run
+    // after child effects).
+    if (pathname !== "/") mainRef.current?.scrollTo?.({ top: 0 });
     if (pathname !== "/" && !pathname.startsWith("/game/")) {
       // Clearing the tint, not the accent: `removeProperty` also deleted the
       // reader's own accent, which then stayed gone until the next restart.
