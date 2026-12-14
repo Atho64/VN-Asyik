@@ -131,6 +131,45 @@ export default function SettingsScreen({
           playtime and chapters measured" end to end. */}
       {tab === "tracking" ? (
         <>
+          {/* The unfocused-time rule sits above the game/linked-apps list:
+              it is a playtime rule the user reaches for often, and unlike
+              the idle-detection group below it is not Windows-gated, since
+              focus tracking works on Linux too. */}
+          <section className="settings__group">
+            <h2 className="settings__group-title">{t("settings.unfocused")}</h2>
+
+            <div className="settings__row">
+              <span className="settings__label">
+                {t("settings.unfocusedLabel")}
+                <span className="settings__hint">{t("settings.unfocusedHint")}</span>
+              </span>
+              <div className="settings__control">
+                <Chip
+                  selected={countUnfocused === true}
+                  onClick={() => {
+                    void (async () => {
+                      try {
+                        setCountUnfocused(
+                          await api.setCountUnfocused(!countUnfocused),
+                        );
+                      } catch (caught) {
+                        pushToast(
+                          "error",
+                          caught instanceof IpcError
+                            ? caught.message
+                            : t("common.error"),
+                        );
+                      }
+                    })();
+                  }}
+                >
+                  {countUnfocused
+                    ? t("settings.unfocusedInclude")
+                    : t("settings.unfocusedExclude")}
+                </Chip>
+              </div>
+            </div>
+          </section>
           <TrackingScreen />
           {isWindows ? <TitleParsingPanel /> : null}
           {isWindows ? (
@@ -203,44 +242,6 @@ export default function SettingsScreen({
               </div>
             </section>
           ) : null}
-          {/* Unlike the idle-detection group above, this one is not
-              Windows-gated: focus tracking works on Linux too, and counting
-              unfocused time is a playtime rule, not an input measurement. */}
-          <section className="settings__group">
-            <h2 className="settings__group-title">{t("settings.unfocused")}</h2>
-
-            <div className="settings__row">
-              <span className="settings__label">
-                {t("settings.unfocusedLabel")}
-                <span className="settings__hint">{t("settings.unfocusedHint")}</span>
-              </span>
-              <div className="settings__control">
-                <Chip
-                  selected={countUnfocused === true}
-                  onClick={() => {
-                    void (async () => {
-                      try {
-                        setCountUnfocused(
-                          await api.setCountUnfocused(!countUnfocused),
-                        );
-                      } catch (caught) {
-                        pushToast(
-                          "error",
-                          caught instanceof IpcError
-                            ? caught.message
-                            : t("common.error"),
-                        );
-                      }
-                    })();
-                  }}
-                >
-                  {countUnfocused
-                    ? t("settings.unfocusedInclude")
-                    : t("settings.unfocusedExclude")}
-                </Chip>
-              </div>
-            </div>
-          </section>
         </>
       ) : null}
 
