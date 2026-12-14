@@ -28,7 +28,16 @@ vi.mock("./LocalePanel", () => ({ LocalePanel: () => <p>Windows locale tools</p>
 vi.mock("./PresencePanel", () => ({ PresencePanel: () => <p>Discord Presence</p> }));
 vi.mock("./TitleParsingPanel", () => ({ TitleParsingPanel: () => <p>Window titles</p> }));
 vi.mock("@/features/tracking/TrackingScreen", () => ({
-  TrackingScreen: () => <p>Tracking panel</p>,
+  TrackingScreen: ({
+    beforeExecutables,
+  }: {
+    beforeExecutables?: React.ReactNode;
+  }) => (
+    <>
+      <p>Tracking panel</p>
+      {beforeExecutables}
+    </>
+  ),
 }));
 
 const { default: SettingsScreen } = await import("./SettingsScreen");

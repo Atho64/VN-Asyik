@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
+import type { ReactNode } from "react";
 
 import { AppContext } from "@/app/AppProvider";
 import { createTranslator } from "@/i18n";
@@ -73,13 +74,17 @@ vi.mock("@/lib/ipc/client", () => ({
 
 const { TrackingScreen } = await import("./TrackingScreen");
 
-function renderScreen(usage: UsageAccessView, available = false) {
+function renderScreen(
+  usage: UsageAccessView,
+  available = false,
+  beforeExecutables?: ReactNode,
+) {
   mocks.usage = usage;
   mocks.available = available;
-  render(
+  return render(
     <AppContext.Provider value={{ t, locale: "en", ready: true, bootError: null }}>
       <MemoryRouter>
-        <TrackingScreen />
+        <TrackingScreen beforeExecutables={beforeExecutables} />
       </MemoryRouter>
     </AppContext.Provider>,
   );
@@ -247,5 +252,41 @@ describe("Auto-resume last route timer toggle", () => {
     expect(chip).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(chip);
     expect(mocks.setAutoResumeRoute).toHaveBeenCalledWith(false);
+  });
+
+  it("renders beforeExecutables after the main tracking card and before linked apps or executables", async () => {
+    const slot = (
+      <section className="settings__group">
+        <h2>Unfocused time</h2>
+      </section>
+    );
+    const android = renderScreen({ ...NOT_GRANTED, granted: true }, false, slot);
+    const androidTracking = await screen.findByRole("heading", { name: "Playtime tracking" });
+    const androidSlot = screen.getByRole("heading", { name: "Unfocused time" });
+    const androidApps = screen.getByRole("heading", { name: "Linked games and apps" });
+    expect(
+      androidTracking.compareDocumentPosition(androidSlot) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      androidSlot.compareDocumentPosition(androidApps) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    android.unmount();
+
+    renderScreen(
+      { applicable: false, granted: false, settingsAction: null, reason: null },
+      true,
+      slot,
+    );
+    const desktopTracking = await screen.findByRole("heading", { name: "Playtime tracking" });
+    const desktopSlot = screen.getByRole("heading", { name: "Unfocused time" });
+    const desktopExes = screen.getByRole("heading", { name: "Game executables" });
+    expect(
+      desktopTracking.compareDocumentPosition(desktopSlot) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      desktopSlot.compareDocumentPosition(desktopExes) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 });

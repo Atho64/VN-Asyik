@@ -131,46 +131,51 @@ export default function SettingsScreen({
           playtime and chapters measured" end to end. */}
       {tab === "tracking" ? (
         <>
-          <TrackingScreen />
-          {isWindows ? <TitleParsingPanel /> : null}
-          {/* The unfocused-time rule sits with the idle-detection group:
-              both decide what counts as playtime. Unlike that group it is
-              not Windows-gated, since focus tracking works on Linux too. */}
-          <section className="settings__group">
-            <h2 className="settings__group-title">{t("settings.unfocused")}</h2>
+          <TrackingScreen
+            beforeExecutables={
+              /* The unfocused-time rule sits between the main tracking controls
+                 and the linked-apps/executables list so it stays near the top
+                 without displacing Usage Access or the active session card.
+                 Unlike idle detection below, it is not Windows-gated since
+                 focus tracking works on Linux too. */
+              <section className="settings__group">
+                <h2 className="settings__group-title">{t("settings.unfocused")}</h2>
 
-            <div className="settings__row">
-              <span className="settings__label">
-                {t("settings.unfocusedLabel")}
-                <span className="settings__hint">{t("settings.unfocusedHint")}</span>
-              </span>
-              <div className="settings__control">
-                <Chip
-                  selected={countUnfocused === true}
-                  onClick={() => {
-                    void (async () => {
-                      try {
-                        setCountUnfocused(
-                          await api.setCountUnfocused(!countUnfocused),
-                        );
-                      } catch (caught) {
-                        pushToast(
-                          "error",
-                          caught instanceof IpcError
-                            ? caught.message
-                            : t("common.error"),
-                        );
-                      }
-                    })();
-                  }}
-                >
-                  {countUnfocused
-                    ? t("settings.unfocusedInclude")
-                    : t("settings.unfocusedExclude")}
-                </Chip>
-              </div>
-            </div>
-          </section>
+                <div className="settings__row">
+                  <span className="settings__label">
+                    {t("settings.unfocusedLabel")}
+                    <span className="settings__hint">{t("settings.unfocusedHint")}</span>
+                  </span>
+                  <div className="settings__control">
+                    <Chip
+                      selected={countUnfocused === true}
+                      onClick={() => {
+                        void (async () => {
+                          try {
+                            setCountUnfocused(
+                              await api.setCountUnfocused(!countUnfocused),
+                            );
+                          } catch (caught) {
+                            pushToast(
+                              "error",
+                              caught instanceof IpcError
+                                ? caught.message
+                                : t("common.error"),
+                            );
+                          }
+                        })();
+                      }}
+                    >
+                      {countUnfocused
+                        ? t("settings.unfocusedInclude")
+                        : t("settings.unfocusedExclude")}
+                    </Chip>
+                  </div>
+                </div>
+              </section>
+            }
+          />
+          {isWindows ? <TitleParsingPanel /> : null}
           {isWindows ? (
             <section className="settings__group">
               <h2 className="settings__group-title">{t("settings.afk")}</h2>

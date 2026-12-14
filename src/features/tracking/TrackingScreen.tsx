@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { useAppStore } from "@/app/store";
 import { useI18n } from "@/app/useI18n";
@@ -17,7 +17,9 @@ import type {
 import { MapExecutable } from "@/features/tracking/MapExecutable";
 
 /** Explicit executable mapping settings (folder scans rank candidates without auto-mapping). */
-export function TrackingScreen() {
+export function TrackingScreen({
+  beforeExecutables,
+}: { beforeExecutables?: ReactNode } = {}) {
   const { t } = useI18n();
   const cards = useAppStore((state) => state.cards);
   const platform = useAppStore((state) => state.platform);
@@ -356,6 +358,8 @@ export function TrackingScreen() {
           </Card>
         </>
       ) : null}
+
+      {beforeExecutables}
 
       <Card>
         <CardHeader
