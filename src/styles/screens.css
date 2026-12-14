@@ -1511,7 +1511,7 @@
 }
 
 .map-exe--android > .btn {
-  justify-self: start;
+  justify-self: stretch;
 }
 
 .map-exe__advanced > summary {
@@ -1519,7 +1519,32 @@
   min-height: var(--touch-target);
   display: flex;
   align-items: center;
+  gap: var(--space-2);
   color: var(--text-muted);
+  list-style: none;
+}
+
+.map-exe__advanced > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Chevron so the collapsed manual-entry section reads as tappable, not as a
+   plain label with its fields missing. */
+.map-exe__advanced > summary::after,
+.detail__exe-add > summary::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.map-exe__advanced[open] > summary::after,
+.detail__exe-add[open] > summary::after {
+  transform: rotate(45deg);
 }
 
 .map-exe__advanced[open] > summary {
@@ -1628,13 +1653,24 @@
   margin-bottom: var(--space-3);
 }
 
+/* Breathing room between the mapping form and the already-linked list. */
+.map-exe + .executable-list {
+  margin-top: var(--space-4);
+}
+
 /* Collapsed disclosure for mapping executables on game detail. */
 .detail__exe-add > summary {
   cursor: pointer;
   min-height: var(--touch-target);
   display: flex;
   align-items: center;
+  gap: var(--space-2);
   color: var(--text-muted);
+  list-style: none;
+}
+
+.detail__exe-add > summary::-webkit-details-marker {
+  display: none;
 }
 
 .detail__exe-add[open] > summary {
