@@ -74,6 +74,13 @@ export function shelfWheelDelta(
 export const WHEEL_SNAP_IDLE_MS = 220;
 
 /**
+ * Scroll positions survive unmounting (opening a VN detail page) so returning
+ * to the library lands where browsing left off. Keyed by the browse
+ * `resetKey`: a different filter/sort/view starts at the top instead.
+ */
+const savedScroll = new Map<string, { top: number; left: number }>();
+
+/**
  * Temporarily disables `scrollSnapType` before assigning `scrollLeft` and restores the
  * initial inline value after `WHEEL_SNAP_IDLE_MS` so active CSS snap cannot immediately revert wheel steps.
  */
@@ -286,13 +293,72 @@ export function VirtualLibrary({
     };
   }, [horizontal, view]);
 
+  const mountedKey = useRef<{ seen: boolean; key: string | undefined }>({
+    seen: false,
+    key: undefined,
+  });
   useLayoutEffect(() => {
-    // Reset browsing position without discarding artwork for surviving cards.
+    if (!mountedKey.current.seen) {
+      mountedKey.current = { seen: true, key: resetKey };
+      return;
+    }
+    if (mountedKey.current.key === resetKey) return;
+    mountedKey.current = { seen: true, key: resetKey };
+    // Browse state changed while mounted: reset browsing position without
+    // discarding artwork for surviving cards.
     const main = hostRef.current?.closest<HTMLElement>(".app__main");
     main?.scrollTo?.({ top: 0, behavior: "instant" });
     if (main) main.scrollTop = 0;
     if (horizontal && hostRef.current) hostRef.current.scrollLeft = 0;
   }, [horizontal, resetKey]);
+
+  // First mount: restore where this browse state left off (returning from
+  // a detail page). Waits for the virtualizer layout, whose mount-time
+  // measurement would otherwise stomp the restored position back to 0.
+  const restored = useRef(false);
+  // Captured at first render: the save listener below would otherwise
+  // record the mount-time scroll position (0) over the saved one before
+  // the restore effect gets to read it.
+  const [restoreTarget] = useState(() =>
+    resetKey ? savedScroll.get(resetKey) : undefined,
+  );
+  useEffect(() => {
+    if (restored.current || layout.cardWidth === 0) return;
+    restored.current = true;
+    const saved = restoreTarget;
+    if (!saved) return;
+    const host = hostRef.current;
+    // Go through the virtualizer so its internal offset agrees with the
+    // DOM position; a raw scrollTop assignment gets compensated away by
+    // the next measurement pass. DOM scrollTop includes scrollMargin,
+    // the virtualizer offset does not.
+    virtualizer.scrollToOffset(
+      (horizontal ? saved.left : saved.top) - layout.margin,
+    );
+    if (horizontal && host) host.scrollLeft = saved.left;
+  }, [horizontal, layout.cardWidth, layout.margin, restoreTarget, virtualizer]);
+
+  // Remember the position continuously; unmount cleanup alone would miss
+  // it because the router swaps the screen before effects flush.
+  useEffect(() => {
+    if (!resetKey) return undefined;
+    const host = hostRef.current;
+    const main = host?.closest<HTMLElement>(".app__main");
+    if (!host || !main) return undefined;
+    const save = (): void => {
+      if (!restored.current) return;
+      savedScroll.set(resetKey, { top: main.scrollTop, left: host.scrollLeft });
+    };
+    main.addEventListener("scroll", save, { passive: true });
+    host.addEventListener("scroll", save, { passive: true });
+    return () => {
+      // No final save here: by cleanup time the router may already have
+      // swapped the content and clamped scrollTop to 0. The scroll
+      // listener has the last real position.
+      main.removeEventListener("scroll", save);
+      host.removeEventListener("scroll", save);
+    };
+  }, [resetKey]);
 
   const { measure } = virtualizer;
   useLayoutEffect(() => {

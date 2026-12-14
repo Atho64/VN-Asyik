@@ -111,6 +111,8 @@ class CollectionStore {
   };
   scrollToIndex = (index: number): void =>
     this.instance.scrollToIndex(index, { align: "auto", behavior: "auto" });
+  scrollToOffset = (offset: number): void =>
+    this.instance.scrollToOffset(offset, { align: "start", behavior: "auto" });
 }
 
 export function useVirtualCollection(options: Options) {
@@ -129,5 +131,6 @@ export function useVirtualCollection(options: Options) {
     measure: store.measure,
     measureElement: store.measureElement,
     scrollToIndex: store.scrollToIndex,
+    scrollToOffset: store.scrollToOffset,
   };
 }

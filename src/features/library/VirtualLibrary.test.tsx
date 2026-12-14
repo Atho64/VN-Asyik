@@ -379,6 +379,31 @@ describe("virtual library", () => {
     expect(screen.getAllByRole("link").length).toBeLessThanOrEqual(10);
   });
 
+  it("restores the scroll position when returning with the same browse state", () => {
+    const first = render(
+      <main className="app__main">
+        <VirtualLibrary resetKey="return-trip" cards={cards} view="list" />
+      </main>,
+    );
+    const firstMain = first.container.querySelector<HTMLElement>("main")!;
+    act(() => {
+      firstMain.scrollTop = 50_000;
+      fireEvent.scroll(firstMain);
+    });
+    first.unmount();
+
+    const second = render(
+      <main className="app__main">
+        <VirtualLibrary resetKey="return-trip" cards={cards} view="list" />
+      </main>,
+    );
+    // Lands back at the same neighbourhood; the virtualizer's measured-row
+    // compensation moves the exact pixel offset a little.
+    const restoredTop = second.container.querySelector<HTMLElement>("main")!.scrollTop;
+    expect(restoredTop).toBeGreaterThan(49_000);
+    expect(restoredTop).toBeLessThan(53_000);
+  });
+
   it("keeps matching cards mounted while refining the library search", () => {
     useAppStore.setState({ cards, libraryLoaded: true, libraryError: null });
     render(
