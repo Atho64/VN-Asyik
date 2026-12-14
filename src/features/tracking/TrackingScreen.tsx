@@ -484,7 +484,12 @@ export function TrackingScreen() {
                     ) : (
                       <select
                         className="select"
-                        style={{ width: "auto" }}
+                        style={{
+                          width: "auto",
+                          maxWidth: "100%",
+                          minWidth: 0,
+                          flex: "0 1 auto",
+                        }}
                         defaultValue=""
                         aria-label={t("tracking.use")}
                         onChange={(event) => {

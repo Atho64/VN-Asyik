@@ -1868,6 +1868,12 @@
   margin-inline: auto;
 }
 
+/* Flex items default to min-content width; a wide child (e.g. a select sized
+   by its longest option) would push the whole page past the viewport. */
+.stats-page > * {
+  min-width: 0;
+}
+
 .time__tabs {
   display: inline-flex;
   gap: var(--space-1);

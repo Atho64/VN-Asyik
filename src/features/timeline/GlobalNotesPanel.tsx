@@ -168,7 +168,15 @@ export function GlobalNotesPanel() {
     (editing.title.trim().length > 0 || editing.body.trim().length > 0);
 
   return (
-    <div className="global-notes" style={{ display: "grid", gap: "var(--space-4)" }}>
+    <div
+      className="global-notes"
+      style={{
+        display: "grid",
+        gap: "var(--space-4)",
+        gridTemplateColumns: "minmax(0, 1fr)",
+        minWidth: 0,
+      }}
+    >
       <Card>
         <p className="body" style={{ marginBottom: "var(--space-3)" }}>
           {t("notes.intro")}
@@ -198,7 +206,7 @@ export function GlobalNotesPanel() {
 
           <select
             className="select"
-            style={{ width: "auto", maxWidth: "100%" }}
+            style={{ width: "auto", maxWidth: "100%", minWidth: 0, flex: "0 1 auto" }}
             value={scope}
             aria-label={t("notes.filterLabel")}
             onChange={(event) => setScope(event.target.value)}
@@ -344,7 +352,11 @@ export function GlobalNotesPanel() {
       ) : (
         <ul
           className="reading__entries"
-          style={{ display: "grid", gap: "var(--space-3)" }}
+          style={{
+            display: "grid",
+            gap: "var(--space-3)",
+            gridTemplateColumns: "minmax(0, 1fr)",
+          }}
         >
           {notes.map((item) => {
             const { note, gameTitle } = item;
