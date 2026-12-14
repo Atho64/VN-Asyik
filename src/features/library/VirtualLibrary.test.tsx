@@ -379,7 +379,7 @@ describe("virtual library", () => {
     expect(screen.getAllByRole("link").length).toBeLessThanOrEqual(10);
   });
 
-  it("restores the scroll position when returning with the same browse state", () => {
+  it("restores the scroll position without subtracting header margin", () => {
     const first = render(
       <main className="app__main">
         <VirtualLibrary resetKey="return-trip" cards={cards} view="list" />
@@ -387,7 +387,7 @@ describe("virtual library", () => {
     );
     const firstMain = first.container.querySelector<HTMLElement>("main")!;
     act(() => {
-      firstMain.scrollTop = 50_000;
+      firstMain.scrollTop = 600;
       fireEvent.scroll(firstMain);
     });
     first.unmount();
@@ -397,11 +397,43 @@ describe("virtual library", () => {
         <VirtualLibrary resetKey="return-trip" cards={cards} view="list" />
       </main>,
     );
-    // Lands back at the same neighbourhood; the virtualizer's measured-row
-    // compensation moves the exact pixel offset a little.
+    // Margin in the test harness is 120 px; restoring must stay near 600 px
+    // rather than jumping up by the header margin to ~480 px.
     const restoredTop = second.container.querySelector<HTMLElement>("main")!.scrollTop;
-    expect(restoredTop).toBeGreaterThan(49_000);
-    expect(restoredTop).toBeLessThan(53_000);
+    expect(restoredTop).toBeGreaterThan(550);
+    expect(restoredTop).toBeLessThan(650);
+  });
+
+  it("keeps the saved scroll position when a shared scroller clamps to 0 on unmount", () => {
+    const result = render(
+      <main className="app__main">
+        <VirtualLibrary resetKey="unmount-clamp" cards={cards} view="list" />
+      </main>,
+    );
+    const main = result.container.querySelector<HTMLElement>("main")!;
+    act(() => {
+      main.scrollTop = 1_200;
+      fireEvent.scroll(main);
+    });
+    // Swap out VirtualLibrary inside the same mounted <main>, mirroring AppShell
+    // navigating to a shorter screen where the browser clamps scrollTop to 0.
+    result.rerender(
+      <main className="app__main">
+        <div>Detail page</div>
+      </main>,
+    );
+    act(() => {
+      main.scrollTop = 0;
+      fireEvent.scroll(main);
+    });
+
+    result.rerender(
+      <main className="app__main">
+        <VirtualLibrary resetKey="unmount-clamp" cards={cards} view="list" />
+      </main>,
+    );
+    expect(main.scrollTop).toBeGreaterThan(1_150);
+    expect(main.scrollTop).toBeLessThan(1_250);
   });
 
   it("keeps matching cards mounted while refining the library search", () => {

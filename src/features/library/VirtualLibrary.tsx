@@ -305,16 +305,22 @@ export function VirtualLibrary({
     if (mountedKey.current.key === resetKey) return;
     mountedKey.current = { seen: true, key: resetKey };
     // Browse state changed while mounted: reset browsing position without
-    // discarding artwork for surviving cards.
+    // discarding artwork for surviving cards, and drop any stale offset.
+    if (resetKey) savedScroll.delete(resetKey);
     const main = hostRef.current?.closest<HTMLElement>(".app__main");
     main?.scrollTo?.({ top: 0, behavior: "instant" });
     if (main) main.scrollTop = 0;
     if (horizontal && hostRef.current) hostRef.current.scrollLeft = 0;
   }, [horizontal, resetKey]);
 
+  const { measure } = virtualizer;
+  useLayoutEffect(() => {
+    measure();
+  }, [layout.cardWidth, columns, measure]);
+
   // First mount: restore where this browse state left off (returning from
-  // a detail page). Waits for the virtualizer layout, whose mount-time
-  // measurement would otherwise stomp the restored position back to 0.
+  // a detail page). Waits for the virtualizer layout and initial measure so
+  // mount-time measurement does not stomp the restored position back to 0.
   const restored = useRef(false);
   // Captured at first render: the save listener below would otherwise
   // record the mount-time scroll position (0) over the saved one before
@@ -322,8 +328,8 @@ export function VirtualLibrary({
   const [restoreTarget] = useState(() =>
     resetKey ? savedScroll.get(resetKey) : undefined,
   );
-  useEffect(() => {
-    if (restored.current || layout.cardWidth === 0) return;
+  useLayoutEffect(() => {
+    if (restored.current || layout.cardWidth === 0 || virtualizer.total === 0) return;
     restored.current = true;
     const saved = restoreTarget;
     if (!saved) {
@@ -336,24 +342,22 @@ export function VirtualLibrary({
     }
     const host = hostRef.current;
     // Go through the virtualizer so its internal offset agrees with the
-    // DOM position; a raw scrollTop assignment gets compensated away by
-    // the next measurement pass. DOM scrollTop includes scrollMargin,
-    // the virtualizer offset does not.
-    virtualizer.scrollToOffset(
-      (horizontal ? saved.left : saved.top) - layout.margin,
-    );
+    // DOM position; elementScroll passes the offset directly to scrollTo
+    // without adding scrollMargin, so saved.top must not be shifted.
+    virtualizer.scrollToOffset(horizontal ? saved.left : saved.top);
     if (horizontal && host) host.scrollLeft = saved.left;
-  }, [horizontal, layout.cardWidth, layout.margin, restoreTarget, virtualizer]);
+  }, [horizontal, layout.cardWidth, restoreTarget, virtualizer, virtualizer.total]);
 
-  // Remember the position continuously; unmount cleanup alone would miss
-  // it because the router swaps the screen before effects flush.
-  useEffect(() => {
+  // Remember the position continuously in a layout effect so cleanup runs
+  // synchronously on unmount before the browser clamps scrollTop to 0 when
+  // swapping to a shorter screen.
+  useLayoutEffect(() => {
     if (!resetKey) return undefined;
     const host = hostRef.current;
     const main = host?.closest<HTMLElement>(".app__main");
     if (!host || !main) return undefined;
     const save = (): void => {
-      if (!restored.current) return;
+      if (!restored.current || !host.isConnected) return;
       savedScroll.set(resetKey, { top: main.scrollTop, left: host.scrollLeft });
     };
     main.addEventListener("scroll", save, { passive: true });
@@ -366,11 +370,6 @@ export function VirtualLibrary({
       host.removeEventListener("scroll", save);
     };
   }, [resetKey]);
-
-  const { measure } = virtualizer;
-  useLayoutEffect(() => {
-    measure();
-  }, [layout.cardWidth, columns, measure]);
 
   useLayoutEffect(() => {
     const onFocus = (event: FocusEvent): void => {
