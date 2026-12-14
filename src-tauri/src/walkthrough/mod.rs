@@ -798,6 +798,12 @@ mod tests {
                 );
                 let _ = stream.write_all(response.as_bytes());
                 let _ = stream.flush();
+                // Half-close and drain: dropping the socket outright makes
+                // Windows send a RST (10054) that can eat the response
+                // before the client reads it.
+                let _ = stream.shutdown(std::net::Shutdown::Write);
+                let mut sink = [0u8; 1024];
+                while matches!(stream.read(&mut sink), Ok(n) if n > 0) {}
                 count_clone.fetch_add(1, Ordering::SeqCst);
             }
         });
