@@ -9,7 +9,7 @@ use vn_core::library::StatusBreakdown;
 use vn_core::model::{Chapter, Ending, Game, GameStatus, PlaySession, Route, SessionSource};
 
 use super::{CommandError, CommandResult};
-use crate::db::{models::PrefsSnapshot, queries};
+use crate::db::queries;
 use crate::state::AppState;
 
 /// A game together with its derived totals, as the UI wants them.
@@ -38,17 +38,19 @@ fn now() -> CommandResult<Timestamp> {
 #[tauri::command]
 pub async fn list_games(state: State<'_, AppState>) -> CommandResult<Vec<GameCard>> {
     let pool = state.db().pool();
-    let games = queries::list_games(pool).await?;
-    let totals = queries::playtime_totals(pool).await?;
+    let (games, totals) =
+        tokio::try_join!(queries::list_games(pool), queries::playtime_totals(pool))?;
+    let totals_by_game: std::collections::HashMap<EntityId, (i64, i64, i64)> = totals
+        .into_iter()
+        .map(|(id, active, afk, unfocused)| (id, (active, afk, unfocused)))
+        .collect();
     Ok(games
         .into_iter()
         .map(|game| {
-            let (tracked_ms, afk_ms, unfocused_ms) = totals
-                .iter()
-                .find(|(id, _, _, _)| *id == game.meta.id)
-                .map_or((0, 0, 0), |(_, active, afk, unfocused)| {
-                    (*active, *afk, *unfocused)
-                });
+            let (tracked_ms, afk_ms, unfocused_ms) = totals_by_game
+                .get(&game.meta.id)
+                .copied()
+                .unwrap_or((0, 0, 0));
             let total_ms = game.total_playtime_ms(tracked_ms);
             GameCard {
                 game,
@@ -66,12 +68,13 @@ pub async fn list_games(state: State<'_, AppState>) -> CommandResult<Vec<GameCar
 pub async fn get_game(state: State<'_, AppState>, id: String) -> CommandResult<Option<GameCard>> {
     let pool = state.db().pool();
     let parsed = EntityId::parse(&id)?;
-    let Some(game) = queries::get_game(pool, parsed).await? else {
+    let (game, (tracked_ms, afk_ms, unfocused_ms)) = tokio::try_join!(
+        queries::get_game(pool, parsed),
+        queries::playtime_breakdown_for_game(pool, parsed)
+    )?;
+    let Some(game) = game else {
         return Ok(None);
     };
-    let tracked_ms = queries::tracked_playtime_ms(pool, parsed).await?;
-    let afk_ms = queries::afk_playtime_ms(pool, parsed).await?;
-    let unfocused_ms = queries::unfocused_playtime_ms(pool, parsed).await?;
     let total_ms = game.total_playtime_ms(tracked_ms);
     Ok(Some(GameCard {
         game,
@@ -595,20 +598,50 @@ fn route_total(
 ///
 /// # Errors
 /// `invalid` for a malformed id, or a database failure.
+async fn load_route_inputs(
+    state: &State<'_, AppState>,
+    game_id: &str,
+    id: EntityId,
+) -> CommandResult<(
+    Vec<super::tracking::ChapterView>,
+    Vec<vn_core::model::Route>,
+    Vec<vn_core::model::Ending>,
+    Vec<(String, i64)>,
+)> {
+    let pool = state.db().pool();
+    tokio::try_join!(
+        super::tracking::chapter_views(state.db(), game_id),
+        async {
+            queries::list_routes(pool, id)
+                .await
+                .map_err(CommandError::from)
+        },
+        async {
+            queries::list_endings(pool, id)
+                .await
+                .map_err(CommandError::from)
+        },
+        route_only_playtime(pool, id),
+    )
+}
+
+/// Routes of one game, with their chapters and endings grouped underneath.
+///
+/// Unlinked chapters appear last as an unnamed bucket so creating a route never
+/// hides the chapters that are not yet assigned to it. `merged_into` collapses
+/// a secondary route into its survivor, bounded in case a corrupt sync payload
+/// contains a cycle.
+///
+/// # Errors
+/// `invalid` for a malformed id, or a database failure.
 #[tauri::command]
 pub async fn game_routes(
     state: State<'_, AppState>,
     game_id: String,
 ) -> CommandResult<Vec<RouteView>> {
     let id = EntityId::parse(&game_id)?;
-    let pool = state.db().pool();
-
-    // The same chapter views the chapter list uses, so playtime and the rename and
-    // manual flags have one definition.
-    let chapters = super::tracking::chapter_views(state.db(), &game_id).await?;
-    let routes = queries::list_routes(pool, id).await?;
-    let endings = queries::list_endings(pool, id).await?;
-    let route_only_ms = route_only_playtime(pool, id).await?;
+    let (chapters, routes, endings, route_only_ms) =
+        load_route_inputs(&state, &game_id, id).await?;
 
     // Follow a merge chain with a bound: a corrupt peer file could contain a cycle,
     // and looping forever on it would hang the screen.
@@ -892,14 +925,7 @@ pub async fn set_ending_route(
     Ok(())
 }
 
-/// Cached art for one game, as data URLs.
-#[derive(Debug, Clone, Serialize)]
-pub struct LocalArt {
-    /// Data URL of the custom cover, when the user set one.
-    pub cover_data_url: Option<String>,
-    /// Data URL of the pre-blurred backdrop, when it exists.
-    pub backdrop_data_url: Option<String>,
-}
+pub use super::vndb::LocalArt;
 
 /// Read a game's custom cover and backdrop as `data:` URLs (returns `None` fields if missing on a synced peer).
 ///
@@ -963,11 +989,16 @@ pub async fn set_game_custom_cover(
         .map_err(|err| CommandError::new("document", err.to_string()))?;
     drop(resolved);
 
-    let store = crate::vndb::images::ImageStore::new(state.data_dir());
+    let data_dir = state.data_dir().clone();
     let key = game_id.to_string();
     // Re-encoding is the validation step: a renamed text file fails here.
-    let relative = crate::vndb::images::import_custom_cover_bytes(&store, &key, &bytes)
-        .map_err(|err| CommandError::new("invalid", err.to_string()))?;
+    let relative = tauri::async_runtime::spawn_blocking(move || {
+        let store = crate::vndb::images::ImageStore::new(&data_dir);
+        crate::vndb::images::import_custom_cover_bytes(&store, &key, &bytes)
+    })
+    .await
+    .map_err(|err| CommandError::new("invalid", err.to_string()))?
+    .map_err(|err| CommandError::new("invalid", err.to_string()))?;
 
     // The path is stored relative to the app data dir: the column travels in the sync
     // payload, and an absolute path is meaningless on another device.
@@ -993,11 +1024,17 @@ pub async fn clear_game_custom_cover(
         return Err(CommandError::new("not_found", "game not found"));
     };
 
-    let store = crate::vndb::images::ImageStore::new(state.data_dir());
+    let data_dir = state.data_dir().clone();
+    let key = game_id.to_string();
     // Missing files are not an error: the row is the source of truth, and clearing a
     // cover whose files were already removed must still succeed.
-    crate::vndb::images::remove_custom_cover(&store, &game_id.to_string())
-        .map_err(|err| CommandError::new("io", err.to_string()))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = crate::vndb::images::ImageStore::new(&data_dir);
+        crate::vndb::images::remove_custom_cover(&store, &key)
+    })
+    .await
+    .map_err(|err| CommandError::new("io", err.to_string()))?
+    .map_err(|err| CommandError::new("io", err.to_string()))?;
 
     game.custom_cover_path = None;
     game.meta = game.meta.touch(now()?);
@@ -1010,12 +1047,6 @@ pub async fn clear_game_custom_cover(
 fn is_hex_colour(value: &str) -> bool {
     let bytes = value.as_bytes();
     bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(u8::is_ascii_hexdigit)
-}
-
-/// Preferences are read by the library screen too (NSFW mode affects covers).
-#[tauri::command]
-pub async fn prefs_for_library(state: State<'_, AppState>) -> CommandResult<PrefsSnapshot> {
-    Ok(queries::load_prefs(state.db().pool()).await?)
 }
 
 #[cfg(test)]

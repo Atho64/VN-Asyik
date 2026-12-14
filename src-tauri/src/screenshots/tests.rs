@@ -13,7 +13,7 @@ fn frame(width: u32, height: u32) -> Captured {
 fn a_large_capture_is_bounded_to_the_stored_edge() {
     // A 4K window is 3840 px wide; storing it whole would cost several MB per
     // shot for an image the library shows at a few hundred.
-    let jpeg = encode_jpeg(&frame(3840, 2160)).expect("encode");
+    let jpeg = encode_jpeg(frame(3840, 2160)).expect("encode");
     let decoded = image::load_from_memory(&jpeg).expect("valid jpeg");
     assert!(decoded.width() <= MAX_EDGE);
     assert!(decoded.height() <= MAX_EDGE);
@@ -21,7 +21,7 @@ fn a_large_capture_is_bounded_to_the_stored_edge() {
 
 #[test]
 fn a_small_capture_is_not_upscaled() {
-    let jpeg = encode_jpeg(&frame(320, 180)).expect("encode");
+    let jpeg = encode_jpeg(frame(320, 180)).expect("encode");
     let decoded = image::load_from_memory(&jpeg).expect("valid jpeg");
     assert_eq!((decoded.width(), decoded.height()), (320, 180));
 }
@@ -31,7 +31,7 @@ fn a_buffer_that_disagrees_with_its_dimensions_is_refused() {
     let mut broken = frame(10, 10);
     broken.rgba.truncate(40);
     assert!(matches!(
-        encode_jpeg(&broken),
+        encode_jpeg(broken),
         Err(ScreenshotError::Encode(_))
     ));
 }

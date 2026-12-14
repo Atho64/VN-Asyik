@@ -194,6 +194,29 @@ where
     rows.into_iter().map(ReadingEntry::try_from).collect()
 }
 
+pub async fn list_all_including_deleted<'e, E>(executor: E) -> Result<Vec<ReadingEntry>, DbError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
+    let rows = sqlx::query_as::<_, EntryRow>(
+        "SELECT e.* FROM reading_entries e JOIN games g ON g.id = e.game_id \
+         ORDER BY e.created_at DESC, e.id DESC",
+    )
+    .fetch_all(executor)
+    .await?;
+    rows.into_iter().map(ReadingEntry::try_from).collect()
+}
+
+pub async fn list_all_for_live_games(pool: &SqlitePool) -> Result<Vec<ReadingEntry>, DbError> {
+    let rows = sqlx::query_as::<_, EntryRow>(
+        "SELECT e.* FROM reading_entries e JOIN games g ON g.id = e.game_id AND g.deleted = 0 \
+         ORDER BY e.created_at DESC, e.id DESC",
+    )
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter().map(ReadingEntry::try_from).collect()
+}
+
 /// One checkpoint with its dates already in the reader's local calendar.
 #[derive(Debug)]
 pub struct JournalExportRow {

@@ -25,6 +25,9 @@
 //! Sessions are separate: they are append-only playtime records, so they merge by
 //! identity and are never overwritten (see [`merge_sessions`]).
 
+use std::collections::{HashMap, HashSet};
+
+use crate::ids::EntityId;
 use crate::model::SyncMeta;
 
 /// Synced tables must opt in explicitly rather than deriving from a field, so a new
@@ -207,16 +210,16 @@ pub fn merge_rows<T: MetaFields + Clone>(
 ) -> (Vec<T>, Vec<Conflict>) {
     let mut out: Vec<T> = Vec::with_capacity(local.len() + remote.len());
     let mut conflicts: Vec<Conflict> = Vec::new();
-    let mut seen: std::collections::HashSet<String> =
-        std::collections::HashSet::with_capacity(local.len());
+    let mut seen: HashSet<EntityId> = HashSet::with_capacity(local.len());
+    let mut remote_by_id: HashMap<EntityId, &T> = HashMap::with_capacity(remote.len());
+    for candidate in remote {
+        remote_by_id.entry(candidate.meta().id).or_insert(candidate);
+    }
 
     for row in local {
-        let id = row.meta().id.to_string();
-        seen.insert(id.clone());
-        match remote
-            .iter()
-            .find(|candidate| candidate.meta().id.to_string() == id)
-        {
+        let id = row.meta().id;
+        seen.insert(id);
+        match remote_by_id.get(&id).copied() {
             None => out.push(row.clone()),
             Some(theirs) => {
                 let decision = decide(row, theirs);
@@ -224,7 +227,7 @@ pub fn merge_rows<T: MetaFields + Clone>(
                     Some(Side::Remote) => {
                         out.push(theirs.clone());
                         conflicts.push(Conflict {
-                            id,
+                            id: id.to_string(),
                             table,
                             kept: Side::Remote,
                             reason: decision.reason,
@@ -237,7 +240,7 @@ pub fn merge_rows<T: MetaFields + Clone>(
                         // identical revisions would bury the real conflicts.
                         if decision.reason != Reason::Identical {
                             conflicts.push(Conflict {
-                                id,
+                                id: id.to_string(),
                                 table,
                                 kept: Side::Local,
                                 reason: decision.reason,
@@ -252,8 +255,7 @@ pub fn merge_rows<T: MetaFields + Clone>(
     }
 
     for row in remote {
-        let id = row.meta().id.to_string();
-        if !seen.contains(&id) {
+        if !seen.contains(&row.meta().id) {
             out.push(row.clone());
         }
     }
@@ -266,15 +268,14 @@ pub fn merge_rows<T: MetaFields + Clone>(
 #[must_use]
 pub fn merge_sessions<T: MetaFields + Clone>(local: &[T], remote: &[T]) -> (Vec<T>, Vec<String>) {
     let mut out: Vec<T> = local.to_vec();
-    let existing: std::collections::HashSet<String> =
-        local.iter().map(|row| row.meta().id.to_string()).collect();
+    let existing: HashSet<EntityId> = local.iter().map(|row| row.meta().id).collect();
 
     let mut added = Vec::new();
     for row in remote {
-        let id = row.meta().id.to_string();
+        let id = row.meta().id;
         if !existing.contains(&id) {
             out.push(row.clone());
-            added.push(id);
+            added.push(id.to_string());
         }
     }
     (out, added)

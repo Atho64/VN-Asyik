@@ -244,6 +244,12 @@ fn read_image(path: &str) -> Result<(String, String), CommandError> {
     Ok((format!("data:{mime};base64,{encoded}"), name.to_owned()))
 }
 
+async fn read_image_async(path: String) -> Result<(String, String), CommandError> {
+    tauri::async_runtime::spawn_blocking(move || read_image(&path))
+        .await
+        .map_err(|err| CommandError::new("unsupported_image", err.to_string()))?
+}
+
 /// The current appearance.
 ///
 /// # Errors
@@ -251,18 +257,22 @@ fn read_image(path: &str) -> Result<(String, String), CommandError> {
 #[tauri::command]
 pub async fn appearance_get(state: State<'_, AppState>) -> CommandResult<AppearanceView> {
     let stored = load(state.db().pool()).await;
-    let image = stored
-        .background_path
-        .as_deref()
-        .and_then(|path| read_image(path).ok());
-    Ok(AppearanceView {
+    let image = match stored.background_path.clone() {
+        Some(path) => read_image_async(path).await.ok(),
+        None => None,
+    };
+    Ok(view_from_stored(&stored, image))
+}
+
+fn view_from_stored(stored: &Stored, image: Option<(String, String)>) -> AppearanceView {
+    AppearanceView {
         accent: stored.accent.clone(),
         background_name: image.as_ref().map(|(_, name)| name.clone()),
         background: image.map(|(url, _)| url),
         background_dim: stored.dim(),
         theme: stored.theme.clone(),
         game_tint: stored.game_tint,
-    })
+    }
 }
 
 /// Everything one save can change.
@@ -302,8 +312,10 @@ pub async fn appearance_set(
         Some("") | None => None,
         Some(value) => Some(validate_hex(value)?),
     };
+    let mut preloaded_image: Option<Option<(String, String)>> = None;
     if input.clear_background {
         stored.background_path = None;
+        preloaded_image = Some(None);
     } else if let Some(path) = input
         .background_path
         .as_deref()
@@ -311,8 +323,9 @@ pub async fn appearance_set(
     {
         // Read it now: a path that cannot be read is not worth saving, and the
         // user should hear that while the picker is still open in their mind.
-        read_image(path)?;
+        let loaded = read_image_async(path.to_owned()).await?;
         stored.background_path = Some(path.to_owned());
+        preloaded_image = Some(Some(loaded));
     }
     if input.clear_theme {
         stored.theme = None;
@@ -322,7 +335,14 @@ pub async fn appearance_set(
     stored.game_tint = input.game_tint;
     stored.background_dim = input.background_dim.clamp(0.0, 0.9);
     store(pool, &stored).await?;
-    appearance_get(state).await
+    let image = match preloaded_image {
+        Some(loaded) => loaded,
+        None => match stored.background_path.clone() {
+            Some(path) => read_image_async(path).await.ok(),
+            None => None,
+        },
+    };
+    Ok(view_from_stored(&stored, image))
 }
 
 /// Save the given theme as a shareable file.

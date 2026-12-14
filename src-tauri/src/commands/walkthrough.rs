@@ -126,6 +126,31 @@ pub async fn walkthrough_get(
         .map_err(error)
 }
 
+fn seiya_client() -> Result<&'static reqwest::Client, CommandError> {
+    static CLIENT: std::sync::OnceLock<Result<reqwest::Client, String>> =
+        std::sync::OnceLock::new();
+    CLIENT
+        .get_or_init(|| build_seiya_client().map_err(|err| err.to_string()))
+        .as_ref()
+        .map_err(|err| error(err.clone()))
+}
+
+fn translate_client() -> Result<&'static reqwest::Client, CommandError> {
+    static CLIENT: std::sync::OnceLock<Result<reqwest::Client, String>> =
+        std::sync::OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            crate::vndb::http_client_builder()
+                .user_agent(USER_AGENT)
+                .connect_timeout(std::time::Duration::from_secs(10))
+                .timeout(std::time::Duration::from_secs(30))
+                .build()
+                .map_err(|err| err.to_string())
+        })
+        .as_ref()
+        .map_err(|err| error(err.clone()))
+}
+
 /// Search for matching walkthrough candidates from Seiya-Saiga's master index.
 #[tauri::command]
 pub async fn walkthrough_search_candidate(
@@ -133,8 +158,8 @@ pub async fn walkthrough_search_candidate(
     game_id: String,
     vn_id: Option<String>,
 ) -> CommandResult<Vec<WalkthroughIndexEntry>> {
-    let client = build_seiya_client().map_err(error)?;
-    let index = fetch_master_index(&client).await.map_err(error)?;
+    let client = seiya_client()?;
+    let index = fetch_master_index(client).await.map_err(error)?;
     let candidates = collect_candidate_titles(state.db().pool(), &game_id, vn_id.as_deref()).await;
 
     let matches = vn_core::walkthrough::find_candidate_matches(&index, &candidates, 8);
@@ -144,8 +169,8 @@ pub async fn walkthrough_search_candidate(
 /// Free-text search across Seiya-Saiga's entire master walkthrough catalog.
 #[tauri::command]
 pub async fn walkthrough_search(query: String) -> CommandResult<Vec<WalkthroughIndexEntry>> {
-    let client = build_seiya_client().map_err(error)?;
-    let index = fetch_master_index(&client).await.map_err(error)?;
+    let client = seiya_client()?;
+    let index = fetch_master_index(client).await.map_err(error)?;
     let results = vn_core::walkthrough::search_index(&index, &query, 16);
     Ok(results)
 }
@@ -158,7 +183,7 @@ pub async fn walkthrough_fetch(
     vn_id: Option<String>,
     url: Option<String>,
 ) -> CommandResult<WalkthroughView> {
-    let client = build_seiya_client().map_err(error)?;
+    let client = seiya_client()?;
 
     let target_url = if let Some(custom_url) = url {
         let trimmed = custom_url.trim().to_string();
@@ -167,7 +192,7 @@ pub async fn walkthrough_fetch(
         }
         trimmed
     } else {
-        let index = fetch_master_index(&client).await.map_err(error)?;
+        let index = fetch_master_index(client).await.map_err(error)?;
         let candidates =
             collect_candidate_titles(state.db().pool(), &game_id, vn_id.as_deref()).await;
         find_best_match(&index, &candidates)
@@ -181,9 +206,7 @@ pub async fn walkthrough_fetch(
             .ok_or_else(|| error("Could not find a matching walkthrough on Seiya-Saiga. Please search or provide the URL manually."))?
     };
 
-    let html = fetch_seiya_html(&client, &target_url)
-        .await
-        .map_err(error)?;
+    let html = fetch_seiya_html(client, &target_url).await.map_err(error)?;
     let parsed = parse_seiya_walkthrough(&html, &target_url).map_err(|e| error(e.to_string()))?;
 
     save_walkthrough(state.db().pool(), &game_id, &parsed)
@@ -228,15 +251,9 @@ pub async fn walkthrough_translate(
         }
     }
 
-    let http = crate::vndb::http_client_builder()
-        .user_agent(USER_AGENT)
-        .connect_timeout(std::time::Duration::from_secs(10))
-        .timeout(std::time::Duration::from_secs(30))
-        .build()
-        .map_err(|e| error(e.to_string()))?;
-
+    let http = translate_client()?;
     let translated_strings =
-        translate_batch_google(&http, &texts_to_translate, &target_lang, &glossary)
+        translate_batch_google(http, &texts_to_translate, &target_lang, &glossary)
             .await
             .map_err(error)?;
 

@@ -133,17 +133,43 @@ fn detect_charset(head: &[u8]) -> Option<String> {
     None
 }
 
+static LINK_RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r#"(?is)<a[^>]*href=["']?([^"'#\s>]+)["']?[^>]*>(?P<title>.*?)</a>"#)
+        .expect("valid link regex")
+});
+static TR_RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r"(?is)<tr[^>]*>(?P<tr>.*?)</tr>").expect("valid tr_re")
+});
+static CELL_RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r"(?is)<t[dh](?P<attrs>[^>]*)>(?P<content>.*?)</t[dh]>")
+        .expect("valid cell_re")
+});
+static TAG_RE: std::sync::LazyLock<regex::Regex> =
+    std::sync::LazyLock::new(|| regex::Regex::new(r"<[^>]+>").expect("valid tag re"));
+static HEADER_RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r#"(?is)<FONT[^>]*size=["']?6["']?[^>]*>(?P<title>.*?)</FONT>"#)
+        .expect("valid header_re")
+});
+static TITLE_RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r"(?is)<title>(?P<title>.*?)</title>").expect("valid title_re")
+});
+static NOTES_RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(
+        r#"(?is)<td\s+align=["']?left["']?\s+colspan=["']?[45]["']?[^>]*>(?P<notes>.*?)</td>"#,
+    )
+    .expect("valid notes_re")
+});
+static LINE_RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r"(?i)<br\s*/?>|<hr\s*/?>|\n").expect("valid split re")
+});
+
 /// Parse walkthrough links from any Seiya-Saiga index page (home, galge, kouryaku).
 #[must_use]
 pub fn parse_index_links(html: &str, base_url: &str) -> Vec<WalkthroughIndexEntry> {
-    let re =
-        regex::Regex::new(r#"(?is)<a[^>]*href=["']?([^"'#\s>]+)["']?[^>]*>(?P<title>.*?)</a>"#)
-            .expect("valid link regex");
-
     let mut entries = Vec::new();
     let mut seen_urls = std::collections::HashSet::new();
 
-    for cap in re.captures_iter(html) {
+    for cap in LINK_RE.captures_iter(html) {
         let href = cap[1].trim();
         let raw_title = clean_html_tags(&cap["title"]);
 
@@ -249,7 +275,10 @@ pub fn search_index(
 
     let norm_query = normalize_for_match(clean_query);
     let query_lower = clean_query.to_lowercase();
-    let query_tokens: Vec<&str> = clean_query.split_whitespace().collect();
+    let query_tokens: Vec<String> = clean_query
+        .split_whitespace()
+        .map(str::to_lowercase)
+        .collect();
 
     let mut scored: Vec<(u32, &WalkthroughIndexEntry)> = Vec::new();
 
@@ -273,14 +302,12 @@ pub fn search_index(
             if title_lower.contains(&query_lower) {
                 score += 50;
             } else if !query_tokens.is_empty()
-                && query_tokens
-                    .iter()
-                    .all(|tok| title_lower.contains(&tok.to_lowercase()))
+                && query_tokens.iter().all(|tok| title_lower.contains(tok))
             {
                 score += 40;
             } else if query_tokens
                 .iter()
-                .any(|tok| tok.len() >= 2 && title_lower.contains(&tok.to_lowercase()))
+                .any(|tok| tok.len() >= 2 && title_lower.contains(tok))
             {
                 score += 20;
             }
@@ -340,10 +367,14 @@ pub fn find_best_match<'a>(
         .filter(|c| !c.is_empty())
         .collect();
 
+    let norm_entries: Vec<(&WalkthroughIndexEntry, String)> = entries
+        .iter()
+        .map(|entry| (entry, normalize_for_match(&entry.title)))
+        .collect();
+
     for cand in &norm_candidates {
-        for entry in entries {
-            let norm_entry = normalize_for_match(&entry.title);
-            if norm_entry == *cand {
+        for (entry, norm_entry) in &norm_entries {
+            if norm_entry == cand {
                 return Some(entry);
             }
         }
@@ -353,9 +384,8 @@ pub fn find_best_match<'a>(
         if cand.len() < 3 {
             continue;
         }
-        for entry in entries {
-            let norm_entry = normalize_for_match(&entry.title);
-            if norm_entry.len() >= 3 && (norm_entry.contains(cand) || cand.contains(&norm_entry)) {
+        for (entry, norm_entry) in &norm_entries {
+            if norm_entry.len() >= 3 && (norm_entry.contains(cand) || cand.contains(norm_entry)) {
                 return Some(entry);
             }
         }
@@ -379,20 +409,14 @@ pub fn parse_seiya_walkthrough(
     let title = extract_title(html).unwrap_or_else(|| "Visual Novel Walkthrough".to_string());
     let notes = extract_notes(html);
 
-    // Seiya-Saiga routes use table header rows (e.g. `bgcolor="#ccffff"`) with
-    // route titles followed by a row of step columns.
-    let tr_re = regex::Regex::new(r"(?is)<tr[^>]*>(?P<tr>.*?)</tr>").expect("valid tr_re");
-    let cell_re = regex::Regex::new(r"(?is)<t[dh](?P<attrs>[^>]*)>(?P<content>.*?)</t[dh]>")
-        .expect("valid cell_re");
-
-    let tr_caps: Vec<_> = tr_re.captures_iter(html).collect();
+    let tr_caps: Vec<_> = TR_RE.captures_iter(html).collect();
     let mut routes = Vec::new();
     let mut item_counter: usize = 0;
     let mut row_idx = 0;
 
     while row_idx < tr_caps.len() {
         let tr_str = &tr_caps[row_idx]["tr"];
-        let header_tds: Vec<_> = cell_re.captures_iter(tr_str).collect();
+        let header_tds: Vec<_> = CELL_RE.captures_iter(tr_str).collect();
 
         let is_header_row = !header_tds.is_empty()
             && header_tds.iter().any(|td| {
@@ -405,7 +429,7 @@ pub fn parse_seiya_walkthrough(
 
         if is_header_row && row_idx + 1 < tr_caps.len() {
             let body_tr_str = &tr_caps[row_idx + 1]["tr"];
-            let body_tds: Vec<_> = cell_re.captures_iter(body_tr_str).collect();
+            let body_tds: Vec<_> = CELL_RE.captures_iter(body_tr_str).collect();
 
             for (col_idx, h_cap) in header_tds.iter().enumerate() {
                 let raw_title = clean_html_tags(&h_cap["content"]);
@@ -449,8 +473,7 @@ pub fn parse_seiya_walkthrough(
 
 /// Strip basic HTML tags and normalize whitespace.
 fn clean_html_tags(s: &str) -> String {
-    let re = regex::Regex::new(r"<[^>]+>").expect("valid tag re");
-    let unescaped = re.replace_all(s, " ");
+    let unescaped = TAG_RE.replace_all(s, " ");
     unescaped
         .replace("&nbsp;", " ")
         .replace("&lt;", "<")
@@ -464,10 +487,7 @@ fn clean_html_tags(s: &str) -> String {
 
 /// Extract page title from either the white title header or `<title>`.
 fn extract_title(html: &str) -> Option<String> {
-    let header_re =
-        regex::Regex::new(r#"(?is)<FONT[^>]*size=["']?6["']?[^>]*>(?P<title>.*?)</FONT>"#)
-            .expect("valid header_re");
-    if let Some(cap) = header_re.captures(html) {
+    if let Some(cap) = HEADER_RE.captures(html) {
         let clean = clean_html_tags(&cap["title"]);
         let trimmed = clean.trim_matches(|c| c == '◆' || c == '★' || c == '■' || c == ' ');
         if !trimmed.is_empty() {
@@ -475,9 +495,7 @@ fn extract_title(html: &str) -> Option<String> {
         }
     }
 
-    let title_re =
-        regex::Regex::new(r"(?is)<title>(?P<title>.*?)</title>").expect("valid title_re");
-    if let Some(cap) = title_re.captures(html) {
+    if let Some(cap) = TITLE_RE.captures(html) {
         let clean = clean_html_tags(&cap["title"]);
         let stripped = clean
             .split([':', '：'])
@@ -496,13 +514,8 @@ fn extract_title(html: &str) -> Option<String> {
 
 /// Extract summary/instructions notes at the top of the table.
 fn extract_notes(html: &str) -> Option<String> {
-    let notes_re = regex::Regex::new(
-        r#"(?is)<td\s+align=["']?left["']?\s+colspan=["']?[45]["']?[^>]*>(?P<notes>.*?)</td>"#,
-    )
-    .expect("valid notes_re");
-
     let mut lines = Vec::new();
-    for cap in notes_re.captures_iter(html) {
+    for cap in NOTES_RE.captures_iter(html) {
         let text = clean_html_tags(&cap["notes"]);
         if !text.is_empty() && !lines.contains(&text) {
             lines.push(text);
@@ -518,10 +531,9 @@ fn extract_notes(html: &str) -> Option<String> {
 
 /// Parse the step items inside a route's table cell.
 fn parse_route_items(body: &str, counter: &mut usize) -> Vec<WalkthroughItem> {
-    let line_re = regex::Regex::new(r"(?i)<br\s*/?>|<hr\s*/?>|\n").expect("valid split re");
     let mut items = Vec::new();
 
-    for raw_part in line_re.split(body) {
+    for raw_part in LINE_RE.split(body) {
         let part = raw_part.trim();
         if part.is_empty() {
             continue;

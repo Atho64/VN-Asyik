@@ -325,11 +325,185 @@ pub async fn executables_for_game(
     pool: &SqlitePool,
     game_id: EntityId,
 ) -> Result<Vec<GameExecutable>, DbError> {
-    Ok(list_executables(pool)
-        .await?
-        .into_iter()
-        .filter(|entry| entry.game_id == game_id.to_string())
-        .collect())
+    let rows: Vec<ExecutableRow> = sqlx::query_as(
+        "SELECT e.id, e.game_id, e.exe_name, e.exe_path, e.enabled, e.runner_kind, e.launch_target, e.title_match, e.extra_args \
+         FROM game_executables e JOIN games g ON g.id = e.game_id \
+         WHERE e.game_id = ? AND e.deleted = 0 AND g.deleted = 0 ORDER BY e.exe_name ASC",
+    )
+    .bind(game_id.to_string())
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows.into_iter().map(GameExecutable::from).collect())
+}
+
+#[derive(Debug, sqlx::FromRow)]
+struct ExecutableWithTitleRow {
+    id: String,
+    game_id: String,
+    exe_name: String,
+    exe_path: Option<String>,
+    enabled: i64,
+    runner_kind: String,
+    launch_target: Option<String>,
+    title_match: Option<String>,
+    extra_args: Option<String>,
+    game_title: String,
+}
+
+#[derive(Debug, Clone)]
+struct IndexedExecutable {
+    exec: GameExecutable,
+    game_title: String,
+    normalized_path: Option<String>,
+    parent_dir: Option<String>,
+}
+
+/// Pre-indexed in-memory snapshot of enabled executables for matching many processes in one query.
+#[derive(Debug, Clone)]
+pub struct ExecutableMatcher {
+    entries: Vec<IndexedExecutable>,
+}
+
+impl ExecutableMatcher {
+    /// Load all enabled executable mappings (joined to live games) in one `SQLite` query.
+    pub async fn load(pool: &SqlitePool) -> Result<Self, DbError> {
+        let rows: Vec<ExecutableWithTitleRow> = sqlx::query_as(
+            "SELECT e.id, e.game_id, e.exe_name, e.exe_path, e.enabled, e.runner_kind, e.launch_target, e.title_match, e.extra_args, g.title AS game_title \
+             FROM game_executables e JOIN games g ON g.id = e.game_id \
+             WHERE e.deleted = 0 AND g.deleted = 0 AND e.enabled = 1 ORDER BY e.exe_name ASC",
+        )
+        .fetch_all(pool)
+        .await?;
+
+        let entries = rows
+            .into_iter()
+            .map(|row| {
+                let normalized_path = row
+                    .exe_path
+                    .as_deref()
+                    .filter(|p| !p.trim().is_empty())
+                    .map(crate::platform::probe::normalize_path);
+                let parent_dir = row.exe_path.as_deref().and_then(parent_dir_normalized);
+                let exec = GameExecutable {
+                    id: row.id,
+                    game_id: row.game_id,
+                    exe_name: row.exe_name,
+                    exe_path: row.exe_path,
+                    enabled: row.enabled != 0,
+                    runner_kind: row.runner_kind,
+                    launch_target: row.launch_target,
+                    title_match: row.title_match,
+                    extra_args: row.extra_args,
+                };
+                IndexedExecutable {
+                    exec,
+                    game_title: row.game_title,
+                    normalized_path,
+                    parent_dir,
+                }
+            })
+            .collect();
+
+        Ok(Self { entries })
+    }
+
+    /// Match one running process against the loaded mappings without touching `SQLite`.
+    #[must_use]
+    pub fn match_process(
+        &self,
+        exe_path: Option<&str>,
+        exe_name: &str,
+        window_title: Option<&str>,
+    ) -> Option<GameExecutable> {
+        let exe_lower = exe_name.to_lowercase();
+        let candidates: Vec<&IndexedExecutable> = if let Some(path) = exe_path
+            && !path.trim().is_empty()
+        {
+            let normalized = crate::platform::probe::normalize_path(path);
+            let exact: Vec<&IndexedExecutable> = self
+                .entries
+                .iter()
+                .filter(|item| item.normalized_path.as_deref() == Some(normalized.as_str()))
+                .collect();
+            if exact.is_empty() {
+                let folder = parent_dir_normalized(path).filter(|dir| !is_generic_dir(dir));
+                let same_folder: Vec<&IndexedExecutable> = match folder {
+                    Some(dir) => self
+                        .entries
+                        .iter()
+                        .filter(|item| {
+                            item.exec.runner_kind == "native"
+                                && item.parent_dir.as_deref() == Some(dir.as_str())
+                        })
+                        .collect(),
+                    None => Vec::new(),
+                };
+                if let Some(first) = same_folder.first()
+                    && same_folder
+                        .iter()
+                        .all(|item| item.exec.game_id == first.exec.game_id)
+                {
+                    same_folder
+                } else {
+                    self.entries
+                        .iter()
+                        .filter(|item| {
+                            item.exec.exe_name == exe_lower
+                                && (item
+                                    .exec
+                                    .exe_path
+                                    .as_deref()
+                                    .is_none_or(|p| p.trim().is_empty())
+                                    || item.exec.runner_kind != "native")
+                        })
+                        .collect()
+                }
+            } else {
+                exact
+            }
+        } else {
+            self.entries
+                .iter()
+                .filter(|item| item.exec.exe_name == exe_lower)
+                .collect()
+        };
+
+        if candidates.is_empty() {
+            return None;
+        }
+        let first = &candidates[0].exec;
+        let has_explicit_title_filter = first
+            .title_match
+            .as_deref()
+            .is_some_and(|text| !text.trim().is_empty());
+        if candidates.len() == 1 && first.runner_kind == "native" && !has_explicit_title_filter {
+            return Some(first.clone());
+        }
+        if let Some(title) = window_title {
+            let needles: Vec<Option<String>> = candidates
+                .iter()
+                .map(|candidate| {
+                    candidate
+                        .exec
+                        .needle()
+                        .or_else(|| Some(candidate.game_title.clone()))
+                })
+                .collect();
+            if let Some(best) = vn_core::emulator::best_title_match(title, &needles) {
+                return Some(candidates[best].exec.clone());
+            }
+            return None;
+        }
+        if candidates.len() == 1 {
+            let is_shared = vn_core::emulator::RunnerKind::parse(&first.runner_kind)
+                .is_some_and(vn_core::emulator::RunnerKind::is_shared_host);
+            if !is_shared {
+                return Some(first.clone());
+            }
+        }
+        None
+    }
 }
 
 /// Remove a mapping.

@@ -5,7 +5,7 @@
 //! mapping layer makes, so a failed push never loses the intent to retry.
 
 use serde::{Deserialize, Serialize};
-use sqlx::SqlitePool;
+use sqlx::{Executor, Sqlite, SqlitePool};
 use vn_core::clock::Timestamp;
 
 use crate::db::DbError;
@@ -282,7 +282,10 @@ impl From<SyncStateRow> for SyncState {
 }
 
 /// Write the sync state for a VN.
-pub async fn save_state(pool: &SqlitePool, state: &SyncState) -> Result<(), DbError> {
+pub async fn save_state<'e, E>(executor: E, state: &SyncState) -> Result<(), DbError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     sqlx::query(
         "INSERT INTO vndb_sync_state (vn_id, game_id, remote_lastmod, remote_vote, remote_notes, \
             remote_started, remote_finished, remote_labels, pulled_at) \
@@ -302,27 +305,21 @@ pub async fn save_state(pool: &SqlitePool, state: &SyncState) -> Result<(), DbEr
     .bind(&state.remote_finished)
     .bind(serde_json::to_string(&state.remote_labels).unwrap_or_else(|_| "[]".to_owned()))
     .bind(state.pulled_at)
-    .execute(pool)
+    .execute(executor)
     .await?;
     Ok(())
 }
 
 /// Every sync-state row, for a batch apply.
 pub async fn all_states(pool: &SqlitePool) -> Result<Vec<SyncState>, DbError> {
-    let rows: Vec<String> = sqlx::query_as("SELECT vn_id FROM vndb_sync_state")
-        .fetch_all(pool)
-        .await?
-        .into_iter()
-        .map(|(vn_id,)| vn_id)
-        .collect();
-
-    let mut states = Vec::with_capacity(rows.len());
-    for vn_id in rows {
-        if let Some(state) = load_state(pool, &vn_id).await? {
-            states.push(state);
-        }
-    }
-    Ok(states)
+    let rows: Vec<SyncStateRow> = sqlx::query_as(
+        "SELECT vn_id, game_id, remote_lastmod, remote_vote, remote_notes, remote_started, \
+                remote_finished, remote_labels, pulled_at \
+         FROM vndb_sync_state",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(SyncState::from).collect())
 }
 
 /// A queued push as shown in the UI.

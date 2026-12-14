@@ -174,17 +174,11 @@ pub async fn sync_run(
 
     let finished = Timestamp::now().map_err(|err| CommandError::new("clock", err.to_string()))?;
 
-    for (key, value) in [
-        ("sync.last_folder", folder.clone()),
-        ("sync.last_sync_at", finished.as_millis().to_string()),
-    ] {
-        sqlx::query("INSERT INTO sync_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-            .bind(key)
-            .bind(&value)
-            .execute(pool)
-            .await
-            .map_err(|err| CommandError::new("db", err.to_string()))?;
-    }
+    sqlx::query("INSERT INTO sync_state (key, value) VALUES ('sync.last_folder', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+        .bind(&folder)
+        .execute(pool)
+        .await
+        .map_err(|err| CommandError::new("db", err.to_string()))?;
 
     record_run(pool, &outcome, started, finished).await?;
     // A completed sync can earn achievements (sync-first, cross-device, pulled history).
@@ -198,8 +192,14 @@ pub(super) async fn record_run(
     started: Timestamp,
     finished: Timestamp,
 ) -> CommandResult<()> {
+    let mut tx = pool
+        .begin()
+        .await
+        .map_err(|err| CommandError::new("db", err.to_string()))?;
     sqlx::query("INSERT INTO sync_state (key, value) VALUES ('sync.last_sync_at', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-        .bind(finished.as_millis().to_string()).execute(pool).await
+        .bind(finished.as_millis().to_string())
+        .execute(&mut *tx)
+        .await
         .map_err(|err| CommandError::new("db", err.to_string()))?;
     // Log the run so the UI can show history, and the conflicts so an overwrite is
     // explainable rather than mysterious.
@@ -215,7 +215,7 @@ pub(super) async fn record_run(
     .bind(conflict_count)
     .bind(started.as_millis())
     .bind(finished.as_millis())
-    .execute(pool)
+    .execute(&mut *tx)
     .await
     .map_err(|err| CommandError::new("db", err.to_string()))?;
 
@@ -233,10 +233,14 @@ pub(super) async fn record_run(
         .bind(&conflict.reason)
         .bind(conflict.discarded_updated_at_ms)
         .bind(finished.as_millis())
-        .execute(pool)
+        .execute(&mut *tx)
         .await
         .map_err(|err| CommandError::new("db", err.to_string()))?;
     }
+
+    tx.commit()
+        .await
+        .map_err(|err| CommandError::new("db", err.to_string()))?;
 
     Ok(())
 }

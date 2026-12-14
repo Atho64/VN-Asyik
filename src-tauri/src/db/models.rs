@@ -179,16 +179,6 @@ impl TryFrom<ChapterRow> for Chapter {
     }
 }
 
-/// A session plus the chapter it was attributed to, as read back for the UI.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SessionView {
-    /// The session itself.
-    pub session: vn_core::model::PlaySession,
-    /// Extracted here rather than on `PlaySession` to keep the model free of
-    /// `Option<Option<_>>` ambiguity between "no chapter" and "chapter deleted".
-    pub chapter_name: Option<String>,
-}
-
 impl TryFrom<SessionRow> for vn_core::model::PlaySession {
     type Error = ModelError;
 
@@ -260,15 +250,6 @@ impl TryFrom<RouteRow> for vn_core::model::Route {
                 .transpose()?,
         })
     }
-}
-
-/// A serialisable snapshot of everything the UI needs at startup.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct LibrarySnapshot {
-    /// All live games.
-    pub games: Vec<Game>,
-    /// Local, unsynced preferences.
-    pub prefs: PrefsSnapshot,
 }
 
 /// Preferences as exchanged with the frontend.

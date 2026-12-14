@@ -1,6 +1,6 @@
 //! One library file for backup and transfer, with merge as the import default.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use serde::de::{IgnoredAny, MapAccess, Visitor};
@@ -528,32 +528,41 @@ async fn validate_note_and_journal_parents(
     reading_entries: &[vn_core::reading::ReadingEntry],
     global_notes: &[vn_core::reading::GlobalNote],
 ) -> CommandResult<()> {
+    let mut known_games: HashSet<EntityId> = games.iter().map(|game| game.meta.id).collect();
+    let session_game_by_id: HashMap<EntityId, EntityId> = sessions
+        .iter()
+        .map(|session| (session.meta.id, session.game_id))
+        .collect();
+
     for note in global_notes {
-        if let Some(game_id) = note.game_id {
-            let game_exists = games.iter().any(|game| game.meta.id == game_id)
-                || queries::get_game_including_deleted(pool, game_id)
-                    .await?
-                    .is_some();
-            if !game_exists {
+        if let Some(game_id) = note.game_id
+            && !known_games.contains(&game_id)
+        {
+            if queries::get_game_including_deleted(pool, game_id)
+                .await?
+                .is_some()
+            {
+                known_games.insert(game_id);
+            } else {
                 return Err(invalid_file());
             }
         }
     }
     // Journal parent validation happens at preview time as well as during writes.
     for entry in reading_entries {
-        let game_exists = games.iter().any(|game| game.meta.id == entry.game_id)
-            || queries::get_game_including_deleted(pool, entry.game_id)
+        if !known_games.contains(&entry.game_id) {
+            if queries::get_game_including_deleted(pool, entry.game_id)
                 .await?
-                .is_some();
-        if !game_exists {
-            return Err(invalid_file());
+                .is_some()
+            {
+                known_games.insert(entry.game_id);
+            } else {
+                return Err(invalid_file());
+            }
         }
         if let Some(session_id) = entry.session_id {
-            if let Some(session) = sessions
-                .iter()
-                .find(|session| session.meta.id == session_id)
-            {
-                if session.game_id != entry.game_id {
+            if let Some(&session_game_id) = session_game_by_id.get(&session_id) {
+                if session_game_id != entry.game_id {
                     return Err(invalid_file());
                 }
             } else {
@@ -779,27 +788,28 @@ async fn restore_screenshots(
     shots: &[ExportedScreenshot],
 ) -> usize {
     use base64::Engine as _;
+    if shots.is_empty() {
+        return 0;
+    }
+
+    let live_games: HashSet<EntityId> = queries::list_games(pool)
+        .await
+        .map(|games| games.into_iter().map(|game| game.meta.id).collect())
+        .unwrap_or_default();
+    let existing_ids: HashSet<String> =
+        sqlx::query_scalar::<_, String>("SELECT id FROM game_screenshots")
+            .fetch_all(pool)
+            .await
+            .map(|rows| rows.into_iter().collect())
+            .unwrap_or_default();
 
     let store = crate::screenshots::ScreenshotStore::new(data_dir);
-    let mut written = 0;
+    let mut rows = Vec::new();
     for shot in shots {
         let Ok(game_id) = vn_core::EntityId::parse(&shot.game_id) else {
             continue;
         };
-        if queries::get_game(pool, game_id)
-            .await
-            .ok()
-            .flatten()
-            .is_none()
-        {
-            continue;
-        }
-        if crate::screenshots::get(pool, &shot.id)
-            .await
-            .ok()
-            .flatten()
-            .is_some()
-        {
+        if !live_games.contains(&game_id) || existing_ids.contains(&shot.id) {
             continue;
         }
         let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(&shot.image) else {
@@ -808,7 +818,7 @@ async fn restore_screenshots(
         let Ok(relative) = store.write(&shot.game_id, &shot.id, &bytes).await else {
             continue;
         };
-        let row = crate::screenshots::ScreenshotRow {
+        rows.push(crate::screenshots::ScreenshotRow {
             id: shot.id.clone(),
             game_id: shot.game_id.clone(),
             relative_path: relative,
@@ -817,12 +827,26 @@ async fn restore_screenshots(
             captured_at: shot.captured_at,
             source: shot.source.clone(),
             caption: shot.caption.clone(),
-        };
-        if crate::screenshots::insert(pool, &row).await.is_ok() {
+        });
+    }
+
+    if rows.is_empty() {
+        return 0;
+    }
+    let Ok(mut tx) = pool.begin().await else {
+        return 0;
+    };
+    let mut written = 0;
+    for row in &rows {
+        if crate::screenshots::insert(&mut *tx, row).await.is_ok() {
             written += 1;
         }
     }
-    written
+    if tx.commit().await.is_ok() {
+        written
+    } else {
+        0
+    }
 }
 
 #[tauri::command]

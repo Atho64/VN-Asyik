@@ -1,7 +1,6 @@
 //! Preference commands. Values are validated against the domain enums before
 //! they are stored, so a bad string never reaches the UI.
 
-use serde::Deserialize;
 use tauri::State;
 use vn_core::model::{NsfwMode, ThemeMode};
 
@@ -66,34 +65,4 @@ pub async fn set_reduce_effects(
     )
     .await?;
     Ok(queries::load_prefs(state.db().pool()).await?)
-}
-
-/// Backup payload describing the current preferences, used by import/export.
-#[derive(Debug, Deserialize)]
-pub struct PrefsInput {
-    /// Theme key.
-    pub theme: String,
-    /// Language tag.
-    pub language: String,
-    /// NSFW mode key.
-    pub nsfw: String,
-}
-
-/// Apply a validated set of preferences at once (used by backup import).
-pub async fn apply_prefs(state: &AppState, input: &PrefsInput) -> Result<(), CommandError> {
-    let theme = ThemeMode::parse(&input.theme)
-        .map_err(|_| CommandError::new("invalid_theme", "unknown theme"))?;
-    let nsfw = NsfwMode::parse(&input.nsfw)
-        .map_err(|_| CommandError::new("invalid_nsfw", "unknown nsfw mode"))?;
-    if !["en", "id"].contains(&input.language.as_str()) {
-        return Err(CommandError::new(
-            "invalid_language",
-            "unsupported language",
-        ));
-    }
-    let pool = state.db().pool();
-    queries::set_pref(pool, "theme", theme.as_str()).await?;
-    queries::set_pref(pool, "nsfw", nsfw.as_str()).await?;
-    queries::set_pref(pool, "language", &input.language).await?;
-    Ok(())
 }

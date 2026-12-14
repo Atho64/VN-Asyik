@@ -52,9 +52,11 @@ impl Db {
             .journal_mode(SqliteJournalMode::Wal)
             .synchronous(SqliteSynchronous::Normal)
             .foreign_keys(true)
+            .pragma("cache_size", "-16000")
+            .pragma("temp_store", "MEMORY")
             .busy_timeout(std::time::Duration::from_secs(5));
 
-        Self::from_options(options).await
+        Self::from_options_with_connections(options, 4, false).await
     }
 
     /// Open an in-memory database. Used by tests and by the desktop "try it"
@@ -62,15 +64,25 @@ impl Db {
     pub async fn open_memory() -> Result<Self, DbError> {
         let options = SqliteConnectOptions::from_str("sqlite::memory:")?
             .journal_mode(SqliteJournalMode::Memory)
-            .foreign_keys(true);
-        Self::from_options(options).await
+            .foreign_keys(true)
+            .pragma("cache_size", "-16000")
+            .pragma("temp_store", "MEMORY");
+        Self::from_options_with_connections(options, 1, true).await
     }
 
-    async fn from_options(options: SqliteConnectOptions) -> Result<Self, DbError> {
-        let pool = SqlitePoolOptions::new()
-            .max_connections(4)
-            .connect_with(options)
-            .await?;
+    async fn from_options_with_connections(
+        options: SqliteConnectOptions,
+        max_connections: u32,
+        pinned_memory: bool,
+    ) -> Result<Self, DbError> {
+        let mut opts = SqlitePoolOptions::new().max_connections(max_connections);
+        if pinned_memory {
+            opts = opts
+                .min_connections(1)
+                .idle_timeout(None)
+                .max_lifetime(None);
+        }
+        let pool = opts.connect_with(options).await?;
         let db = Self { pool };
         db.migrate().await?;
         Ok(db)

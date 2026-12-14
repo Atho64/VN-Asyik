@@ -28,7 +28,7 @@ fn parse_month(value: i64) -> Result<i32, DbError> {
     i32::try_from(value).map_err(|_| corrupt(format!("month out of range: {value}")))
 }
 
-struct LibraryCounts {
+struct LibrarySummary {
     session_count: i64,
     active_days: i64,
     games_tracked: i64,
@@ -36,9 +36,6 @@ struct LibraryCounts {
     games_finished: i64,
     endings_reached: i64,
     journal_entries: i64,
-}
-
-struct LibraryTime {
     total_ms: i64,
     /// Away time: recorded idle plus the unfocused gap inside session spans,
     /// the same figure the sessions list shows per session.
@@ -61,97 +58,54 @@ struct LibraryMoments {
     longest_streak_days: i64,
 }
 
-/// Counts that do not need session time.
+/// Counts, time totals, and means merged per table.
 ///
 /// # Errors
 /// `db_error` when a query fails.
-async fn library_counts(pool: &SqlitePool) -> Result<LibraryCounts, DbError> {
-    let (session_count,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM play_sessions ps \
-         JOIN games g ON g.id = ps.game_id AND g.deleted = 0 WHERE ps.deleted = 0",
-    )
-    .fetch_one(pool)
-    .await?;
-
-    let (active_days,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(DISTINCT CAST(strftime('%s', ps.started_at / 1000, 'unixepoch', \
-                                   'localtime', 'start of day') AS INTEGER) / 86400) \
+async fn library_summary(pool: &SqlitePool) -> Result<LibrarySummary, DbError> {
+    // Zero-length rows are excluded from average_session_ms: a session created
+    // and immediately cancelled would otherwise pull the mean down.
+    let session_q = sqlx::query_as::<_, (i64, i64, i64, i64, i64, Option<i64>)>(
+        "SELECT COUNT(*), \
+                COUNT(DISTINCT CAST(strftime('%s', ps.started_at / 1000, 'unixepoch', \
+                                             'localtime', 'start of day') AS INTEGER) / 86400), \
+                COUNT(DISTINCT ps.game_id), \
+                COALESCE(SUM(ps.counted_ms), 0), \
+                COALESCE(SUM(ps.afk_ms + MAX(0, ps.ended_at - ps.started_at - ps.counted_ms - ps.afk_ms)), 0), \
+                SUM(CASE WHEN ps.counted_ms > 0 THEN ps.counted_ms ELSE 0 END) \
+                    / NULLIF(COUNT(CASE WHEN ps.counted_ms > 0 THEN 1 END), 0) \
          FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
          WHERE ps.deleted = 0",
     )
-    .fetch_one(pool)
-    .await?;
+    .fetch_one(pool);
 
-    let (games_tracked,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(DISTINCT ps.game_id) FROM play_sessions ps \
-         JOIN games g ON g.id = ps.game_id AND g.deleted = 0 WHERE ps.deleted = 0",
+    let games_q = sqlx::query_as::<_, (i64, i64, Option<f64>)>(
+        "SELECT COUNT(*), \
+                COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0), \
+                AVG(rating) \
+         FROM games WHERE deleted = 0",
     )
-    .fetch_one(pool)
-    .await?;
+    .fetch_one(pool);
 
-    let (games_in_library,): (i64,) =
-        sqlx::query_as("SELECT COUNT(*) FROM games WHERE deleted = 0")
-            .fetch_one(pool)
-            .await?;
-
-    let (games_finished,): (i64,) =
-        sqlx::query_as("SELECT COUNT(*) FROM games WHERE deleted = 0 AND status = 'completed'")
-            .fetch_one(pool)
-            .await?;
-
-    let (endings_reached,): (i64,) = sqlx::query_as(
+    let endings_q = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM endings en JOIN games g ON g.id = en.game_id AND g.deleted = 0 \
          WHERE en.deleted = 0 AND en.achieved = 1",
     )
-    .fetch_one(pool)
-    .await?;
+    .fetch_one(pool);
 
-    let (journal_entries,): (i64,) = sqlx::query_as(
+    let entries_q = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM reading_entries e \
          JOIN games g ON g.id = e.game_id AND g.deleted = 0 WHERE e.deleted = 0",
     )
-    .fetch_one(pool)
-    .await?;
+    .fetch_one(pool);
 
-    Ok(LibraryCounts {
-        session_count,
-        active_days,
-        games_tracked,
-        games_in_library,
-        games_finished,
+    let (
+        (session_count, active_days, games_tracked, total_ms, away_ms, average_session_ms),
+        (games_in_library, games_finished, average_rating),
         endings_reached,
         journal_entries,
-    })
-}
+    ) = tokio::try_join!(session_q, games_q, endings_q, entries_q)?;
 
-/// Time totals and the two means.
-///
-/// # Errors
-/// `db_error` when a query fails.
-async fn library_time(pool: &SqlitePool) -> Result<LibraryTime, DbError> {
-    let (total_ms, away_ms): (i64, i64) = sqlx::query_as(
-        "SELECT COALESCE(SUM(ps.counted_ms), 0), COALESCE(SUM(ps.afk_ms + MAX(0, ps.ended_at - ps.started_at - ps.counted_ms - ps.afk_ms)), 0) \
-         FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
-         WHERE ps.deleted = 0",
-    )
-    .fetch_one(pool)
-    .await?;
-
-    // Zero-length rows are excluded: a session created and immediately cancelled
-    // would otherwise pull the mean toward a duration nobody read.
-    let average_session_ms: Option<i64> = sqlx::query_scalar(
-        "SELECT SUM(ps.counted_ms) / COUNT(*) \
-         FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
-         WHERE ps.deleted = 0 AND ps.counted_ms > 0",
-    )
-    .fetch_one(pool)
-    .await?;
-
-    let average_rating: Option<f64> = sqlx::query_scalar(
-        "SELECT AVG(rating) FROM games WHERE deleted = 0 AND rating IS NOT NULL",
-    )
-    .fetch_one(pool)
-    .await?;
     // Rounding a mean to a whole decivote is the point; the fractional part it
     // can carry is not displayable here.
     #[allow(
@@ -160,7 +114,14 @@ async fn library_time(pool: &SqlitePool) -> Result<LibraryTime, DbError> {
     )]
     let average_rating_decivotes = average_rating.map(|value| value.round() as i64);
 
-    Ok(LibraryTime {
+    Ok(LibrarySummary {
+        session_count,
+        active_days,
+        games_tracked,
+        games_in_library,
+        games_finished,
+        endings_reached,
+        journal_entries,
         total_ms,
         away_ms,
         average_session_ms,
@@ -173,14 +134,34 @@ async fn library_time(pool: &SqlitePool) -> Result<LibraryTime, DbError> {
 /// # Errors
 /// `db_error` when a query fails, `corrupt` for an unparseable id or year.
 async fn library_highlights(pool: &SqlitePool) -> Result<LibraryHighlights, DbError> {
-    let longest: Option<(i64, String, String)> = sqlx::query_as(
+    let longest_q = sqlx::query_as::<_, (i64, String, String)>(
         "SELECT ps.counted_ms, ps.game_id, g.title \
          FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
          WHERE ps.deleted = 0 \
          ORDER BY ps.counted_ms DESC, ps.id ASC LIMIT 1",
     )
-    .fetch_optional(pool)
-    .await?;
+    .fetch_optional(pool);
+
+    let first_q = sqlx::query_as::<_, (i64, String, String, i64)>(
+        "SELECT ps.started_at, ps.game_id, g.title, \
+                CAST(strftime('%Y', ps.started_at / 1000, 'unixepoch', 'localtime') AS INTEGER) \
+         FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
+         WHERE ps.deleted = 0 \
+         ORDER BY ps.started_at ASC, ps.id ASC LIMIT 1",
+    )
+    .fetch_optional(pool);
+
+    let top_q = sqlx::query_as::<_, (String, String, i64)>(
+        "SELECT ps.game_id, g.title, SUM(ps.counted_ms) \
+         FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
+         WHERE ps.deleted = 0 \
+         GROUP BY ps.game_id, g.title \
+         ORDER BY SUM(ps.counted_ms) DESC, g.title ASC LIMIT 5",
+    )
+    .fetch_all(pool);
+
+    let (longest, first, top_rows) = tokio::try_join!(longest_q, first_q, top_q)?;
+
     let longest_session = longest
         .map(
             |(counted_ms, game_id, title)| -> Result<LongestSessionMoment, DbError> {
@@ -193,45 +174,18 @@ async fn library_highlights(pool: &SqlitePool) -> Result<LibraryHighlights, DbEr
         )
         .transpose()?;
 
-    let first: Option<(i64, String, String)> = sqlx::query_as(
-        "SELECT ps.started_at, ps.game_id, g.title \
-         FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
-         WHERE ps.deleted = 0 \
-         ORDER BY ps.started_at ASC, ps.id ASC LIMIT 1",
-    )
-    .fetch_optional(pool)
-    .await?;
-    let first_game = first
-        .map(
-            |(started_at, game_id, title)| -> Result<FirstGameMoment, DbError> {
-                Ok(FirstGameMoment {
-                    game_id: parse_game_id(&game_id)?,
-                    title,
-                    started_at,
-                })
-            },
-        )
-        .transpose()?;
+    let (first_game, first_year) = match first {
+        Some((started_at, game_id, title, year)) => (
+            Some(FirstGameMoment {
+                game_id: parse_game_id(&game_id)?,
+                title,
+                started_at,
+            }),
+            Some(parse_year(year)?),
+        ),
+        None => (None, None),
+    };
 
-    let first_year: Option<i64> = sqlx::query_scalar(
-        "SELECT CAST(strftime('%Y', ps.started_at / 1000, 'unixepoch', 'localtime') AS INTEGER) \
-         FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
-         WHERE ps.deleted = 0 \
-         ORDER BY ps.started_at ASC, ps.id ASC LIMIT 1",
-    )
-    .fetch_optional(pool)
-    .await?;
-    let first_year = first_year.map(parse_year).transpose()?;
-
-    let top_rows: Vec<(String, String, i64)> = sqlx::query_as(
-        "SELECT ps.game_id, g.title, SUM(ps.counted_ms) \
-         FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
-         WHERE ps.deleted = 0 \
-         GROUP BY ps.game_id, g.title \
-         ORDER BY SUM(ps.counted_ms) DESC, g.title ASC LIMIT 5",
-    )
-    .fetch_all(pool)
-    .await?;
     let top_games = top_rows
         .into_iter()
         .map(|(game_id, title, counted_ms)| {
@@ -256,7 +210,7 @@ async fn library_highlights(pool: &SqlitePool) -> Result<LibraryHighlights, DbEr
 /// # Errors
 /// `db_error` when a query fails, `corrupt` for an out-of-range month or year.
 async fn library_moments(pool: &SqlitePool) -> Result<LibraryMoments, DbError> {
-    let busiest_month: Option<(i64, i64)> = sqlx::query_as(
+    let month_q = sqlx::query_as::<_, (i64, i64)>(
         "SELECT CAST(strftime('%m', ps.started_at / 1000, 'unixepoch', 'localtime') AS INTEGER), \
                 SUM(ps.counted_ms) \
          FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
@@ -264,8 +218,34 @@ async fn library_moments(pool: &SqlitePool) -> Result<LibraryMoments, DbError> {
          GROUP BY 1 \
          ORDER BY SUM(ps.counted_ms) DESC, 1 ASC LIMIT 1",
     )
-    .fetch_optional(pool)
-    .await?;
+    .fetch_optional(pool);
+
+    let year_q = sqlx::query_as::<_, (i64, i64)>(
+        "SELECT CAST(strftime('%Y', ps.started_at / 1000, 'unixepoch', 'localtime') AS INTEGER) \
+                AS year, SUM(ps.counted_ms) AS counted_ms \
+         FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
+         WHERE ps.deleted = 0 \
+         GROUP BY year \
+         ORDER BY counted_ms DESC, year ASC LIMIT 1",
+    )
+    .fetch_optional(pool);
+
+    // Query local days once; derive both busiest_day and streak days from the
+    // ascending-day scan so ties still pick the earliest day.
+    let days_q = sqlx::query_as::<_, (i64, i64, i64)>(
+        "SELECT CAST(strftime('%s', ps.started_at / 1000, 'unixepoch', 'localtime', \
+                                'start of day') AS INTEGER) / 86400 AS day, \
+                SUM(ps.counted_ms), \
+                MAX(CASE WHEN ps.counted_ms > 0 THEN 1 ELSE 0 END) \
+         FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
+         WHERE ps.deleted = 0 \
+         GROUP BY 1 \
+         ORDER BY 1 ASC",
+    )
+    .fetch_all(pool);
+
+    let (busiest_month, most_read_year, day_totals) = tokio::try_join!(month_q, year_q, days_q)?;
+
     let busiest_month = busiest_month
         .map(|(month, counted_ms)| -> Result<MonthMoment, DbError> {
             Ok(MonthMoment {
@@ -275,29 +255,6 @@ async fn library_moments(pool: &SqlitePool) -> Result<LibraryMoments, DbError> {
         })
         .transpose()?;
 
-    let busiest_day: Option<(i64, i64)> = sqlx::query_as(
-        "SELECT CAST(strftime('%s', ps.started_at / 1000, 'unixepoch', 'localtime', \
-                                'start of day') AS INTEGER) / 86400, \
-                SUM(ps.counted_ms) \
-         FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
-         WHERE ps.deleted = 0 \
-         GROUP BY 1 \
-         ORDER BY SUM(ps.counted_ms) DESC, 1 ASC LIMIT 1",
-    )
-    .fetch_optional(pool)
-    .await?;
-    let busiest_day = busiest_day.map(|(day, counted_ms)| DayMoment { day, counted_ms });
-
-    let most_read_year: Option<(i64, i64)> = sqlx::query_as(
-        "SELECT CAST(strftime('%Y', ps.started_at / 1000, 'unixepoch', 'localtime') AS INTEGER) \
-                AS year, SUM(ps.counted_ms) AS counted_ms \
-         FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
-         WHERE ps.deleted = 0 \
-         GROUP BY year \
-         ORDER BY counted_ms DESC, year ASC LIMIT 1",
-    )
-    .fetch_optional(pool)
-    .await?;
     let most_read_year = most_read_year
         .map(|(year, counted_ms)| -> Result<YearMoment, DbError> {
             Ok(YearMoment {
@@ -307,15 +264,19 @@ async fn library_moments(pool: &SqlitePool) -> Result<LibraryMoments, DbError> {
         })
         .transpose()?;
 
-    let day_rows: Vec<i64> = sqlx::query_scalar(
-        "SELECT DISTINCT CAST(strftime('%s', ps.started_at / 1000, 'unixepoch', 'localtime', \
-                                      'start of day') AS INTEGER) / 86400 \
-         FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
-         WHERE ps.deleted = 0 AND ps.counted_ms > 0 \
-         ORDER BY 1",
-    )
-    .fetch_all(pool)
-    .await?;
+    let mut busiest_day: Option<DayMoment> = None;
+    let mut day_rows = Vec::with_capacity(day_totals.len());
+    for (day, counted_ms, has_positive) in day_totals {
+        if busiest_day
+            .as_ref()
+            .is_none_or(|best| counted_ms > best.counted_ms)
+        {
+            busiest_day = Some(DayMoment { day, counted_ms });
+        }
+        if has_positive > 0 {
+            day_rows.push(day);
+        }
+    }
     let longest_streak_days = vn_core::stats::longest_day_streak(&day_rows)
         .and_then(|days| i64::try_from(days).ok())
         .unwrap_or(0);
@@ -333,29 +294,30 @@ async fn library_moments(pool: &SqlitePool) -> Result<LibraryMoments, DbError> {
 /// # Errors
 /// `db_error` when a query fails, `corrupt` for an out-of-range bucket.
 async fn library_distributions(pool: &SqlitePool) -> Result<(Vec<i64>, Vec<i64>), DbError> {
-    let weekday_rows: Vec<(i64, i64)> = sqlx::query_as(
+    let weekday_q = sqlx::query_as::<_, (i64, i64)>(
         "SELECT (CAST(strftime('%w', ps.started_at / 1000, 'unixepoch', 'localtime') AS INTEGER) + 6) % 7, \
                 SUM(ps.counted_ms) \
          FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
          WHERE ps.deleted = 0 \
          GROUP BY 1",
     )
-    .fetch_all(pool)
-    .await?;
-    let mut weekday_ms = vec![0i64; 7];
-    for (index, counted_ms) in weekday_rows {
-        weekday_ms[bucket_index(index, 7, "weekday")?] = counted_ms;
-    }
+    .fetch_all(pool);
 
-    let hour_rows: Vec<(i64, i64)> = sqlx::query_as(
+    let hour_q = sqlx::query_as::<_, (i64, i64)>(
         "SELECT CAST(strftime('%H', ps.started_at / 1000, 'unixepoch', 'localtime') AS INTEGER), \
                 SUM(ps.counted_ms) \
          FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
          WHERE ps.deleted = 0 \
          GROUP BY 1",
     )
-    .fetch_all(pool)
-    .await?;
+    .fetch_all(pool);
+
+    let (weekday_rows, hour_rows) = tokio::try_join!(weekday_q, hour_q)?;
+    let mut weekday_ms = vec![0i64; 7];
+    for (index, counted_ms) in weekday_rows {
+        weekday_ms[bucket_index(index, 7, "weekday")?] = counted_ms;
+    }
+
     let mut hour_ms = vec![0i64; 24];
     for (index, counted_ms) in hour_rows {
         hour_ms[bucket_index(index, 24, "hour")?] = counted_ms;
@@ -393,25 +355,26 @@ async fn library_route(pool: &SqlitePool) -> Result<Option<RouteMoment>, DbError
 /// # Errors
 /// `db_error` when a query fails, `corrupt` for an unparseable id or bucket.
 pub async fn library_wrapped(pool: &SqlitePool) -> Result<LibraryWrapped, DbError> {
-    let counts = library_counts(pool).await?;
-    let time = library_time(pool).await?;
-    let highlights = library_highlights(pool).await?;
-    let moments = library_moments(pool).await?;
-    let (weekday_ms, hour_ms) = library_distributions(pool).await?;
-    let top_route = library_route(pool).await?;
+    let (summary, highlights, moments, (weekday_ms, hour_ms), top_route) = tokio::try_join!(
+        library_summary(pool),
+        library_highlights(pool),
+        library_moments(pool),
+        library_distributions(pool),
+        library_route(pool),
+    )?;
 
     Ok(LibraryWrapped {
-        total_ms: time.total_ms,
-        away_ms: time.away_ms,
-        session_count: counts.session_count,
-        active_days: counts.active_days,
-        games_tracked: counts.games_tracked,
-        games_finished: counts.games_finished,
-        games_in_library: counts.games_in_library,
-        endings_reached: counts.endings_reached,
-        journal_entries: counts.journal_entries,
-        average_rating_decivotes: time.average_rating_decivotes,
-        average_session_ms: time.average_session_ms,
+        total_ms: summary.total_ms,
+        away_ms: summary.away_ms,
+        session_count: summary.session_count,
+        active_days: summary.active_days,
+        games_tracked: summary.games_tracked,
+        games_finished: summary.games_finished,
+        games_in_library: summary.games_in_library,
+        endings_reached: summary.endings_reached,
+        journal_entries: summary.journal_entries,
+        average_rating_decivotes: summary.average_rating_decivotes,
+        average_session_ms: summary.average_session_ms,
         longest_session: highlights.longest_session,
         longest_streak_days: moments.longest_streak_days,
         first_game: highlights.first_game,

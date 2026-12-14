@@ -1,8 +1,6 @@
 //! GitHub Releases update checker and optional Windows installer launcher.
 //! Compares semver manually against pre-releases (since `/releases/latest` skips tag pre-releases); only triggered explicitly via [`update_check`].
 
-use std::io::Write as _;
-
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -250,6 +248,36 @@ fn view_from_cache(
     }
 }
 
+fn update_check_client() -> Result<&'static reqwest::Client, CommandError> {
+    static CLIENT: std::sync::OnceLock<Result<reqwest::Client, String>> =
+        std::sync::OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            crate::vndb::http_client_builder()
+                .connect_timeout(std::time::Duration::from_secs(10))
+                .timeout(std::time::Duration::from_secs(20))
+                .build()
+                .map_err(|err| err.to_string())
+        })
+        .as_ref()
+        .map_err(|_| CommandError::new("provider_offline", "no http client"))
+}
+
+fn update_download_client() -> Result<&'static reqwest::Client, CommandError> {
+    static CLIENT: std::sync::OnceLock<Result<reqwest::Client, String>> =
+        std::sync::OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            crate::vndb::http_client_builder()
+                .connect_timeout(std::time::Duration::from_secs(15))
+                .timeout(std::time::Duration::from_mins(10))
+                .build()
+                .map_err(|err| err.to_string())
+        })
+        .as_ref()
+        .map_err(|_| CommandError::new("download_failed", "no http client"))
+}
+
 /// Report the newest published version.
 ///
 /// # Errors
@@ -263,14 +291,11 @@ pub async fn update_check(state: State<'_, AppState>, force: bool) -> CommandRes
         Some(cache) if !force => Some(cache),
         _ => None,
     };
+
     let mut error = None;
     if cache.is_none() {
-        let client = crate::vndb::http_client_builder()
-            .connect_timeout(std::time::Duration::from_secs(10))
-            .timeout(std::time::Duration::from_secs(20))
-            .build()
-            .map_err(|_| CommandError::new("provider_offline", "no http client"))?;
-        match fetch(&client).await {
+        let client = update_check_client()?;
+        match fetch(client).await {
             Ok(mut fresh) => {
                 fresh.checked_at = now;
                 remember(pool, &fresh).await;
@@ -358,17 +383,14 @@ async fn download(
         .download_dir()
         .or_else(|_| app.path().temp_dir())
         .map_err(|err| CommandError::new("download_failed", err.to_string()))?;
-    std::fs::create_dir_all(&dir)
+    tokio::fs::create_dir_all(&dir)
+        .await
         .map_err(|err| CommandError::new("download_failed", err.to_string()))?;
     let name = safe_file_name(&asset.name)
         .ok_or_else(|| CommandError::new("download_failed", "unusable asset name"))?;
     let target = dir.join(name);
 
-    let client = crate::vndb::http_client_builder()
-        .connect_timeout(std::time::Duration::from_secs(15))
-        .timeout(std::time::Duration::from_mins(10))
-        .build()
-        .map_err(|_| CommandError::new("download_failed", "no http client"))?;
+    let client = update_download_client()?;
     let response = client
         .get(&asset.url)
         .header(reqwest::header::USER_AGENT, "VN-Asyik")
@@ -382,17 +404,20 @@ async fn download(
         ));
     }
     let mut body = response;
-    let mut file = std::fs::File::create(&target)
+    let mut file = tokio::fs::File::create(&target)
+        .await
         .map_err(|err| CommandError::new("download_failed", err.to_string()))?;
     while let Some(chunk) = body
         .chunk()
         .await
         .map_err(|_| CommandError::new("download_failed", "the download was interrupted"))?
     {
-        file.write_all(&chunk)
+        tokio::io::AsyncWriteExt::write_all(&mut file, &chunk)
+            .await
             .map_err(|err| CommandError::new("download_failed", err.to_string()))?;
     }
-    file.flush()
+    tokio::io::AsyncWriteExt::flush(&mut file)
+        .await
         .map_err(|err| CommandError::new("download_failed", err.to_string()))?;
     Ok(target)
 }

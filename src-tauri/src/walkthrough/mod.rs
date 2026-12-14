@@ -169,12 +169,6 @@ pub async fn fetch_master_index(
     Ok(combined)
 }
 
-pub async fn fetch_kouryaku_index(
-    client: &reqwest::Client,
-) -> Result<Vec<WalkthroughIndexEntry>, WalkthroughError> {
-    fetch_master_index(client).await
-}
-
 pub async fn load_character_glossary(
     pool: &SqlitePool,
     vn_id: Option<&str>,

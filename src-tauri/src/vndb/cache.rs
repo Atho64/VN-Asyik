@@ -257,6 +257,24 @@ pub async fn get_screenshots(
     Ok(rows.into_iter().map(|row| row.into_cached(vn_id)).collect())
 }
 
+/// Fetch one cached screenshot row by VN and image id.
+pub async fn get_screenshot(
+    pool: &SqlitePool,
+    vn_id: &str,
+    image_id: &str,
+) -> Result<Option<CachedScreenshot>, DbError> {
+    let row: Option<ScreenshotRow> = sqlx::query_as(
+        "SELECT image_id, url, thumb_path, full_path, blur_path, blur_full_path, \
+                width, height, sexual, violence \
+         FROM vndb_screenshots WHERE vn_id = ? AND image_id = ? LIMIT 1",
+    )
+    .bind(vn_id)
+    .bind(image_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|r| r.into_cached(vn_id)))
+}
+
 /// Paths recorded for a single screenshot, ignoring the VN.
 ///
 /// Separate from [`get_screenshots`] because the lightbox asks for one image by id

@@ -9,13 +9,12 @@ use tauri::State;
 use vn_core::clock::Timestamp;
 
 use super::{CommandError, CommandResult};
-use crate::db::queries;
 use crate::state::AppState;
 use crate::vndb::cache::{self, DETAIL_TTL_MS, SEARCH_TTL_MS};
 use crate::vndb::dto::{DETAIL_FIELDS, Vn, VnQuery};
 use crate::vndb::images::{self, ImageStore};
 use crate::vndb::import::{self, DetailPayload, SEARCH, SearchHit};
-use crate::vndb::screenshots::{self, BlurPolicy, ScreenshotStore};
+use crate::vndb::screenshots::{self, ScreenshotStore};
 use crate::vndb::{VndbClient, VndbError};
 
 /// Search results plus whether they came from the cache.
@@ -148,13 +147,18 @@ pub(crate) async fn library_vndb_ids(
     Ok(rows.into_iter().map(|(id,)| id).collect())
 }
 
-/// Fetch a single VN with its full detail field set.
-async fn fetch_detail(state: &State<'_, AppState>, vn_id: &str) -> CommandResult<(Vn, bool)> {
+/// Fetch a single VN with its full detail field set, using fresh cache when enabled.
+async fn fetch_detail_with(
+    state: &State<'_, AppState>,
+    vn_id: &str,
+    use_fresh_cache: bool,
+) -> CommandResult<(Vn, bool)> {
     let pool = state.db().pool();
     let cache_key = format!("vn:{vn_id}");
     let timestamp = now()?;
 
-    if let Some(payload) = cache::get_fresh(pool, &cache_key, timestamp).await?
+    if use_fresh_cache
+        && let Some(payload) = cache::get_fresh(pool, &cache_key, timestamp).await?
         && let Ok(vn) = serde_json::from_str::<Vn>(&payload)
     {
         return Ok((vn, true));
@@ -172,10 +176,9 @@ async fn fetch_detail(state: &State<'_, AppState>, vn_id: &str) -> CommandResult
             }
             Ok((vn, false))
         }
-        Ok(None) => cached_or_gone(pool, &cache_key, "that VN does not exist on VNDB").await,
-        // A 404 means VNDB deleted the entry. The cached row is still the best
-        // answer, and failing here made one dead id sink an entire refresh run.
-        Err(VndbError::NotFound) => {
+        // "Gone upstream" is one answer whether the API says so with an empty result
+        // or a 404: serve the cache when there is one.
+        Ok(None) | Err(VndbError::NotFound) => {
             cached_or_gone(pool, &cache_key, "that VN does not exist on VNDB any more").await
         }
         Err(err) => {
@@ -206,39 +209,13 @@ async fn cached_or_gone(
     Err(CommandError::new("not_found", message))
 }
 
-/// Fetch a VN directly from VNDB, bypassing fresh cache (falls back to stale cache if offline).
-/// Kept separate from [`fetch_detail`] instead of adding a boolean flag so cache-first callers cannot flip it by mistake.
-async fn fetch_detail_fresh(state: &State<'_, AppState>, vn_id: &str) -> CommandResult<(Vn, bool)> {
-    let pool = state.db().pool();
-    let cache_key = format!("vn:{vn_id}");
-    let timestamp = now()?;
+async fn fetch_detail(state: &State<'_, AppState>, vn_id: &str) -> CommandResult<(Vn, bool)> {
+    fetch_detail_with(state, vn_id, true).await
+}
 
-    match client(state).get_vn(vn_id, DETAIL_FIELDS).await {
-        Ok(Some(mut vn)) => {
-            // Cast requires a second request because `/vn` omits character roles via `va`; log failures instead of silently caching `[]`.
-            match client(state).get_vn_cast(vn_id, &vn.va).await {
-                Ok(cast) => vn.characters = cast,
-                Err(err) => eprintln!("vndb cast for {vn_id} failed: {err}"),
-            }
-            if let Ok(serialised) = serde_json::to_string(&vn) {
-                cache::put(pool, &cache_key, &serialised, DETAIL_TTL_MS, timestamp).await?;
-            }
-            Ok((vn, false))
-        }
-        // "Gone upstream" is one answer whether the API says so with an empty result
-        // or a 404: serve the cache when there is one.
-        Ok(None) | Err(VndbError::NotFound) => {
-            cached_or_gone(pool, &cache_key, "that VN does not exist on VNDB any more").await
-        }
-        Err(err) => {
-            if let Some(payload) = cache::get_any(pool, &cache_key).await?
-                && let Ok(vn) = serde_json::from_str::<Vn>(&payload)
-            {
-                return Ok((vn, true));
-            }
-            Err(map_err(&err))
-        }
-    }
+/// Fetch a VN directly from VNDB, bypassing fresh cache (falls back to stale cache if offline).
+async fn fetch_detail_fresh(state: &State<'_, AppState>, vn_id: &str) -> CommandResult<(Vn, bool)> {
+    fetch_detail_with(state, vn_id, false).await
 }
 
 /// Re-fetch a game's VNDB metadata and store it.
@@ -828,7 +805,6 @@ async fn fetch_batch(
     state: &State<'_, AppState>,
     vn_id: &str,
     missing: &[crate::vndb::dto::Image],
-    policy: BlurPolicy,
     timestamp: Timestamp,
 ) -> CommandResult<bool> {
     let batch: Vec<crate::vndb::dto::Image> =
@@ -840,7 +816,6 @@ async fn fetch_batch(
         &store,
         vn_id,
         &batch,
-        policy,
         timestamp,
     )
     .await
@@ -908,11 +883,8 @@ pub struct ScreenshotGallery {
 /// Build the payload for one cached screenshot without resolving content policy.
 /// Both sharp and pre-blurred bytes sit alongside `explicit` so the UI applies the same `useArtwork` policy
 /// used for covers; returns `None` if no backing file exists on disk.
-async fn view_for(cached: &cache::CachedScreenshot, size: ShotSize) -> Option<ScreenshotView> {
+fn build_view_sync(cached: &cache::CachedScreenshot, size: ShotSize) -> Option<ScreenshotView> {
     let explicit = cached.is_explicit();
-    // Nearest available group of files: the requested size, then the other one. A
-    // half-migrated cache (a tile but no lightbox image) must still paint rather than
-    // leave a hole in the grid.
     let (sharp_path, blur_path) = match size {
         ShotSize::Tile => (cached.thumb_path.as_deref(), cached.blur_path.as_deref()),
         ShotSize::Full => (
@@ -924,23 +896,26 @@ async fn view_for(cached: &cache::CachedScreenshot, size: ShotSize) -> Option<Sc
         ),
     };
 
-    // The sharp file is preferred and the blur is the fallback, so `sharp` is honest
-    // about which one came back. Both are read when both exist: the reveal is the user
-    // asking for the image they are already looking at the blur of.
     let sharp_exists = sharp_path.filter(|path| path.exists());
     let blur_exists = blur_path.filter(|path| path.exists());
     let (chosen, is_sharp) = sharp_exists
         .map(|path| (path, true))
         .or_else(|| blur_exists.map(|path| (path, false)))?;
 
-    let bytes = screenshots::read_bytes(chosen).await.ok()?;
-    let (width, height) = image_dimensions(chosen);
-    let blurred_src = match blur_exists {
-        Some(path) => screenshots::read_bytes(path)
-            .await
-            .ok()
-            .map(|bytes| to_data_url(&bytes, "image/jpeg")),
-        None => None,
+    let bytes = std::fs::read(chosen).ok()?;
+    let (width, height) = match size {
+        ShotSize::Tile if is_sharp && cached.width.is_some() && cached.height.is_some() => {
+            (cached.width, cached.height)
+        }
+        _ => image_dimensions_from_bytes(&bytes),
+    };
+    // Only explicit shots can ever use `blurred_src` when a sharp copy exists.
+    let blurred_src = if explicit || !is_sharp {
+        blur_exists
+            .and_then(|path| std::fs::read(path).ok())
+            .map(|b| to_data_url(&b, "image/jpeg"))
+    } else {
+        None
     };
     Some(ScreenshotView {
         image_id: cached.image_id.clone(),
@@ -954,6 +929,17 @@ async fn view_for(cached: &cache::CachedScreenshot, size: ShotSize) -> Option<Sc
     })
 }
 
+async fn views_for_batch(
+    rows: Vec<cache::CachedScreenshot>,
+    size: ShotSize,
+) -> Vec<Option<ScreenshotView>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        rows.iter().map(|row| build_view_sync(row, size)).collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
 /// Which cached size a caller wants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ShotSize {
@@ -963,13 +949,12 @@ enum ShotSize {
     Full,
 }
 
-/// Read an image's pixel size from its header.
-///
-/// The browser reflows the gallery when this is missing, so a tile that has a size
-/// reserves its space before the data URL decodes. A failure degrades to `None`
-/// rather than failing the tile: the picture still paints.
-fn image_dimensions(path: &std::path::Path) -> (Option<u32>, Option<u32>) {
-    image::image_dimensions(path)
+/// Read an image's pixel size from bytes already loaded in memory.
+fn image_dimensions_from_bytes(bytes: &[u8]) -> (Option<u32>, Option<u32>) {
+    image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()
+        .and_then(|reader| reader.into_dimensions().ok())
         .map_or((None, None), |(width, height)| (Some(width), Some(height)))
 }
 
@@ -1011,8 +996,6 @@ pub async fn vndb_screenshots(
 ) -> CommandResult<ScreenshotGallery> {
     let pool = state.db().pool();
     let timestamp = now()?;
-    let prefs = queries::load_prefs(pool).await?;
-    let policy = BlurPolicy::from_pref(&prefs.nsfw);
 
     // The detail payload already holds the list; reading it back keeps this command
     // free of its own API call and of a second rate-limit slot.
@@ -1039,50 +1022,54 @@ pub async fn vndb_screenshots(
     }
 
     let cached_now = cache::get_screenshots(pool, &vn_id).await?;
-    let mut complete = true;
-    // Download only entries missing from disk or built under an older pipeline width.
-    let missing: Vec<crate::vndb::dto::Image> = reported
-        .iter()
-        .filter(|image| {
-            // Fall back to matching by URL when `image.id` is missing (same key recovered on write).
-            let row = match image.id.as_deref().filter(|id| !id.is_empty()) {
-                Some(id) => cached_now.iter().find(|row| row.image_id == id),
-                None => image
-                    .url
-                    .as_deref()
-                    .and_then(|url| cached_now.iter().find(|row| row.url == url)),
-            };
-            let Some(row) = row else {
-                return true;
-            };
-            // Reuse `screenshots::needs_rebuild` so staleness checks never diverge from cache writes.
-            let store = ScreenshotStore::new(state.data_dir());
-            let image_id = row.image_id.clone();
-            screenshots::needs_rebuild(
-                row.width,
-                &store.tile_path(&image_id),
-                &store.full_path(&image_id),
-                &store.blur_path(&image_id),
-                &store.blur_full_path(&image_id),
-            )
-        })
-        .cloned()
-        .collect();
+    let data_dir = state.data_dir().clone();
+    let reported_for_check = reported.clone();
+    let cached_for_check = cached_now.clone();
+    let missing: Vec<crate::vndb::dto::Image> = tauri::async_runtime::spawn_blocking(move || {
+        let store = ScreenshotStore::new(&data_dir);
+        reported_for_check
+            .into_iter()
+            .filter(|image| {
+                let row = match image.id.as_deref().filter(|id| !id.is_empty()) {
+                    Some(id) => cached_for_check.iter().find(|row| row.image_id == id),
+                    None => image
+                        .url
+                        .as_deref()
+                        .and_then(|url| cached_for_check.iter().find(|row| row.url == url)),
+                };
+                let Some(row) = row else {
+                    return true;
+                };
+                screenshots::needs_rebuild(
+                    row.width,
+                    &store.tile_path(&row.image_id),
+                    &store.full_path(&row.image_id),
+                    &store.blur_path(&row.image_id),
+                    &store.blur_full_path(&row.image_id),
+                )
+            })
+            .collect()
+    })
+    .await
+    .map_err(|err| CommandError::new("screenshot_store", err.to_string()))?;
 
-    if !missing.is_empty() {
-        complete = fetch_batch(&state, &vn_id, &missing, policy, timestamp).await?;
-        // Keep VNDB's ordering for everything that is now cached.
+    let mut complete = true;
+    let rows = if missing.is_empty() {
+        cached_now
+    } else {
+        complete = fetch_batch(&state, &vn_id, &missing, timestamp).await?;
         let order: Vec<String> = reported
             .iter()
             .filter_map(|image| image.id.clone())
             .collect();
         cache::set_order(pool, &order).await?;
-    }
+        cache::get_screenshots(pool, &vn_id).await?
+    };
 
-    let rows = cache::get_screenshots(pool, &vn_id).await?;
-    let mut shots = Vec::with_capacity(rows.len());
-    for row in &rows {
-        match view_for(row, ShotSize::Tile).await {
+    let views = views_for_batch(rows, ShotSize::Tile).await;
+    let mut shots = Vec::with_capacity(views.len());
+    for view in views {
+        match view {
             Some(view) => shots.push(view),
             None => complete = false,
         }
@@ -1143,14 +1130,13 @@ async fn screenshot_view(
     size: ShotSize,
 ) -> CommandResult<ScreenshotView> {
     let pool = state.db().pool();
-    let prefs = queries::load_prefs(pool).await?;
-    let policy = BlurPolicy::from_pref(&prefs.nsfw);
 
-    if let Some(row) = cache::get_screenshots(pool, vn_id)
-        .await?
-        .into_iter()
-        .find(|row| row.image_id == image_id)
-        && let Some(view) = view_for(&row, size).await
+    if let Some(row) = cache::get_screenshot(pool, vn_id, image_id).await?
+        && let Some(view) =
+            tauri::async_runtime::spawn_blocking(move || build_view_sync(&row, size))
+                .await
+                .ok()
+                .flatten()
     {
         return Ok(view);
     }
@@ -1184,7 +1170,6 @@ async fn screenshot_view(
         &store,
         vn_id,
         std::slice::from_ref(&entry),
-        policy,
         now()?,
     )
     .await
@@ -1194,8 +1179,10 @@ async fn screenshot_view(
         .into_iter()
         .next()
         .ok_or_else(|| CommandError::new("not_found", "that screenshot could not be fetched"))?;
-    view_for(&row, size)
+    tauri::async_runtime::spawn_blocking(move || build_view_sync(&row, size))
         .await
+        .ok()
+        .flatten()
         .ok_or_else(|| CommandError::new("image", "that screenshot has no cached file"))
 }
 

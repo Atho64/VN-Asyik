@@ -544,17 +544,20 @@ impl TrackingService {
         }
     }
 
-    /// Current status for the UI.
-    pub async fn status(&self, pool: &SqlitePool) -> TrackingStatus {
+    /// Platform availability without enumerating processes or querying `SQLite`.
+    #[must_use]
+    pub fn capability(&self) -> (bool, Option<String>) {
+        (self.available, self.unavailable_reason.clone())
+    }
+
+    /// Lightweight status snapshot without scanning OS processes or resolving candidates.
+    pub async fn snapshot_status(&self) -> TrackingStatus {
         let snapshot = self.snapshot.read().await.clone();
         let probe_paused = self.probe_breaker_tripped();
         let manual = self
             .manual_state()
             .await
             .filter(|run| snapshot.game_id == Some(run.game_id));
-        // A failing probe must not make the status call itself fail: the UI still
-        // needs to show the phase and any run in progress.
-        let candidates = self.candidates(pool).await.unwrap_or_default();
         TrackingStatus {
             available: self.available,
             unavailable_reason: self.unavailable_reason.clone(),
@@ -585,9 +588,18 @@ impl TrackingService {
                 .map(|run| run.session_id)
                 .or(snapshot.session_id)
                 .map(|id| id.to_string()),
-            candidates,
+            candidates: Vec::new(),
             probe_paused,
         }
+    }
+
+    /// Current status for the UI.
+    pub async fn status(&self, pool: &SqlitePool) -> TrackingStatus {
+        let mut status = self.snapshot_status().await;
+        // A failing probe must not make the status call itself fail: the UI still
+        // needs to show the phase and any run in progress.
+        status.candidates = self.candidates(pool).await.unwrap_or_default();
+        status
     }
 
     /// The session `game_id` is currently being saved as, when a run is open for it.
@@ -618,24 +630,32 @@ impl TrackingService {
         if !self.available {
             return Ok(Vec::new());
         }
-        let processes = self.probe.list_processes()?;
-        let focused_win = self.probe.focused_window().ok().flatten();
+        let probe = Arc::clone(&self.probe);
+        // Use `join!` rather than `try_join!` so a failing OS probe does not
+        // cancel the in-flight SQLite read and discard an in-memory connection.
+        let (matcher_res, probe_res) = tokio::join!(
+            mapping::ExecutableMatcher::load(pool),
+            tokio::task::spawn_blocking(move || {
+                let processes = probe.list_processes()?;
+                let focused_win = probe.focused_window().ok().flatten();
+                Ok::<_, TrackingError>((processes, focused_win))
+            }),
+        );
+        let matcher = matcher_res?;
+        let (processes, focused_win) =
+            probe_res.map_err(|err| TrackingError::Probe(err.to_string()))??;
+        let self_pid = std::process::id();
         let mut out = Vec::new();
         for process in processes {
-            if process.pid == std::process::id() {
+            if process.pid == self_pid {
                 continue;
             }
             let win_title = focused_win
                 .as_ref()
                 .filter(|w| w.pid == process.pid)
                 .map(|w| w.title.as_str());
-            if let Some(mapped) = mapping::game_for_executable_with_title(
-                pool,
-                process.exe_path.as_deref(),
-                &process.exe_name,
-                win_title,
-            )
-            .await?
+            if let Some(mapped) =
+                matcher.match_process(process.exe_path.as_deref(), &process.exe_name, win_title)
             {
                 out.push(ProcessCandidate {
                     pid: process.pid,
@@ -681,9 +701,16 @@ impl TrackingService {
     /// counts toward the trip threshold and is reported once when it trips.
     /// Only the probe read is counted here, so a database error elsewhere in
     /// the poll cannot trip the breaker.
-    fn list_processes_tracked(&self, now: Timestamp) -> Result<Vec<RunningProcess>, TrackingError> {
-        match self.probe.list_processes() {
-            Ok(processes) => {
+    async fn list_processes_tracked_async(
+        &self,
+        now: Timestamp,
+    ) -> Result<Vec<RunningProcess>, TrackingError> {
+        let probe = Arc::clone(&self.probe);
+        let result = tokio::task::spawn_blocking(move || probe.list_processes())
+            .await
+            .map_err(|err| probe::ProbeError::Failed(err.to_string()));
+        match result {
+            Ok(Ok(processes)) => {
                 let resumed = self
                     .probe_breaker
                     .lock()
@@ -694,7 +721,7 @@ impl TrackingService {
                 }
                 Ok(processes)
             }
-            Err(err) => {
+            Ok(Err(err)) | Err(err) => {
                 let tripped = self
                     .probe_breaker
                     .lock()
@@ -944,7 +971,7 @@ impl TrackingService {
         let Some(focused_pid) = self.probe.focused_pid().unwrap_or(None) else {
             return Ok(None);
         };
-        let processes = self.list_processes_tracked(now)?;
+        let processes = self.list_processes_tracked_async(now).await?;
         let Some(process) = processes.iter().find(|p| p.pid == focused_pid) else {
             return Ok(None);
         };
@@ -1203,8 +1230,14 @@ impl TrackingService {
         let focused_pid = self.probe.focused_pid().unwrap_or(None);
         let focused_win = self.probe.focused_window().ok().flatten();
         let binding = self.launched.read().await.clone();
+        let (processes, matcher) =
+            tokio::try_join!(self.list_processes_tracked_async(now), async {
+                mapping::ExecutableMatcher::load(pool)
+                    .await
+                    .map_err(TrackingError::from)
+            })?;
         let mut fallback: Option<(u32, String, String)> = None;
-        for process in self.list_processes_tracked(now)? {
+        for process in processes {
             if process.pid == std::process::id() {
                 continue;
             }
@@ -1212,14 +1245,11 @@ impl TrackingService {
                 .as_ref()
                 .filter(|window| window.pid == process.pid)
                 .map(|window| window.title.as_str());
-            let game_id = match mapping::game_for_executable_with_title(
-                pool,
+            let game_id = match matcher.match_process(
                 process.exe_path.as_deref(),
                 &process.exe_name,
                 win_title,
-            )
-            .await?
-            {
+            ) {
                 Some(mapped) => mapped.game_id,
                 // The launch binding is the only thing that can attribute an
                 // executable no game claims, and only for that exact process.

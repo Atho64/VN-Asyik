@@ -50,10 +50,10 @@ pub struct TrackerCapability {
 /// Report tracking capability.
 #[tauri::command]
 pub async fn tracking_capability(state: State<'_, AppState>) -> CommandResult<TrackerCapability> {
-    let status = state.tracker().status(state.db().pool()).await;
+    let (available, reason) = state.tracker().capability();
     Ok(TrackerCapability {
-        available: status.available,
-        reason: status.unavailable_reason.clone(),
+        available,
+        reason,
         enabled: state.tracker().is_enabled().await,
         mode: state.tracker().mode().await.as_str().to_owned(),
         auto_resume_route: state.tracker().auto_resume_route().await,
@@ -798,10 +798,20 @@ pub async fn tracking_chapter_capability(
     game_id: Option<String>,
 ) -> CommandResult<ChapterCapabilityView> {
     let platform = vn_core::adapter::Platform::current();
+    let platform_ok = vn_core::adapter::ChapterSource::WindowTitle
+        .unavailable_reason(platform)
+        .is_available()
+        || vn_core::adapter::ChapterSource::MemoryScene
+            .unavailable_reason(platform)
+            .is_available();
 
-    let module = match game_id.as_deref() {
-        Some(id) => mapped_executable_name(state.db().pool(), id).await,
-        None => None,
+    let module = if platform_ok {
+        match game_id.as_deref() {
+            Some(id) => mapped_executable_name(state.db().pool(), id).await,
+            None => None,
+        }
+    } else {
+        None
     };
     let engine = module.as_deref().and_then(engine_for_module);
 
@@ -813,15 +823,6 @@ pub async fn tracking_chapter_capability(
             vn_core::adapter::ChapterSource::MemoryScene => "memory_scene".to_owned(),
         })
         .collect();
-
-    // Only the platform is worth blaming when the platform is the obstacle; a
-    // desktop with an unmapped game has a different problem and a different fix.
-    let platform_ok = vn_core::adapter::ChapterSource::WindowTitle
-        .unavailable_reason(platform)
-        .is_available()
-        || vn_core::adapter::ChapterSource::MemoryScene
-            .unavailable_reason(platform)
-            .is_available();
 
     let unavailable_reason = if labels.is_empty() {
         if !platform_ok {
@@ -1039,14 +1040,23 @@ pub async fn tracking_scan_folder(
         .map(|name| name.to_string_lossy().to_string())
         .unwrap_or_default();
 
-    // The walk lives in `vn-core` so its traversal rules are unit-testable; a
-    // too-deep directory must skip only itself, never the sibling folders still
-    // queued behind it.
-    let found = vn_core::scan_rank::walk(&root, depth);
-    let mut candidates = Vec::with_capacity(found.len());
-    for item in vn_core::scan_rank::order_found(&found, &folder_name) {
-        let mapped = mapping::game_for_executable(state.db().pool(), Some(&item.path), &item.name)
-            .await?
+    let (found, matcher) = tokio::try_join!(
+        async {
+            tokio::task::spawn_blocking(move || vn_core::scan_rank::walk(&root, depth))
+                .await
+                .map_err(|err| CommandError::new("internal", err.to_string()))
+        },
+        async {
+            mapping::ExecutableMatcher::load(state.db().pool())
+                .await
+                .map_err(CommandError::from)
+        }
+    )?;
+    let ordered = vn_core::scan_rank::order_found(&found, &folder_name);
+    let mut candidates = Vec::with_capacity(ordered.len());
+    for item in ordered {
+        let mapped = matcher
+            .match_process(Some(&item.path), &item.name, None)
             .map(|entry| entry.game_id);
         candidates.push(ExecutableCandidate {
             path: item.path.clone(),
@@ -1225,7 +1235,7 @@ async fn sync_presence_loop(state: &AppState, now: Timestamp) {
     }
 
     let pool = state.db().pool();
-    let status = state.tracker().status(pool).await;
+    let status = state.tracker().snapshot_status().await;
     let manual = state.tracker().manual_state().await;
     let target = manual
         .as_ref()
@@ -1627,15 +1637,53 @@ pub async fn stats_derived(
 
     let pool = state.db().pool();
 
-    let game_rows = sqlx::query(
-        "SELECT g.status AS status, g.rating AS rating, g.finished_at AS finished_at, \
-                COALESCE((SELECT SUM(ps.counted_ms) FROM play_sessions ps \
-                          WHERE ps.game_id = g.id AND ps.deleted = 0), 0) AS playtime_ms \
-         FROM games g WHERE g.deleted = 0",
-    )
-    .fetch_all(pool)
-    .await
-    .map_err(|err| CommandError::new("db", err.to_string()))?;
+    let (game_rows, session_rows, route_rows) = tokio::try_join!(
+        async {
+            sqlx::query(
+                "SELECT g.status AS status, g.rating AS rating, g.finished_at AS finished_at, \
+                        COALESCE(ps.playtime_ms, 0) AS playtime_ms \
+                 FROM games g \
+                 LEFT JOIN ( \
+                     SELECT game_id, SUM(counted_ms) AS playtime_ms \
+                     FROM play_sessions WHERE deleted = 0 GROUP BY game_id \
+                 ) ps ON ps.game_id = g.id \
+                 WHERE g.deleted = 0",
+            )
+            .fetch_all(pool)
+            .await
+            .map_err(|err| CommandError::new("db", err.to_string()))
+        },
+        async {
+            // Joined to `games`: a hard-deleted game leaves its sessions behind.
+            sqlx::query(
+                "SELECT ps.started_at, ps.counted_ms FROM play_sessions ps \
+                 JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
+                 WHERE ps.deleted = 0",
+            )
+            .fetch_all(pool)
+            .await
+            .map_err(|err| CommandError::new("db", err.to_string()))
+        },
+        async {
+            // Match `wrapped::library_route` and `journey::session_routes`.
+            sqlx::query(
+                "SELECT COALESCE(r.name, cr.name, c.route_name) AS name, \
+                        SUM(ps.counted_ms) AS playtime_ms \
+                 FROM play_sessions ps \
+                 JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
+                 LEFT JOIN routes r ON r.id = ps.route_id AND r.deleted = 0 \
+                 LEFT JOIN chapters c ON c.id = ps.chapter_id AND c.deleted = 0 \
+                 LEFT JOIN routes cr ON cr.id = c.route_id AND cr.deleted = 0 \
+                 WHERE ps.deleted = 0 \
+                   AND COALESCE(r.name, cr.name, c.route_name) IS NOT NULL \
+                   AND TRIM(COALESCE(r.name, cr.name, c.route_name)) <> '' \
+                 GROUP BY COALESCE(r.name, cr.name, c.route_name)",
+            )
+            .fetch_all(pool)
+            .await
+            .map_err(|err| CommandError::new("db", err.to_string()))
+        }
+    )?;
 
     let games: Vec<vn_core::stats::GameSample> = game_rows
         .iter()
@@ -1649,18 +1697,6 @@ pub async fn stats_derived(
         })
         .collect();
 
-    // Joined to `games`: a hard-deleted game leaves its sessions behind, and an
-    // unjoined sum made the stats page report hours of playtime for games that
-    // no longer existed.
-    let session_rows = sqlx::query(
-        "SELECT ps.started_at, ps.counted_ms FROM play_sessions ps \
-         JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
-         WHERE ps.deleted = 0",
-    )
-    .fetch_all(pool)
-    .await
-    .map_err(|err| CommandError::new("db", err.to_string()))?;
-
     let sessions: Vec<vn_core::stats::SessionSample> = session_rows
         .iter()
         .map(|row| vn_core::stats::SessionSample {
@@ -1668,26 +1704,6 @@ pub async fn stats_derived(
             counted_ms: row.get("counted_ms"),
         })
         .collect();
-
-    // Match `wrapped::library_route` and `journey::session_routes`: include route-timed
-    // sessions (`ps.route_id`), chapter-linked routes (`c.route_id`), and legacy chapter
-    // route labels (`c.route_name`), joined to live games (`AGENTS.md` §5).
-    let route_rows = sqlx::query(
-        "SELECT COALESCE(r.name, cr.name, c.route_name) AS name, \
-                SUM(ps.counted_ms) AS playtime_ms \
-         FROM play_sessions ps \
-         JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
-         LEFT JOIN routes r ON r.id = ps.route_id AND r.deleted = 0 \
-         LEFT JOIN chapters c ON c.id = ps.chapter_id AND c.deleted = 0 \
-         LEFT JOIN routes cr ON cr.id = c.route_id AND cr.deleted = 0 \
-         WHERE ps.deleted = 0 \
-           AND COALESCE(r.name, cr.name, c.route_name) IS NOT NULL \
-           AND TRIM(COALESCE(r.name, cr.name, c.route_name)) <> '' \
-         GROUP BY COALESCE(r.name, cr.name, c.route_name)",
-    )
-    .fetch_all(pool)
-    .await
-    .map_err(|err| CommandError::new("db", err.to_string()))?;
 
     let routes: Vec<vn_core::stats::RouteStat> = route_rows
         .iter()

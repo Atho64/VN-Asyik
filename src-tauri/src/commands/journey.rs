@@ -8,9 +8,6 @@ use vn_core::model::{Game, SessionSource};
 use crate::commands::CommandResult;
 use crate::state::AppState;
 
-/// Events per timeline page, matching the session history page size.
-pub const TIMELINE_PAGE: i64 = 50;
-
 /// Keyset cursor of the last event on the loaded page, mirroring the session
 /// history cursor: `(ts, id)` of the last row, so paging is stable while new
 /// events arrive.

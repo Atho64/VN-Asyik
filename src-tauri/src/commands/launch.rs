@@ -139,7 +139,9 @@ pub async fn launch_capability(state: State<'_, AppState>) -> CommandResult<Laun
         // Read only where it is used: on mobile the flag has no meaning and an
         // unconditional read is a dead variable the compiler rightly complains about.
         let disabled = read_setting(pool, LE_DISABLED_KEY).await.is_some();
-        Ok(windows_capability(configured, guid, disabled))
+        tauri::async_runtime::spawn_blocking(move || windows_capability(configured, guid, disabled))
+            .await
+            .map_err(|err| CommandError::new("launch", err.to_string()))
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -194,7 +196,7 @@ pub async fn launch_save_settings(
         )
         .await;
     }
-    launch_capability_for(state).await
+    launch_capability(state).await
 }
 
 /// Capability for this machine.
@@ -248,41 +250,6 @@ fn windows_capability(
         guid,
         profiles,
         note: None,
-    }
-}
-
-async fn launch_capability_for(state: State<'_, AppState>) -> CommandResult<LaunchCapability> {
-    let pool = state.db().pool();
-    let configured = read_setting(pool, LE_DIR_KEY).await;
-    let guid = read_setting(pool, LE_GUID_KEY).await;
-    #[cfg(target_os = "windows")]
-    {
-        let disabled = read_setting(pool, LE_DISABLED_KEY).await.is_some();
-        Ok(windows_capability(configured, guid, disabled))
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        Ok(LaunchCapability {
-            can_launch: cfg!(target_os = "android") || cfg!(target_os = "linux"),
-            emulator: EmulatorState::NotInstalled,
-            emulator_path: None,
-            configured_dir: configured,
-            guid,
-            profiles: Vec::new(),
-            note: if cfg!(target_os = "android") {
-                Some(
-                    "Opens the mapped Android app. Shared runners require selecting the game inside the runner."
-                        .to_owned(),
-                )
-            } else if cfg!(target_os = "linux") {
-                None
-            } else {
-                Some(
-                    "Starting games is available on Windows, Linux, and Android. Locale Emulator is Windows-only."
-                        .to_owned(),
-                )
-            },
-        })
     }
 }
 
@@ -442,7 +409,7 @@ pub async fn launch_game(
     game_id: String,
 ) -> CommandResult<LaunchOutcome> {
     let id = vn_core::ids::EntityId::parse(&game_id)?;
-    let executables = crate::tracking::mapping::list_executables(state.db().pool()).await?;
+    let executables = crate::tracking::mapping::executables_for_game(state.db().pool(), id).await?;
 
     if cfg!(target_os = "android") {
         return launch_android_game(&state, &id.to_string(), &executables).await;

@@ -31,10 +31,6 @@ pub const SCREENSHOT_TILE_WIDTH: u32 = 640;
 /// was being upscaled by the browser and looked worse than the blur.
 pub const SCREENSHOT_FULL_WIDTH: u32 = 1920;
 
-/// Resample width for pre-blurred screenshots (`painted_width / SCREENSHOT_BLUR_WIDTH` px radius).
-/// 128 (~5 px at 640 px) obscures faces and text without reducing the image to an unreadable smear like 48 did.
-pub const SCREENSHOT_BLUR_WIDTH: u32 = 128;
-
 /// Width of the blurred copy intended for the lightbox.
 ///
 /// The lightbox paints at ~1300 px on a desktop, so a 640 px blurred file upscaled
@@ -52,42 +48,11 @@ pub const SCREENSHOT_BLUR_FULL_WIDTH: u32 = 1280;
 /// changing, and change [`needs_rebuild`] to match.
 ///
 /// 3 = tile 640, full up to 1920, tile blur 640, lightbox blur 1280.
-/// 4 = blur radius is 1/24 of the output width, i.e. actually strong.
-pub const CACHE_VERSION: u32 = 4;
-
 /// How many screenshots are cached per VN.
 ///
 /// VNDB caps a VN's screenshot list at around 30 entries; this is a guard against a
 /// pathological response, not a limit the UI should ever hit.
 pub const MAX_SCREENSHOTS: usize = 40;
-
-/// Whether a cached file should be the sharp original or the blurred variant.
-///
-/// This mirrors the app's `show` / `blur` / `hide` preference. `hide` still caches
-/// the blur: the user may switch to `blur` later and must not need a second
-/// download for it, and a hidden tile needs a neutral surface rather than a file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BlurPolicy {
-    /// The user accepted explicit art: cache it sharp.
-    Sharp,
-    /// Cache a pre-blurred copy.
-    Blur,
-}
-
-impl BlurPolicy {
-    /// Map the stored preference string onto a policy.
-    ///
-    /// Anything unrecognised falls back to [`BlurPolicy::Blur`], the same default
-    /// the preference itself uses: an unknown value must not be read as consent.
-    #[must_use]
-    pub fn from_pref(mode: &str) -> Self {
-        if mode == "show" {
-            Self::Sharp
-        } else {
-            Self::Blur
-        }
-    }
-}
 
 /// Errors from the screenshot pipeline.
 #[derive(Debug, thiserror::Error)]
@@ -187,10 +152,12 @@ pub async fn cache_all(
     store: &ScreenshotStore,
     vn_id: &str,
     images: &[crate::vndb::dto::Image],
-    policy: BlurPolicy,
     now: Timestamp,
 ) -> Result<Vec<CachedScreenshot>, ScreenshotError> {
-    store.ensure()?;
+    let ensure_store = store.clone();
+    tokio::task::spawn_blocking(move || ensure_store.ensure())
+        .await
+        .map_err(|err| ScreenshotError::Io(err.to_string()))??;
     let cached_now = cache::get_screenshots(pool, vn_id).await?;
 
     let mut cached = Vec::new();
@@ -198,17 +165,11 @@ pub async fn cache_all(
         let Some(url) = image.url.as_deref().filter(|url| !url.is_empty()) else {
             continue;
         };
-        // An entry with no id still has a URL and is still a real screenshot, so it
-        // must not be skipped. That exact case shipped: `screenshots.id` was added to
-        // the field list after some rows were already cached, and those rows came back
-        // with `"id": null`, which silently produced an empty gallery for a VN the
-        // API reported ten screenshots for.
         let image_id = image
             .id
             .as_deref()
             .filter(|id| !id.is_empty())
             .map_or_else(|| id_from_url(url), str::to_owned);
-        // What the previous run recorded for this image, so a stale file is rebuilt.
         let cached_width = cached_now
             .iter()
             .find(|row| row.image_id == image_id)
@@ -222,16 +183,12 @@ pub async fn cache_all(
                 image_id: &image_id,
                 url,
                 image,
-                policy,
                 cached_width,
                 now,
             },
         )
         .await
         {
-            // A single image failing is expected (a 404 after a database edit, a
-            // dropped connection) and is reported by absence rather than by
-            // aborting the gallery. Only a database failure is fatal.
             Ok(Some(row)) => cached.push(row),
             Ok(None) | Err(ScreenshotError::Network(_) | ScreenshotError::Decode(_)) => {}
             Err(err) => return Err(err),
@@ -310,7 +267,6 @@ struct ShotRequest<'a> {
     image_id: &'a str,
     url: &'a str,
     image: &'a crate::vndb::dto::Image,
-    policy: BlurPolicy,
     /// Width recorded for the files already on disk, when there are any.
     cached_width: Option<u32>,
     now: Timestamp,
@@ -355,7 +311,6 @@ async fn cache_one(
         image_id,
         url,
         image,
-        policy: _policy,
         cached_width,
         now,
     } = request;
@@ -364,38 +319,45 @@ async fn cache_one(
     let blur_path = store.blur_path(image_id);
     let blur_full_path = store.blur_full_path(image_id);
 
-    // Rebuild caches written under an older format or target width so resolution/blur fixes apply cleanly.
-    let needs_work = needs_rebuild(
-        cached_width,
-        &tile_path,
-        &full_path,
-        &blur_path,
-        &blur_full_path,
-    );
+    let needs_work = {
+        let tile = tile_path.clone();
+        let full = full_path.clone();
+        let blur = blur_path.clone();
+        let blur_full = blur_full_path.clone();
+        tokio::task::spawn_blocking(move || {
+            needs_rebuild(cached_width, &tile, &full, &blur, &blur_full)
+        })
+        .await
+        .map_err(|err| ScreenshotError::Io(err.to_string()))?
+    };
 
     let mut written: Option<(u32, u32)> = None;
     if needs_work {
         let bytes = client.fetch_bytes(url).await?;
-        // Remove stale files from older layouts (e.g. `{id}.jpg`) before writing the current set.
-        for path in store.all_paths(image_id) {
-            let _ = std::fs::remove_file(path);
-        }
+        let old_paths = store.all_paths(image_id);
+        let tile_out = tile_path.clone();
+        let full_out = full_path.clone();
+        let blur_out = blur_path.clone();
+        let blur_full_out = blur_full_path.clone();
+        let (tile_w, tile_h) =
+            tokio::task::spawn_blocking(move || -> Result<(u32, u32), ScreenshotError> {
+                for path in old_paths {
+                    let _ = std::fs::remove_file(path);
+                }
+                let decoded = image::load_from_memory(&bytes)
+                    .map_err(|err| ScreenshotError::Decode(err.to_string()))?;
+                let tile = resize_to_width(&decoded, SCREENSHOT_TILE_WIDTH);
+                write_jpeg(&tile, &tile_out)?;
+                let full = resize_to_width(&decoded, SCREENSHOT_FULL_WIDTH);
+                write_jpeg(&full, &full_out)?;
+                write_blur(&decoded, &blur_out, SCREENSHOT_TILE_WIDTH)?;
+                write_blur(&decoded, &blur_full_out, SCREENSHOT_BLUR_FULL_WIDTH)?;
+                Ok((tile.width(), tile.height()))
+            })
+            .await
+            .map_err(|err| ScreenshotError::Io(err.to_string()))??;
 
-        let decoded = image::load_from_memory(&bytes)
-            .map_err(|err| ScreenshotError::Decode(err.to_string()))?;
-
-        // Tile: what the grid paints.
-        let tile = resize_to_width(&decoded, SCREENSHOT_TILE_WIDTH);
-        write_jpeg(&tile, &tile_path)?;
-        // Downscale lightbox output from source resolution while staying well above tile size.
-        let full = resize_to_width(&decoded, SCREENSHOT_FULL_WIDTH);
-        write_jpeg(&full, &full_path)?;
-        // Blurs, at both sizes.
-        write_blur(&decoded, &blur_path, SCREENSHOT_TILE_WIDTH)?;
-        write_blur(&decoded, &blur_full_path, SCREENSHOT_BLUR_FULL_WIDTH)?;
-
-        // Recorded size is the tile's, which is what the staleness check compares.
-        written = Some((tile.width(), tile.height()));
+        written = Some((tile_w, tile_h));
         cache::put_screenshot(
             pool,
             vn_id,
@@ -405,8 +367,8 @@ async fn cache_one(
             Some(&full_path),
             Some(&blur_path),
             Some(&blur_full_path),
-            Some(tile.width()),
-            Some(tile.height()),
+            Some(tile_w),
+            Some(tile_h),
             image.sexual_hundredths(),
             image.violence_hundredths(),
             now,
@@ -553,16 +515,6 @@ mod tests {
         let paths = store.all_paths("sf190");
         let unique: std::collections::HashSet<_> = paths.iter().collect();
         assert_eq!(unique.len(), 4);
-    }
-
-    #[test]
-    fn an_unknown_preference_is_not_read_as_consent() {
-        assert_eq!(BlurPolicy::from_pref("show"), BlurPolicy::Sharp);
-        assert_eq!(BlurPolicy::from_pref("blur"), BlurPolicy::Blur);
-        assert_eq!(BlurPolicy::from_pref("hide"), BlurPolicy::Blur);
-        // Corrupt or future values must not uncensor anything.
-        assert_eq!(BlurPolicy::from_pref(""), BlurPolicy::Blur);
-        assert_eq!(BlurPolicy::from_pref("SHOW"), BlurPolicy::Blur);
     }
 
     #[test]
@@ -765,17 +717,9 @@ mod tests {
             url: None,
             ..crate::vndb::dto::Image::default()
         }];
-        let cached = cache_all(
-            &client,
-            db.pool(),
-            &store,
-            "v1",
-            &images,
-            BlurPolicy::Blur,
-            now(),
-        )
-        .await
-        .expect("no error");
+        let cached = cache_all(&client, db.pool(), &store, "v1", &images, now())
+            .await
+            .expect("no error");
         assert_eq!(cached.len(), 0, "cached should be empty");
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -798,7 +742,6 @@ mod tests {
             &store,
             "v1",
             std::slice::from_ref(&image),
-            BlurPolicy::Blur,
             now(),
         )
         .await

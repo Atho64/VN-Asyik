@@ -68,23 +68,29 @@ pub async fn export_backup(
 
 /// Read every live row into a backup payload (no marker side effects).
 async fn collect_backup(pool: &SqlitePool) -> CommandResult<BackupFile> {
-    let games = queries::list_games(pool).await?;
-
-    let mut routes = Vec::new();
-    let mut chapters = Vec::new();
-    let mut sessions = Vec::new();
-    let mut endings = Vec::new();
-    let mut reading_entries = Vec::new();
-    for game in &games {
-        routes.extend(queries::list_routes(pool, game.meta.id).await?);
-        chapters.extend(queries::list_chapters(pool, game.meta.id).await?);
-        sessions.extend(queries::list_sessions(pool, game.meta.id).await?);
-        endings.extend(queries::list_endings(pool, game.meta.id).await?);
-        reading_entries.extend(crate::db::reading::list_all(pool, game.meta.id).await?);
-    }
-    let global_notes = crate::db::notes::list_all_including_deleted(pool).await?;
-    let reading_goals = crate::db::goals::list_all_including_deleted(pool).await?;
-    let achievement_unlocks = crate::db::achievements::list_all_including_deleted(pool).await?;
+    let (
+        games,
+        routes,
+        chapters,
+        sessions,
+        endings,
+        reading_entries,
+        global_notes,
+        reading_goals,
+        achievement_unlocks,
+        prefs,
+    ) = tokio::try_join!(
+        queries::list_games(pool),
+        queries::list_all_live_routes(pool),
+        queries::list_all_live_chapters(pool),
+        queries::list_all_live_sessions(pool),
+        queries::list_all_live_endings(pool),
+        crate::db::reading::list_all_for_live_games(pool),
+        crate::db::notes::list_all_including_deleted(pool),
+        crate::db::goals::list_all_including_deleted(pool),
+        crate::db::achievements::list_all_including_deleted(pool),
+        queries::load_prefs(pool),
+    )?;
 
     let created_at = Timestamp::now()?;
     Ok(BackupFile {
@@ -103,7 +109,7 @@ async fn collect_backup(pool: &SqlitePool) -> CommandResult<BackupFile> {
         global_notes,
         reading_goals,
         achievement_unlocks,
-        prefs: queries::load_prefs(pool).await?,
+        prefs,
         appearance: super::appearance::load(pool).await,
     })
 }

@@ -305,21 +305,18 @@ async fn preview_card_activity(
     cycle_index: Option<u32>,
     state_cycle_index: Option<u32>,
 ) -> CommandResult<PresenceActivity> {
-    let mut ctx = preview_context(pool, data_dir, game_id, settings).await?;
+    let (mut ctx, loaded_game) =
+        preview_context_with_game(pool, data_dir, game_id, settings).await?;
     ctx.cycle_index = cycle_index.unwrap_or(0);
     ctx.state_cycle_index = state_cycle_index.unwrap_or(0);
     let mut activity = build_activity(settings, &ctx);
-    let Some(gid) = game_id else {
-        return Ok(activity);
-    };
-    let Ok(entity_id) = vn_core::EntityId::parse(gid) else {
-        return Ok(activity);
-    };
-    let Ok(Some(game)) = queries::get_game(pool, entity_id).await else {
+    let Some(game) = loaded_game else {
         return Ok(activity);
     };
 
-    if let Some(icon) = presence::executable_icon::for_game(pool, entity_id, None, settings).await {
+    if let Some(icon) =
+        presence::executable_icon::for_game(pool, game.meta.id, None, settings).await
+    {
         // Preview is local even with hosting off; only the live context uses a public URL.
         activity.small_image = Some(icon.data_url());
         let mut icon_context = ctx.clone();
@@ -343,6 +340,18 @@ async fn preview_card_activity(
     Ok(activity)
 }
 
+#[cfg(test)]
+async fn preview_context(
+    pool: &sqlx::SqlitePool,
+    data_dir: &std::path::Path,
+    game_id: Option<&str>,
+    settings: &PresenceSettings,
+) -> CommandResult<PresenceContext> {
+    Ok(preview_context_with_game(pool, data_dir, game_id, settings)
+        .await?
+        .0)
+}
+
 /// Build the context a preview renders, including the card image.
 ///
 /// Split from the command so the preview can be tested against the same image
@@ -350,18 +359,19 @@ async fn preview_card_activity(
 /// for an image, which is why a custom cover could not be previewed at all and the
 /// Image Host setting appeared to change nothing on the card. The upload cache is
 /// shared, so previewing an image the live card already hosts costs no network.
-async fn preview_context(
+async fn preview_context_with_game(
     pool: &sqlx::SqlitePool,
     data_dir: &std::path::Path,
     game_id: Option<&str>,
     settings: &PresenceSettings,
-) -> CommandResult<PresenceContext> {
+) -> CommandResult<(PresenceContext, Option<vn_core::model::Game>)> {
     // The session is made up, but the clock is real: a hardcoded date would sit
     // still forever and read as a broken tag.
     let (date, time) = match vn_core::clock::Timestamp::now() {
         Ok(now) => crate::presence::local_date_time(now),
         Err(_) => (String::new(), String::new()),
     };
+    let mut loaded_game = None;
     let mut ctx = if let Some(gid) = game_id {
         let entity_id = vn_core::EntityId::parse(gid)
             .map_err(|e| CommandError::new("invalid_id", e.to_string()))?;
@@ -375,14 +385,16 @@ async fn preview_context(
                     None
                 };
                 base.rpc_image = presence::ensure_rpc_image(data_dir, &game, settings).await;
-                PresenceContext {
+                let resolved = PresenceContext {
                     exe_name: "game.exe".to_string(),
                     elapsed_time: "01:23".to_string(),
                     chapter,
                     route: Some("Common Route".to_string()),
                     session_start_epoch: Some(1_700_000_000),
                     ..base
-                }
+                };
+                loaded_game = Some(game);
+                resolved
             }
             // A game row that vanished between the picker opening and the preview
             // is not an error worth a red banner; show the sample instead.
@@ -393,7 +405,7 @@ async fn preview_context(
     };
     ctx.date = date;
     ctx.time = time;
-    Ok(ctx)
+    Ok((ctx, loaded_game))
 }
 
 /// Synthetic preview session without cover URLs (avoids unrequested VNDB CDN loads on settings open; caller fills `date`/`time`).

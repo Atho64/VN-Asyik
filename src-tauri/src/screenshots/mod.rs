@@ -217,7 +217,7 @@ impl std::fmt::Debug for Captured {
 /// # Errors
 /// Fails when the buffer size disagrees with the dimensions, or the encoder
 /// rejects the image.
-pub fn encode_jpeg(frame: &Captured) -> Result<Vec<u8>, ScreenshotError> {
+pub fn encode_jpeg(frame: Captured) -> Result<Vec<u8>, ScreenshotError> {
     let expected = (frame.width as usize)
         .checked_mul(frame.height as usize)
         .and_then(|pixels| pixels.checked_mul(4))
@@ -227,7 +227,7 @@ pub fn encode_jpeg(frame: &Captured) -> Result<Vec<u8>, ScreenshotError> {
             "the frame buffer does not match its dimensions".to_owned(),
         ));
     }
-    let image = image::RgbaImage::from_raw(frame.width, frame.height, frame.rgba.clone())
+    let image = image::RgbaImage::from_raw(frame.width, frame.height, frame.rgba)
         .ok_or_else(|| ScreenshotError::Encode("the frame buffer is not an image".to_owned()))?;
     let decoded = image::DynamicImage::ImageRgba8(image);
     let bounded = if decoded.width() > MAX_EDGE || decoded.height() > MAX_EDGE {
@@ -328,7 +328,10 @@ pub struct ScreenshotRow {
 ///
 /// # Errors
 /// Database failures.
-pub async fn insert(pool: &sqlx::SqlitePool, row: &ScreenshotRow) -> Result<(), sqlx::Error> {
+pub async fn insert<'e, E>(executor: E, row: &ScreenshotRow) -> Result<(), sqlx::Error>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
     sqlx::query(
         "INSERT INTO game_screenshots \
          (id, game_id, relative_path, width, height, captured_at, source, caption, deleted) \
@@ -342,7 +345,7 @@ pub async fn insert(pool: &sqlx::SqlitePool, row: &ScreenshotRow) -> Result<(), 
     .bind(row.captured_at)
     .bind(&row.source)
     .bind(&row.caption)
-    .execute(pool)
+    .execute(executor)
     .await?;
     Ok(())
 }

@@ -158,22 +158,48 @@ pub async fn cache_cover(
     ratings: (Option<i64>, Option<i64>),
     now: Timestamp,
 ) -> Result<CachedImage, ImageError> {
-    store.ensure()?;
+    let ensure_store = store.clone();
+    tokio::task::spawn_blocking(move || ensure_store.ensure())
+        .await
+        .map_err(|err| ImageError::Io(err.to_string()))??;
+
     let cover_path = store.cover_path(vn_id);
     let backdrop_path = store.backdrop_path(vn_id);
 
-    let needs_download = !cover_path.exists();
+    let (needs_download, need_backdrop) = {
+        let cp = cover_path.clone();
+        let bp = backdrop_path.clone();
+        tokio::task::spawn_blocking(move || (!cp.exists(), !bp.exists()))
+            .await
+            .map_err(|err| ImageError::Io(err.to_string()))?
+    };
+
     if needs_download {
         let bytes = client.fetch_bytes(url).await?;
-        std::fs::write(&cover_path, &bytes).map_err(|err| ImageError::Io(err.to_string()))?;
+        let cp = cover_path.clone();
+        tokio::task::spawn_blocking(move || std::fs::write(&cp, &bytes))
+            .await
+            .map_err(|err| ImageError::Io(err.to_string()))?
+            .map_err(|err| ImageError::Io(err.to_string()))?;
     }
 
-    let decoded = image::open(&cover_path).map_err(|err| ImageError::Decode(err.to_string()))?;
-    let (width, height) = (decoded.width(), decoded.height());
-
-    if !backdrop_path.exists() {
-        write_backdrop(&decoded, &backdrop_path)?;
-    }
+    let (width, height) = {
+        let cp = cover_path.clone();
+        let bp = backdrop_path.clone();
+        tokio::task::spawn_blocking(move || -> Result<(u32, u32), ImageError> {
+            if need_backdrop {
+                let decoded =
+                    image::open(&cp).map_err(|err| ImageError::Decode(err.to_string()))?;
+                let dims = (decoded.width(), decoded.height());
+                write_backdrop(&decoded, &bp)?;
+                Ok(dims)
+            } else {
+                image::image_dimensions(&cp).map_err(|err| ImageError::Decode(err.to_string()))
+            }
+        })
+        .await
+        .map_err(|err| ImageError::Io(err.to_string()))??
+    };
 
     cache::put_image(
         pool,

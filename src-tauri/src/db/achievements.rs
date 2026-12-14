@@ -73,108 +73,242 @@ impl TryFrom<AchievementUnlockRow> for AchievementUnlock {
     }
 }
 
+struct SessionAggregates {
+    total_playtime_ms: i64,
+    session_count: i64,
+    first_session_at: Option<Timestamp>,
+    longest_session_ms: i64,
+    max_gap_days: i64,
+    comeback_at: Option<Timestamp>,
+    day_playtime: Vec<(i64, i64)>,
+    night_ms: i64,
+    morning_ms: i64,
+    distinct_session_devices: i64,
+}
+
+struct CollectionAggregates {
+    library_count: i64,
+    wishlist_count: i64,
+    rated_count: i64,
+    perfect_rating_count: i64,
+    finished_count: i64,
+    first_finish_at: Option<Timestamp>,
+    long_finish_count: i64,
+    first_long_finish_at: Option<Timestamp>,
+}
+
+struct RouteEndingAggregates {
+    routes_count: i64,
+    max_route_ms: i64,
+    endings_achieved_total: i64,
+    first_ending_at: Option<Timestamp>,
+    endings_max_per_game: i64,
+    chapters_reached: i64,
+}
+
+struct JournalGoalAggregates {
+    journal_count: i64,
+    first_journal_at: Option<Timestamp>,
+    save_slot_count: i64,
+    journal_days: Vec<i64>,
+    global_note_count: i64,
+    first_global_note_at: Option<Timestamp>,
+    goal_count: i64,
+    first_goal_at: Option<Timestamp>,
+    goal_hit_count: i64,
+}
+
+struct CaptureWalkthroughAggregates {
+    screenshot_count: i64,
+    first_screenshot_at: Option<Timestamp>,
+    caption_count: i64,
+    screenshot_game_count: i64,
+    walkthrough_count: i64,
+    first_walkthrough_at: Option<Timestamp>,
+    guide_checks: i64,
+    manual_translation_count: i64,
+    first_manual_translation_at: Option<Timestamp>,
+}
+
+struct MarkerVndbAggregates {
+    discover_imported_at: Option<Timestamp>,
+    backup_made_at: Option<Timestamp>,
+    studio_count: i64,
+    tag_count: i64,
+}
+
 /// Build the shared aggregates every predicate reads.
 ///
 /// # Errors
 /// Returns [`DbError`] on query failure or corrupt stored rows.
 pub async fn build_input(pool: &SqlitePool) -> Result<AchievementInput, DbError> {
-    let mut input = AchievementInput::default();
-    session_aggregates(pool, &mut input).await?;
-    collection_aggregates(pool, &mut input).await?;
-    route_ending_aggregates(pool, &mut input).await?;
-    journal_goal_aggregates(pool, &mut input).await?;
-    capture_walkthrough_aggregates(pool, &mut input).await?;
-    marker_vndb_aggregates(pool, &mut input).await?;
-    sync_aggregates(pool, &mut input).await?;
-    Ok(input)
+    let (
+        sessions,
+        collection,
+        routes_endings,
+        journals_goals,
+        captures_walkthroughs,
+        markers_vndb,
+        (sync_ok_count, first_sync_ok_at),
+    ) = tokio::try_join!(
+        session_aggregates(pool),
+        collection_aggregates(pool),
+        route_ending_aggregates(pool),
+        journal_goal_aggregates(pool),
+        capture_walkthrough_aggregates(pool),
+        marker_vndb_aggregates(pool),
+        sync_aggregates(pool),
+    )?;
+
+    Ok(AchievementInput {
+        total_playtime_ms: sessions.total_playtime_ms,
+        session_count: sessions.session_count,
+        first_session_at: sessions.first_session_at,
+        longest_session_ms: sessions.longest_session_ms,
+        max_gap_days: sessions.max_gap_days,
+        comeback_at: sessions.comeback_at,
+        day_playtime: sessions.day_playtime,
+        night_ms: sessions.night_ms,
+        morning_ms: sessions.morning_ms,
+        distinct_session_devices: sessions.distinct_session_devices,
+        library_count: collection.library_count,
+        wishlist_count: collection.wishlist_count,
+        rated_count: collection.rated_count,
+        perfect_rating_count: collection.perfect_rating_count,
+        finished_count: collection.finished_count,
+        first_finish_at: collection.first_finish_at,
+        long_finish_count: collection.long_finish_count,
+        first_long_finish_at: collection.first_long_finish_at,
+        routes_count: routes_endings.routes_count,
+        max_route_ms: routes_endings.max_route_ms,
+        endings_achieved_total: routes_endings.endings_achieved_total,
+        first_ending_at: routes_endings.first_ending_at,
+        endings_max_per_game: routes_endings.endings_max_per_game,
+        chapters_reached: routes_endings.chapters_reached,
+        journal_count: journals_goals.journal_count,
+        first_journal_at: journals_goals.first_journal_at,
+        save_slot_count: journals_goals.save_slot_count,
+        journal_days: journals_goals.journal_days,
+        global_note_count: journals_goals.global_note_count,
+        first_global_note_at: journals_goals.first_global_note_at,
+        goal_count: journals_goals.goal_count,
+        first_goal_at: journals_goals.first_goal_at,
+        goal_hit_count: journals_goals.goal_hit_count,
+        screenshot_count: captures_walkthroughs.screenshot_count,
+        first_screenshot_at: captures_walkthroughs.first_screenshot_at,
+        caption_count: captures_walkthroughs.caption_count,
+        screenshot_game_count: captures_walkthroughs.screenshot_game_count,
+        walkthrough_count: captures_walkthroughs.walkthrough_count,
+        first_walkthrough_at: captures_walkthroughs.first_walkthrough_at,
+        guide_checks: captures_walkthroughs.guide_checks,
+        manual_translation_count: captures_walkthroughs.manual_translation_count,
+        first_manual_translation_at: captures_walkthroughs.first_manual_translation_at,
+        discover_imported_at: markers_vndb.discover_imported_at,
+        backup_made_at: markers_vndb.backup_made_at,
+        studio_count: markers_vndb.studio_count,
+        tag_count: markers_vndb.tag_count,
+        sync_ok_count,
+        first_sync_ok_at,
+    })
 }
 
 /// Counted-session totals, gaps, local-day buckets and time-of-day windows.
-async fn session_aggregates(
-    pool: &SqlitePool,
-    input: &mut AchievementInput,
-) -> Result<(), DbError> {
+async fn session_aggregates(pool: &SqlitePool) -> Result<SessionAggregates, DbError> {
     // All-time counted playtime including manual corrections, floored per game
     // (the same definition the all-time reading goal uses).
-    input.total_playtime_ms = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(MAX(0, COALESCE(s.ms, 0) + g.manual_playtime_ms)), 0) \
-         FROM games g \
-         LEFT JOIN ( \
-             SELECT game_id, SUM(counted_ms) AS ms \
-             FROM play_sessions \
-             WHERE deleted = 0 AND counted_ms > 0 \
-             GROUP BY game_id \
-         ) s ON s.game_id = g.id \
-         WHERE g.deleted = 0",
-    )
-    .fetch_one(pool)
-    .await?;
+    let total_q = async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT COALESCE(SUM(MAX(0, COALESCE(s.ms, 0) + g.manual_playtime_ms)), 0) \
+             FROM games g \
+             LEFT JOIN ( \
+                 SELECT game_id, SUM(counted_ms) AS ms \
+                 FROM play_sessions \
+                 WHERE deleted = 0 AND counted_ms > 0 \
+                 GROUP BY game_id \
+             ) s ON s.game_id = g.id \
+             WHERE g.deleted = 0",
+        )
+        .fetch_one(pool)
+        .await
+        .map_err(DbError::from)
+    };
 
-    // Counted-session stats over live games.
-    let (session_count, first_session, longest_session): (i64, Option<i64>, i64) = sqlx::query_as(
-        "SELECT COUNT(*), MIN(s.started_at), COALESCE(MAX(s.counted_ms), 0) \
-         FROM play_sessions s JOIN games g ON g.id = s.game_id AND g.deleted = 0 \
-         WHERE s.deleted = 0 AND s.counted_ms > 0",
-    )
-    .fetch_one(pool)
-    .await?;
-    input.session_count = session_count;
-    input.first_session_at = first_session.map(Timestamp::from_millis);
-    input.longest_session_ms = longest_session;
+    // Counted-session stats, night (00:00-04:00) / morning (05:00-08:00) windows,
+    // and distinct device count in one scan over live games.
+    let summary_q = async {
+        sqlx::query_as::<_, (i64, Option<i64>, i64, i64, i64, i64)>(
+            "SELECT COUNT(*), \
+                    MIN(started_at), \
+                    COALESCE(MAX(counted_ms), 0), \
+                    COALESCE(SUM(CASE WHEN h < 4 THEN counted_ms ELSE 0 END), 0), \
+                    COALESCE(SUM(CASE WHEN h >= 5 AND h < 8 THEN counted_ms ELSE 0 END), 0), \
+                    COUNT(DISTINCT device_id) \
+             FROM ( \
+                 SELECT s.started_at AS started_at, \
+                        s.counted_ms AS counted_ms, \
+                        s.device_id AS device_id, \
+                        CAST(strftime('%H', s.started_at / 1000, 'unixepoch', 'localtime') AS INTEGER) AS h \
+                 FROM play_sessions s JOIN games g ON g.id = s.game_id AND g.deleted = 0 \
+                 WHERE s.deleted = 0 AND s.counted_ms > 0 \
+             )",
+        )
+        .fetch_one(pool)
+        .await
+        .map_err(DbError::from)
+    };
 
     // Comeback: largest gap between consecutive counted sessions (previous
     // ended_at to next started_at) and the first return after a >= 30 day gap.
-    let (max_gap_ms, comeback_at): (i64, Option<i64>) = sqlx::query_as(
-        "SELECT COALESCE(MAX(gap_ms), 0), \
-                MIN(CASE WHEN gap_ms >= ? THEN started_at END) \
-         FROM ( \
-             SELECT s.started_at AS started_at, \
-                    s.started_at - LAG(s.ended_at) OVER (ORDER BY s.started_at, s.id) AS gap_ms \
-             FROM play_sessions s JOIN games g ON g.id = s.game_id AND g.deleted = 0 \
-             WHERE s.deleted = 0 AND s.counted_ms > 0 \
-         )",
-    )
-    .bind(COMEBACK_GAP_MS)
-    .fetch_one(pool)
-    .await?;
-    input.max_gap_days = (max_gap_ms / 86_400_000).max(0);
-    input.comeback_at = comeback_at.map(Timestamp::from_millis);
+    let comeback_q = async {
+        sqlx::query_as::<_, (i64, Option<i64>)>(
+            "SELECT COALESCE(MAX(gap_ms), 0), \
+                    MIN(CASE WHEN gap_ms >= ? THEN started_at END) \
+             FROM ( \
+                 SELECT s.started_at AS started_at, \
+                        s.started_at - LAG(s.ended_at) OVER (ORDER BY s.started_at, s.id) AS gap_ms \
+                 FROM play_sessions s JOIN games g ON g.id = s.game_id AND g.deleted = 0 \
+                 WHERE s.deleted = 0 AND s.counted_ms > 0 \
+             )",
+        )
+        .bind(COMEBACK_GAP_MS)
+        .fetch_one(pool)
+        .await
+        .map_err(DbError::from)
+    };
 
     // Local-day buckets: the exact definition the Stats heatmap uses.
-    input.day_playtime = queries::playtime_by_day(pool).await?;
+    let day_q = queries::playtime_by_day(pool);
 
-    // Night (00:00-04:00) and morning (05:00-08:00) windows, attributed by the
-    // session's local start hour, consistent with the daily bucket rule.
-    let (night_ms, morning_ms): (i64, i64) = sqlx::query_as(
-        "SELECT COALESCE(SUM(CASE WHEN h < 4 THEN counted_ms ELSE 0 END), 0), \
-                COALESCE(SUM(CASE WHEN h >= 5 AND h < 8 THEN counted_ms ELSE 0 END), 0) \
-         FROM ( \
-             SELECT s.counted_ms AS counted_ms, \
-                    CAST(strftime('%H', s.started_at / 1000, 'unixepoch', 'localtime') AS INTEGER) AS h \
-             FROM play_sessions s JOIN games g ON g.id = s.game_id AND g.deleted = 0 \
-             WHERE s.deleted = 0 AND s.counted_ms > 0 \
-         )",
-    )
-    .fetch_one(pool)
-    .await?;
-    input.night_ms = night_ms;
-    input.morning_ms = morning_ms;
+    let (
+        total_playtime_ms,
+        (
+            session_count,
+            first_session,
+            longest_session_ms,
+            night_ms,
+            morning_ms,
+            distinct_session_devices,
+        ),
+        (max_gap_ms, comeback_at),
+        day_playtime,
+    ) = tokio::try_join!(total_q, summary_q, comeback_q, day_q)?;
 
-    input.distinct_session_devices = sqlx::query_scalar(
-        "SELECT COUNT(DISTINCT s.device_id) \
-         FROM play_sessions s JOIN games g ON g.id = s.game_id AND g.deleted = 0 \
-         WHERE s.deleted = 0 AND s.counted_ms > 0",
-    )
-    .fetch_one(pool)
-    .await?;
-    Ok(())
+    Ok(SessionAggregates {
+        total_playtime_ms,
+        session_count,
+        first_session_at: first_session.map(Timestamp::from_millis),
+        longest_session_ms,
+        max_gap_days: (max_gap_ms / 86_400_000).max(0),
+        comeback_at: comeback_at.map(Timestamp::from_millis),
+        day_playtime,
+        night_ms,
+        morning_ms,
+        distinct_session_devices,
+    })
 }
 
 /// Collection counts, ratings and finish timestamps.
-async fn collection_aggregates(
-    pool: &SqlitePool,
-    input: &mut AchievementInput,
-) -> Result<(), DbError> {
+async fn collection_aggregates(pool: &SqlitePool) -> Result<CollectionAggregates, DbError> {
     // The finish timestamp has one SQL definition shared with the timeline,
     // year review and goals.
     let finish_ts = finish_ts_sql("g2");
@@ -206,34 +340,31 @@ async fn collection_aggregates(
         )))
         .fetch_one(pool)
         .await?;
-    input.library_count = library_count;
-    input.wishlist_count = wishlist_count;
-    input.rated_count = rated_count;
-    input.perfect_rating_count = perfect_rating_count;
-    input.finished_count = finished_count;
-    input.first_finish_at = first_finish.map(Timestamp::from_millis);
-    input.long_finish_count = long_finish_count;
-    input.first_long_finish_at = first_long_finish.map(Timestamp::from_millis);
-    Ok(())
+    Ok(CollectionAggregates {
+        library_count,
+        wishlist_count,
+        rated_count,
+        perfect_rating_count,
+        finished_count,
+        first_finish_at: first_finish.map(Timestamp::from_millis),
+        long_finish_count,
+        first_long_finish_at: first_long_finish.map(Timestamp::from_millis),
+    })
 }
 
 /// Routes, per-route playtime, endings and reached chapters.
-async fn route_ending_aggregates(
-    pool: &SqlitePool,
-    input: &mut AchievementInput,
-) -> Result<(), DbError> {
-    input.routes_count = sqlx::query_scalar(
+async fn route_ending_aggregates(pool: &SqlitePool) -> Result<RouteEndingAggregates, DbError> {
+    let routes_q = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM routes r \
          JOIN games g ON g.id = r.game_id AND g.deleted = 0 \
          WHERE r.deleted = 0",
     )
-    .fetch_one(pool)
-    .await?;
+    .fetch_one(pool);
 
     // Counted time per route: a session attributes to its own route_id, or to
     // its chapter's route when only a chapter was recorded. Routes and their
     // games must both be live.
-    input.max_route_ms = sqlx::query_scalar(
+    let max_route_q = sqlx::query_scalar::<_, i64>(
         "SELECT COALESCE(MAX(total_ms), 0) \
          FROM ( \
              SELECT COALESCE(SUM(sr.counted_ms), 0) AS total_ms \
@@ -249,173 +380,190 @@ async fn route_ending_aggregates(
              GROUP BY sr.route_id \
          )",
     )
-    .fetch_one(pool)
-    .await?;
+    .fetch_one(pool);
 
-    let (endings_total, first_ending): (i64, Option<i64>) = sqlx::query_as(
+    let endings_q = sqlx::query_as::<_, (i64, Option<i64>)>(
         "SELECT COUNT(*), MIN(e.achieved_at) \
          FROM endings e JOIN games g ON g.id = e.game_id AND g.deleted = 0 \
-         WHERE e.deleted = 0 AND e.achieved = 1",
+         WHERE e.deleted = 0 AND e.achieved = 1 \
+         GROUP BY e.game_id",
     )
-    .fetch_one(pool)
-    .await?;
-    input.endings_achieved_total = endings_total;
-    input.first_ending_at = first_ending.map(Timestamp::from_millis);
+    .fetch_all(pool);
 
-    input.endings_max_per_game = sqlx::query_scalar(
-        "SELECT COALESCE(MAX(cnt), 0) \
-         FROM ( \
-             SELECT COUNT(*) AS cnt \
-             FROM endings e JOIN games g ON g.id = e.game_id AND g.deleted = 0 \
-             WHERE e.deleted = 0 AND e.achieved = 1 \
-             GROUP BY e.game_id \
-         )",
-    )
-    .fetch_one(pool)
-    .await?;
-
-    input.chapters_reached = sqlx::query_scalar(
+    let chapters_q = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM chapters c \
          JOIN games g ON g.id = c.game_id AND g.deleted = 0 \
          WHERE c.deleted = 0 AND c.reached = 1",
     )
-    .fetch_one(pool)
-    .await?;
-    Ok(())
+    .fetch_one(pool);
+
+    let (routes_count, max_route_ms, ending_groups, chapters_reached) =
+        tokio::try_join!(routes_q, max_route_q, endings_q, chapters_q)?;
+
+    let mut endings_achieved_total: i64 = 0;
+    let mut endings_max_per_game: i64 = 0;
+    let mut first_ending: Option<i64> = None;
+    for (cnt, min_ts) in ending_groups {
+        endings_achieved_total += cnt;
+        endings_max_per_game = endings_max_per_game.max(cnt);
+        if let Some(ts) = min_ts {
+            first_ending = Some(first_ending.map_or(ts, |cur| cur.min(ts)));
+        }
+    }
+
+    Ok(RouteEndingAggregates {
+        routes_count,
+        max_route_ms,
+        endings_achieved_total,
+        first_ending_at: first_ending.map(Timestamp::from_millis),
+        endings_max_per_game,
+        chapters_reached,
+    })
 }
 
 /// Journal entries, global notes and reading goals.
-async fn journal_goal_aggregates(
-    pool: &SqlitePool,
-    input: &mut AchievementInput,
-) -> Result<(), DbError> {
-    let (journal_count, first_journal, save_slot_count): (i64, Option<i64>, i64) = sqlx::query_as(
-        "SELECT COUNT(*), MIN(e.created_at), \
-                COALESCE(SUM(CASE WHEN trim(e.save_slot, char(9, 10, 13, 32)) <> '' THEN 1 ELSE 0 END), 0) \
-         FROM reading_entries e JOIN games g ON g.id = e.game_id AND g.deleted = 0 \
-         WHERE e.deleted = 0",
-    )
-    .fetch_one(pool)
-    .await?;
-    input.journal_count = journal_count;
-    input.first_journal_at = first_journal.map(Timestamp::from_millis);
-    input.save_slot_count = save_slot_count;
+async fn journal_goal_aggregates(pool: &SqlitePool) -> Result<JournalGoalAggregates, DbError> {
+    let journal_q = async {
+        sqlx::query_as::<_, (i64, Option<i64>, i64)>(
+            "SELECT COUNT(*), MIN(e.created_at), \
+                    COALESCE(SUM(CASE WHEN trim(e.save_slot, char(9, 10, 13, 32)) <> '' THEN 1 ELSE 0 END), 0) \
+             FROM reading_entries e JOIN games g ON g.id = e.game_id AND g.deleted = 0 \
+             WHERE e.deleted = 0",
+        )
+        .fetch_one(pool)
+        .await
+        .map_err(DbError::from)
+    };
 
-    let journal_days: Vec<(i64,)> = sqlx::query_as(
-        "SELECT DISTINCT CAST(strftime('%s', e.created_at / 1000, 'unixepoch', 'localtime', 'start of day') AS INTEGER) / 86400 \
-         FROM reading_entries e JOIN games g ON g.id = e.game_id AND g.deleted = 0 \
-         WHERE e.deleted = 0 ORDER BY 1 ASC",
-    )
-    .fetch_all(pool)
-    .await?;
-    input.journal_days = journal_days.into_iter().map(|(day,)| day).collect();
+    let journal_days_q = async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT DISTINCT CAST(strftime('%s', e.created_at / 1000, 'unixepoch', 'localtime', 'start of day') AS INTEGER) / 86400 \
+             FROM reading_entries e JOIN games g ON g.id = e.game_id AND g.deleted = 0 \
+             WHERE e.deleted = 0 ORDER BY 1 ASC",
+        )
+        .fetch_all(pool)
+        .await
+        .map_err(DbError::from)
+    };
 
-    let (global_note_count, first_global_note): (i64, Option<i64>) =
-        sqlx::query_as("SELECT COUNT(*), MIN(created_at) FROM global_notes WHERE deleted = 0")
-            .fetch_one(pool)
-            .await?;
-    input.global_note_count = global_note_count;
-    input.first_global_note_at = first_global_note.map(Timestamp::from_millis);
+    let global_note_q = async {
+        sqlx::query_as::<_, (i64, Option<i64>)>(
+            "SELECT COUNT(*), MIN(created_at) FROM global_notes WHERE deleted = 0",
+        )
+        .fetch_one(pool)
+        .await
+        .map_err(DbError::from)
+    };
 
-    let (goal_count, first_goal): (i64, Option<i64>) =
-        sqlx::query_as("SELECT COUNT(*), MIN(created_at) FROM reading_goals WHERE deleted = 0")
-            .fetch_one(pool)
-            .await?;
-    input.goal_count = goal_count;
-    input.first_goal_at = first_goal.map(Timestamp::from_millis);
-    input.goal_hit_count = crate::db::goals::automatic_goal_hits(pool).await?;
-    Ok(())
+    let goal_q = async {
+        sqlx::query_as::<_, (i64, Option<i64>)>(
+            "SELECT COUNT(*), MIN(created_at) FROM reading_goals WHERE deleted = 0",
+        )
+        .fetch_one(pool)
+        .await
+        .map_err(DbError::from)
+    };
+
+    let goal_hits_q = crate::db::goals::automatic_goal_hits(pool);
+
+    let (
+        (journal_count, first_journal, save_slot_count),
+        journal_days,
+        (global_note_count, first_global_note),
+        (goal_count, first_goal),
+        goal_hit_count,
+    ) = tokio::try_join!(
+        journal_q,
+        journal_days_q,
+        global_note_q,
+        goal_q,
+        goal_hits_q
+    )?;
+
+    Ok(JournalGoalAggregates {
+        journal_count,
+        first_journal_at: first_journal.map(Timestamp::from_millis),
+        save_slot_count,
+        journal_days,
+        global_note_count,
+        first_global_note_at: first_global_note.map(Timestamp::from_millis),
+        goal_count,
+        first_goal_at: first_goal.map(Timestamp::from_millis),
+        goal_hit_count,
+    })
 }
 
 /// Game screenshots and walkthrough activity.
 async fn capture_walkthrough_aggregates(
     pool: &SqlitePool,
-    input: &mut AchievementInput,
-) -> Result<(), DbError> {
-    let (screenshot_count, first_screenshot, caption_count, screenshot_game_count): (
-        i64,
-        Option<i64>,
-        i64,
-        i64,
-    ) = sqlx::query_as(
+) -> Result<CaptureWalkthroughAggregates, DbError> {
+    let screenshot_q = sqlx::query_as::<_, (i64, Option<i64>, i64, i64)>(
         "SELECT COUNT(*), MIN(s.captured_at), \
                 COALESCE(SUM(CASE WHEN trim(s.caption, char(9, 10, 13, 32)) <> '' THEN 1 ELSE 0 END), 0), \
                 COUNT(DISTINCT s.game_id) \
          FROM game_screenshots s JOIN games g ON g.id = s.game_id AND g.deleted = 0 \
          WHERE s.deleted = 0",
     )
-    .fetch_one(pool)
-    .await?;
-    input.screenshot_count = screenshot_count;
-    input.first_screenshot_at = first_screenshot.map(Timestamp::from_millis);
-    input.caption_count = caption_count;
-    input.screenshot_game_count = screenshot_game_count;
+    .fetch_one(pool);
 
-    let (walkthrough_count, first_walkthrough): (i64, Option<i64>) = sqlx::query_as(
-        "SELECT COUNT(*), MIN(w.created_at) \
+    let walkthrough_q = sqlx::query_as::<_, (Option<i64>, String)>(
+        "SELECT w.created_at, w.checked_items_json \
          FROM game_walkthroughs w JOIN games g ON g.id = w.game_id AND g.deleted = 0",
     )
-    .fetch_one(pool)
-    .await?;
-    input.walkthrough_count = walkthrough_count;
-    input.first_walkthrough_at = first_walkthrough.map(Timestamp::from_millis);
-
-    // Accumulated checked guide steps; malformed JSON degrades to empty.
-    let checked_rows: Vec<(String,)> = sqlx::query_as(
-        "SELECT w.checked_items_json \
-         FROM game_walkthroughs w JOIN games g ON g.id = w.game_id AND g.deleted = 0",
-    )
-    .fetch_all(pool)
-    .await?;
-    let mut guide_checks: i64 = 0;
-    for (json,) in checked_rows {
-        let items: Vec<String> = serde_json::from_str(&json).unwrap_or_default();
-        guide_checks = guide_checks.saturating_add(i64::try_from(items.len()).unwrap_or(0));
-    }
-    input.guide_checks = guide_checks;
+    .fetch_all(pool);
 
     // Manual translations are stored with provider 'manual' (the view keys
     // manual_en/manual_id combine provider and target language).
-    let (manual_translation_count, first_manual_translation): (i64, Option<i64>) = sqlx::query_as(
+    let manual_q = sqlx::query_as::<_, (i64, Option<i64>)>(
         "SELECT COUNT(*), MIN(t.updated_at) \
          FROM walkthrough_translations t JOIN games g ON g.id = t.game_id AND g.deleted = 0 \
          WHERE t.provider = 'manual'",
     )
-    .fetch_one(pool)
-    .await?;
-    input.manual_translation_count = manual_translation_count;
-    input.first_manual_translation_at = first_manual_translation.map(Timestamp::from_millis);
-    Ok(())
+    .fetch_one(pool);
+
+    let (
+        (screenshot_count, first_screenshot, caption_count, screenshot_game_count),
+        walkthrough_rows,
+        (manual_translation_count, first_manual_translation),
+    ) = tokio::try_join!(screenshot_q, walkthrough_q, manual_q)?;
+
+    let walkthrough_count = i64::try_from(walkthrough_rows.len()).unwrap_or(i64::MAX);
+    let mut first_walkthrough: Option<i64> = None;
+    let mut guide_checks: i64 = 0;
+    for (created_at, json) in walkthrough_rows {
+        if let Some(ts) = created_at {
+            first_walkthrough = Some(first_walkthrough.map_or(ts, |cur| cur.min(ts)));
+        }
+        // Accumulated checked guide steps; malformed JSON degrades to empty.
+        let items: Vec<String> = serde_json::from_str(&json).unwrap_or_default();
+        guide_checks = guide_checks.saturating_add(i64::try_from(items.len()).unwrap_or(0));
+    }
+
+    Ok(CaptureWalkthroughAggregates {
+        screenshot_count,
+        first_screenshot_at: first_screenshot.map(Timestamp::from_millis),
+        caption_count,
+        screenshot_game_count,
+        walkthrough_count,
+        first_walkthrough_at: first_walkthrough.map(Timestamp::from_millis),
+        guide_checks,
+        manual_translation_count,
+        first_manual_translation_at: first_manual_translation.map(Timestamp::from_millis),
+    })
 }
 
 /// Event markers and VNDB studio/tag breadth across played games.
-async fn marker_vndb_aggregates(
-    pool: &SqlitePool,
-    input: &mut AchievementInput,
-) -> Result<(), DbError> {
+async fn marker_vndb_aggregates(pool: &SqlitePool) -> Result<MarkerVndbAggregates, DbError> {
     // Event markers written by the export/import commands.
-    let markers: Vec<(String, String)> = sqlx::query_as(
+    let markers_q = sqlx::query_as::<_, (String, String)>(
         "SELECT key, value FROM local_prefs \
          WHERE key IN ('achievements.discoverImported', 'achievements.backupMade')",
     )
-    .fetch_all(pool)
-    .await?;
-    for (key, value) in markers {
-        let Ok(ms) = value.parse::<i64>() else {
-            continue;
-        };
-        match key.as_str() {
-            "achievements.discoverImported" => {
-                input.discover_imported_at = Some(Timestamp::from_millis(ms));
-            }
-            "achievements.backupMade" => input.backup_made_at = Some(Timestamp::from_millis(ms)),
-            _ => {}
-        }
-    }
+    .fetch_all(pool);
 
     // Studios and tags across played games (a counted session is the evidence
     // of play). Cached VNDB JSON degrades to empty when missing or malformed.
-    let detail_rows: Vec<(Option<String>, Option<String>)> = sqlx::query_as(
+    let detail_rows_q = sqlx::query_as::<_, (Option<String>, Option<String>)>(
         "SELECT d.developers_json, d.tags_json \
          FROM games g LEFT JOIN vndb_details d ON d.vn_id = g.vndb_id \
          WHERE g.deleted = 0 \
@@ -424,8 +572,25 @@ async fn marker_vndb_aggregates(
                WHERE s.game_id = g.id AND s.deleted = 0 AND s.counted_ms > 0 \
            )",
     )
-    .fetch_all(pool)
-    .await?;
+    .fetch_all(pool);
+
+    let (markers, detail_rows) = tokio::try_join!(markers_q, detail_rows_q)?;
+
+    let mut discover_imported_at = None;
+    let mut backup_made_at = None;
+    for (key, value) in markers {
+        let Ok(ms) = value.parse::<i64>() else {
+            continue;
+        };
+        match key.as_str() {
+            "achievements.discoverImported" => {
+                discover_imported_at = Some(Timestamp::from_millis(ms));
+            }
+            "achievements.backupMade" => backup_made_at = Some(Timestamp::from_millis(ms)),
+            _ => {}
+        }
+    }
+
     let mut studios: HashSet<String> = HashSet::new();
     let mut tags: HashSet<String> = HashSet::new();
     for (developers_json, tags_json) in detail_rows {
@@ -453,20 +618,22 @@ async fn marker_vndb_aggregates(
             }
         }
     }
-    input.studio_count = i64::try_from(studios.len()).unwrap_or(i64::MAX);
-    input.tag_count = i64::try_from(tags.len()).unwrap_or(i64::MAX);
-    Ok(())
+
+    Ok(MarkerVndbAggregates {
+        discover_imported_at,
+        backup_made_at,
+        studio_count: i64::try_from(studios.len()).unwrap_or(i64::MAX),
+        tag_count: i64::try_from(tags.len()).unwrap_or(i64::MAX),
+    })
 }
 
 /// Successful folder-sync runs.
-async fn sync_aggregates(pool: &SqlitePool, input: &mut AchievementInput) -> Result<(), DbError> {
+async fn sync_aggregates(pool: &SqlitePool) -> Result<(i64, Option<Timestamp>), DbError> {
     let (sync_ok_count, first_sync_ok): (i64, Option<i64>) =
         sqlx::query_as("SELECT COUNT(*), MIN(finished_at) FROM sync_runs WHERE outcome = 'ok'")
             .fetch_one(pool)
             .await?;
-    input.sync_ok_count = sync_ok_count;
-    input.first_sync_ok_at = first_sync_ok.map(Timestamp::from_millis);
-    Ok(())
+    Ok((sync_ok_count, first_sync_ok.map(Timestamp::from_millis)))
 }
 
 /// Live unlock rows keyed by slug.

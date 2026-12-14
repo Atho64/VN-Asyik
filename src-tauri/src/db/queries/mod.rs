@@ -7,7 +7,7 @@ use sqlx::{Executor, Sqlite, SqlitePool};
 use vn_core::clock::Timestamp;
 use vn_core::ids::{DeviceId, EntityId};
 use vn_core::library::{StatusBreakdown, StatusRowTotal};
-use vn_core::model::{Chapter, Ending, Game, GameStatus, PlaySession, Route, SessionSource};
+use vn_core::model::{Chapter, Ending, Game, GameStatus, PlaySession, Route};
 
 use crate::db::models::{ChapterRow, EndingRow, GameRow, PrefsSnapshot, RouteRow, SessionRow};
 use crate::db::pool::DbError;
@@ -281,6 +281,25 @@ where
         .map_err(|err| corrupt(&err))
 }
 
+/// Every route joined to an existing game row, including tombstones, for sync.
+pub async fn list_all_routes_including_deleted<'e, E>(executor: E) -> Result<Vec<Route>, DbError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
+    let rows: Vec<RouteRow> = sqlx::query_as(
+        "SELECT r.id, r.game_id, r.name, r.sort_order, r.origin, r.merged_into, \
+                r.updated_at, r.device_id, r.deleted \
+         FROM routes r JOIN games g ON g.id = r.game_id \
+         ORDER BY r.game_id, r.name ASC",
+    )
+    .fetch_all(executor)
+    .await?;
+    rows.into_iter()
+        .map(Route::try_from)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|err| corrupt(&err))
+}
+
 /// Every ending for a game, including tombstoned ones, for sync.
 pub async fn list_endings_including_deleted<'e, E>(
     executor: E,
@@ -294,6 +313,41 @@ where
     )
     .bind(game_id.to_string())
     .fetch_all(executor)
+    .await?;
+    rows.into_iter()
+        .map(Ending::try_from)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|err| corrupt(&err))
+}
+
+/// Every ending joined to an existing game row, including tombstones, for sync.
+pub async fn list_all_endings_including_deleted<'e, E>(executor: E) -> Result<Vec<Ending>, DbError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
+    let rows: Vec<EndingRow> = sqlx::query_as(
+        "SELECT e.id, e.game_id, e.name, e.route, e.achieved, e.achieved_at, \
+                e.updated_at, e.device_id, e.deleted, e.route_id \
+         FROM endings e JOIN games g ON g.id = e.game_id \
+         ORDER BY e.game_id, e.name ASC",
+    )
+    .fetch_all(executor)
+    .await?;
+    rows.into_iter()
+        .map(Ending::try_from)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|err| corrupt(&err))
+}
+
+/// Every live ending of every live game, for backups.
+pub async fn list_all_live_endings(pool: &SqlitePool) -> Result<Vec<Ending>, DbError> {
+    let rows: Vec<EndingRow> = sqlx::query_as(
+        "SELECT e.id, e.game_id, e.name, e.route, e.achieved, e.achieved_at, \
+                e.updated_at, e.device_id, e.deleted, e.route_id \
+         FROM endings e JOIN games g ON g.id = e.game_id AND g.deleted = 0 \
+         WHERE e.deleted = 0 ORDER BY e.game_id, e.name ASC",
+    )
+    .fetch_all(pool)
     .await?;
     rows.into_iter()
         .map(Ending::try_from)
@@ -593,17 +647,6 @@ pub async fn ensure_device_id(pool: &SqlitePool) -> Result<DeviceId, DbError> {
     DeviceId::parse(&id).map_err(|err| corrupt(&err))
 }
 
-/// Sources used by a game, for the "how was this tracked" hint.
-pub async fn session_sources(pool: &SqlitePool) -> Result<Vec<SessionSource>, DbError> {
-    let rows: Vec<(String,)> = sqlx::query_as("SELECT DISTINCT source FROM play_sessions")
-        .fetch_all(pool)
-        .await?;
-    Ok(rows
-        .into_iter()
-        .filter_map(|(source,)| SessionSource::parse(&source).ok())
-        .collect())
-}
-
 #[cfg(test)]
 mod tests;
 
@@ -639,6 +682,45 @@ where
     )
     .bind(game_id.to_string())
     .fetch_all(executor)
+    .await?;
+    rows.into_iter()
+        .map(Chapter::try_from)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|err| corrupt(&err))
+}
+
+/// Every chapter joined to an existing game row, including tombstones, for sync.
+pub async fn list_all_chapters_including_deleted<'e, E>(
+    executor: E,
+) -> Result<Vec<Chapter>, DbError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
+    let rows: Vec<ChapterRow> = sqlx::query_as(
+        "SELECT c.id, c.game_id, c.name, c.sort_index, c.reached, c.first_seen_at, c.updated_at, \
+                c.device_id, c.deleted, c.display_name, c.route_key, c.route_name, c.position, \
+                c.renamed, c.route_id \
+         FROM chapters c JOIN games g ON g.id = c.game_id \
+         ORDER BY c.game_id, c.sort_index ASC, c.name ASC",
+    )
+    .fetch_all(executor)
+    .await?;
+    rows.into_iter()
+        .map(Chapter::try_from)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|err| corrupt(&err))
+}
+
+/// Every live chapter of every live game, for backups.
+pub async fn list_all_live_chapters(pool: &SqlitePool) -> Result<Vec<Chapter>, DbError> {
+    let rows: Vec<ChapterRow> = sqlx::query_as(
+        "SELECT c.id, c.game_id, c.name, c.sort_index, c.reached, c.first_seen_at, c.updated_at, \
+                c.device_id, c.deleted, c.display_name, c.route_key, c.route_name, c.position, \
+                c.renamed, c.route_id \
+         FROM chapters c JOIN games g ON g.id = c.game_id AND g.deleted = 0 \
+         WHERE c.deleted = 0 ORDER BY c.game_id, c.sort_index ASC, c.name ASC",
+    )
+    .fetch_all(pool)
     .await?;
     rows.into_iter()
         .map(Chapter::try_from)
@@ -817,6 +899,37 @@ where
     sessions_from(rows)
 }
 
+/// Every session joined to an existing game row, including tombstones, for sync.
+pub async fn list_all_sessions_including_deleted<'e, E>(
+    executor: E,
+) -> Result<Vec<PlaySession>, DbError>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
+    let rows: Vec<SessionRow> = sqlx::query_as(
+        "SELECT ps.id, ps.game_id, ps.chapter_id, ps.route_id, ps.started_at, ps.ended_at, \
+                ps.counted_ms, ps.afk_ms, ps.source, ps.updated_at, ps.device_id, ps.deleted \
+         FROM play_sessions ps JOIN games g ON g.id = ps.game_id \
+         ORDER BY ps.game_id, ps.started_at ASC",
+    )
+    .fetch_all(executor)
+    .await?;
+    sessions_from(rows)
+}
+
+/// Every live session of every live game, for backups.
+pub async fn list_all_live_sessions(pool: &SqlitePool) -> Result<Vec<PlaySession>, DbError> {
+    let rows: Vec<SessionRow> = sqlx::query_as(
+        "SELECT ps.id, ps.game_id, ps.chapter_id, ps.route_id, ps.started_at, ps.ended_at, \
+                ps.counted_ms, ps.afk_ms, ps.source, ps.updated_at, ps.device_id, ps.deleted \
+         FROM play_sessions ps JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
+         WHERE ps.deleted = 0 ORDER BY ps.game_id, ps.started_at ASC",
+    )
+    .fetch_all(pool)
+    .await?;
+    sessions_from(rows)
+}
+
 fn sessions_from(rows: Vec<SessionRow>) -> Result<Vec<PlaySession>, DbError> {
     rows.into_iter()
         .map(PlaySession::try_from)
@@ -901,6 +1014,25 @@ pub async fn unfocused_playtime_ms(pool: &SqlitePool, game_id: EntityId) -> Resu
     .fetch_one(pool)
     .await?;
     Ok(row.0)
+}
+
+/// Tracked, away, and unfocused playtime totals for one live game in one query.
+pub async fn playtime_breakdown_for_game(
+    pool: &SqlitePool,
+    game_id: EntityId,
+) -> Result<(i64, i64, i64), DbError> {
+    let row: (i64, i64, i64) = sqlx::query_as(
+        "SELECT COALESCE(SUM(ps.counted_ms), 0), \
+                COALESCE(SUM(ps.afk_ms), 0), \
+                COALESCE(SUM(MAX(0, ps.ended_at - ps.started_at - ps.counted_ms - ps.afk_ms)), 0) \
+         FROM play_sessions ps \
+         JOIN games g ON g.id = ps.game_id AND g.deleted = 0 \
+         WHERE ps.game_id = ? AND ps.deleted = 0",
+    )
+    .bind(game_id.to_string())
+    .fetch_one(pool)
+    .await?;
+    Ok(row)
 }
 
 /// Tracked, away, and unfocused totals for every game, as
@@ -990,6 +1122,23 @@ pub async fn list_routes(pool: &SqlitePool, game_id: EntityId) -> Result<Vec<Rou
         "SELECT r.id, r.game_id, r.name, r.sort_order, r.origin, r.merged_into,                 r.updated_at, r.device_id, r.deleted          FROM routes r JOIN games g ON g.id = r.game_id AND g.deleted = 0          WHERE r.game_id = ? AND r.deleted = 0          ORDER BY r.sort_order IS NULL, r.sort_order, r.name ASC",
     )
     .bind(game_id.to_string())
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter()
+        .map(Route::try_from)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|err| corrupt(&err))
+}
+
+/// Every live route of every live game, for backups.
+pub async fn list_all_live_routes(pool: &SqlitePool) -> Result<Vec<Route>, DbError> {
+    let rows: Vec<RouteRow> = sqlx::query_as(
+        "SELECT r.id, r.game_id, r.name, r.sort_order, r.origin, r.merged_into, \
+                r.updated_at, r.device_id, r.deleted \
+         FROM routes r JOIN games g ON g.id = r.game_id AND g.deleted = 0 \
+         WHERE r.deleted = 0 \
+         ORDER BY r.game_id, r.sort_order IS NULL, r.sort_order, r.name ASC",
+    )
     .fetch_all(pool)
     .await?;
     rows.into_iter()

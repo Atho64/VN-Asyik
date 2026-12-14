@@ -101,7 +101,13 @@ pub async fn screenshot_capture(
         ));
     }
     let game_id = target.game_id;
-    let jpeg = screenshots::encode_jpeg(&frame).map_err(|err| capture_error(&err))?;
+    let frame_width = frame.width;
+    let frame_height = frame.height;
+    let frame_source = frame.source;
+    let jpeg = tauri::async_runtime::spawn_blocking(move || screenshots::encode_jpeg(frame))
+        .await
+        .map_err(|err| CommandError::new("screenshot_failed", err.to_string()))?
+        .map_err(|err| capture_error(&err))?;
     let id = vn_core::ids::EntityId::new().to_string();
     let store = ScreenshotStore::new(state.data_dir());
     let relative = store
@@ -113,10 +119,10 @@ pub async fn screenshot_capture(
         id,
         game_id,
         relative_path: relative,
-        width: i64::from(frame.width),
-        height: i64::from(frame.height),
+        width: i64::from(frame_width),
+        height: i64::from(frame_height),
         captured_at: now_ms()?,
-        source: frame.source.to_owned(),
+        source: frame_source.to_owned(),
         caption: String::new(),
     };
     if let Err(err) = screenshots::insert(state.db().pool(), &row).await {
@@ -260,7 +266,9 @@ pub async fn screenshot_image(state: State<'_, AppState>, id: String) -> Command
         .await
         .map_err(|err| capture_error(&err))?;
     let mime = screenshots::mime_for_relative_path(&row.relative_path);
-    Ok(media_data_url(mime, &bytes))
+    tauri::async_runtime::spawn_blocking(move || media_data_url(mime, &bytes))
+        .await
+        .map_err(|err| CommandError::new("io", err.to_string()))
 }
 
 /// One capture's metadata and data URL in a single call for journal attachments.
@@ -282,9 +290,12 @@ pub async fn screenshot_media(
         .await
         .map_err(|err| capture_error(&err))?;
     let mime = screenshots::mime_for_relative_path(&row.relative_path);
+    let data_url = tauri::async_runtime::spawn_blocking(move || media_data_url(mime, &bytes))
+        .await
+        .map_err(|err| CommandError::new("io", err.to_string()))?;
     Ok(ScreenshotMedia {
         shot: row.into(),
-        data_url: media_data_url(mime, &bytes),
+        data_url,
     })
 }
 

@@ -5,6 +5,8 @@
 //! - `vndb_apply_sync`: applies user-chosen conflict resolutions locally and/or queues pushes.
 //! - `vndb_push_pending`: replays queued pushes after offline sessions.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use vn_core::clock::Timestamp;
@@ -220,6 +222,19 @@ struct PullContext {
     user_id: String,
 }
 
+async fn live_games_by_vndb(
+    pool: &sqlx::SqlitePool,
+) -> CommandResult<HashMap<String, vn_core::model::Game>> {
+    let games = queries::list_games(pool).await?;
+    let mut by_vndb = HashMap::new();
+    for game in games {
+        if let Some(vndb_id) = game.vndb_id.clone() {
+            by_vndb.entry(vndb_id).or_insert(game);
+        }
+    }
+    Ok(by_vndb)
+}
+
 /// Pull the remote list and compare it with the local library.
 ///
 /// Nothing is overwritten here: the result is a report the UI turns into a
@@ -238,8 +253,9 @@ pub async fn vndb_pull(state: State<'_, AppState>) -> CommandResult<PullResult> 
         user_id: account.user_id.clone(),
     };
 
-    let result = compare_remote_list(&state, &ctx, token.expose()).await?;
-    queue_policy_pushes(pool, &ctx, &result).await?;
+    let games_by_vndb = live_games_by_vndb(pool).await?;
+    let result = compare_remote_list(&state, &ctx, token.expose(), &games_by_vndb).await?;
+    queue_policy_pushes(pool, &ctx, &result, &games_by_vndb).await?;
 
     let timestamp = now()?;
     sync::touch_account(pool, Some(timestamp), None).await?;
@@ -265,6 +281,7 @@ async fn compare_remote_list(
     state: &State<'_, AppState>,
     ctx: &PullContext,
     token: &str,
+    games_by_vndb: &HashMap<String, vn_core::model::Game>,
 ) -> CommandResult<PullResult> {
     let pool = state.db().pool();
     let mut page = 1u32;
@@ -274,6 +291,7 @@ async fn compare_remote_list(
         conflicts: Vec::new(),
         in_sync: 0,
     };
+    let mut pending_states = Vec::new();
 
     loop {
         let query = UlistQuery::page(&ctx.user_id, ULIST_FIELDS, page);
@@ -285,7 +303,7 @@ async fn compare_remote_list(
 
         for entry in &response.results {
             result.entries += 1;
-            classify_entry(pool, ctx, entry, &mut result).await?;
+            classify_entry(games_by_vndb, ctx, entry, &mut result, &mut pending_states)?;
         }
 
         if !response.more || page >= MAX_PAGES {
@@ -294,18 +312,27 @@ async fn compare_remote_list(
         page += 1;
     }
 
+    if !pending_states.is_empty() {
+        let mut tx = pool.begin().await.map_err(crate::db::DbError::from)?;
+        for sync_state in &pending_states {
+            sync::save_state(&mut *tx, sync_state).await?;
+        }
+        tx.commit().await.map_err(crate::db::DbError::from)?;
+    }
+
     Ok(result)
 }
 
 /// Record one entry as sync state and bucket it into the pull result.
-async fn classify_entry(
-    pool: &sqlx::SqlitePool,
+fn classify_entry(
+    games_by_vndb: &HashMap<String, vn_core::model::Game>,
     ctx: &PullContext,
     entry: &crate::vndb::ulist::UlistEntry,
     result: &mut PullResult,
+    pending_states: &mut Vec<SyncState>,
 ) -> CommandResult<()> {
     let remote = RemoteState::from_entry(entry, &ctx.mapping);
-    let Some(game) = queries::get_game_by_vndb_id(pool, &entry.id).await? else {
+    let Some(game) = games_by_vndb.get(&entry.id) else {
         // Carry the user's own list state along: creating the game from VNDB
         // metadata alone would leave it as an unrated wishlist row, and the next
         // pull would report every field as a conflict.
@@ -327,7 +354,7 @@ async fn classify_entry(
         return Ok(());
     };
 
-    let local = local_state_of(&game);
+    let local = local_state_of(game);
     let plan = engine::plan(
         &local,
         &remote,
@@ -337,21 +364,17 @@ async fn classify_entry(
         &[],
     );
 
-    sync::save_state(
-        pool,
-        &SyncState {
-            vn_id: entry.id.clone(),
-            game_id: Some(game.meta.id.to_string()),
-            remote_lastmod: remote.lastmod_ms,
-            remote_vote: entry.vote,
-            remote_notes: entry.notes.clone(),
-            remote_started: entry.started.clone(),
-            remote_finished: entry.finished.clone(),
-            remote_labels: entry.label_ids(),
-            pulled_at: now()?.as_millis(),
-        },
-    )
-    .await?;
+    pending_states.push(SyncState {
+        vn_id: entry.id.clone(),
+        game_id: Some(game.meta.id.to_string()),
+        remote_lastmod: remote.lastmod_ms,
+        remote_vote: entry.vote,
+        remote_notes: entry.notes.clone(),
+        remote_started: entry.started.clone(),
+        remote_finished: entry.finished.clone(),
+        remote_labels: entry.label_ids(),
+        pulled_at: now()?.as_millis(),
+    });
 
     if plan.conflicts.is_empty() {
         result.in_sync += 1;
@@ -359,7 +382,7 @@ async fn classify_entry(
         result.conflicts.push(SyncRow {
             vn_id: entry.id.clone(),
             game_id: Some(game.meta.id.to_string()),
-            title: game.title,
+            title: game.title.clone(),
             conflicts: plan.conflicts,
         });
     }
@@ -371,16 +394,17 @@ async fn queue_policy_pushes(
     pool: &sqlx::SqlitePool,
     ctx: &PullContext,
     result: &PullResult,
+    games_by_vndb: &HashMap<String, vn_core::model::Game>,
 ) -> CommandResult<()> {
     let timestamp = now()?;
     for row in &result.conflicts {
         let Some(state_row) = sync::load_state(pool, &row.vn_id).await? else {
             continue;
         };
-        let Some(game) = queries::get_game_by_vndb_id(pool, &row.vn_id).await? else {
+        let Some(game) = games_by_vndb.get(&row.vn_id) else {
             continue;
         };
-        let local = local_state_of(&game);
+        let local = local_state_of(game);
         let remote = remote_state_of(&state_row, &ctx.mapping);
         let plan = engine::plan(
             &local,
@@ -474,21 +498,27 @@ pub async fn vndb_apply_sync(
         remaining: 0,
     };
 
-    let states = sync::all_states(pool).await?;
+    let (states, games_by_vndb) = tokio::try_join!(
+        async { sync::all_states(pool).await.map_err(CommandError::from) },
+        live_games_by_vndb(pool),
+    )?;
+    let decisions_by_vn: HashMap<&str, &[FieldDecision]> = input
+        .decisions
+        .iter()
+        .map(|entry| (entry.vn_id.as_str(), entry.fields.as_slice()))
+        .collect();
 
     for state_row in &states {
-        let Some(game) = queries::get_game_by_vndb_id(pool, &state_row.vn_id).await? else {
+        let Some(game) = games_by_vndb.get(&state_row.vn_id) else {
             continue;
         };
-        let local = local_state_of(&game);
+        let local = local_state_of(game);
         let remote = remote_state_of(state_row, &mapping);
 
-        let decisions: Vec<FieldDecision> = input
-            .decisions
-            .iter()
-            .find(|entry| entry.vn_id == state_row.vn_id)
-            .map(|entry| entry.fields.clone())
-            .unwrap_or_default();
+        let decisions = decisions_by_vn
+            .get(state_row.vn_id.as_str())
+            .copied()
+            .unwrap_or(&[]);
 
         let plan: SyncPlan = engine::plan(
             &local,
@@ -496,11 +526,11 @@ pub async fn vndb_apply_sync(
             &state_row.remote_labels,
             &mapping,
             policy,
-            &decisions,
+            decisions,
         );
 
         if plan.needs_local_update() {
-            apply_local_update(pool, &game, &plan.update, timestamp).await?;
+            apply_local_update(pool, game, &plan.update, timestamp).await?;
             result.updated += 1;
         }
 

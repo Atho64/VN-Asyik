@@ -2,7 +2,7 @@
 //! Each device writes `vn-asyik-<device_id>.json` with its whole library, merges peer files via [`vn_core::sync`],
 //! and rewrites its own file; merges are commutative and idempotent, and play sessions remain append-only by ID.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -11,7 +11,7 @@ use sqlx::SqlitePool;
 use vn_core::achievements::{AchievementUnlock, merge_unlocks};
 use vn_core::clock::Timestamp;
 use vn_core::goals::{ReadingGoal, validate_reading_goal};
-use vn_core::ids::DeviceId;
+use vn_core::ids::{DeviceId, EntityId};
 use vn_core::migration::SCHEMA_VERSION;
 use vn_core::model::{Chapter, Ending, Game, PlaySession, Route};
 use vn_core::reading::{GlobalNote, ReadingEntry};
@@ -115,22 +115,27 @@ fn is_payload(path: &Path) -> bool {
 /// The UI queries hide deleted rows, which is right for the UI and wrong for
 /// sync: a delete has to travel, or the row comes back on the next pull.
 pub async fn collect_local(pool: &SqlitePool, device: &DeviceId) -> Result<SyncPayload, SyncError> {
-    let games = queries::list_games_including_deleted(pool).await?;
-    let mut routes = Vec::new();
-    let mut chapters = Vec::new();
-    let mut sessions = Vec::new();
-    let mut endings = Vec::new();
-    let mut reading_entries = Vec::new();
-    for game in &games {
-        routes.extend(queries::list_routes_including_deleted(pool, game.meta.id).await?);
-        chapters.extend(queries::list_chapters_including_deleted(pool, game.meta.id).await?);
-        sessions.extend(queries::list_sessions_including_deleted(pool, game.meta.id).await?);
-        endings.extend(queries::list_endings_including_deleted(pool, game.meta.id).await?);
-        reading_entries.extend(crate::db::reading::list_all(pool, game.meta.id).await?);
-    }
-    let global_notes = crate::db::notes::list_all_including_deleted(pool).await?;
-    let reading_goals = crate::db::goals::list_all_including_deleted(pool).await?;
-    let achievement_unlocks = crate::db::achievements::list_all_including_deleted(pool).await?;
+    let (
+        games,
+        routes,
+        chapters,
+        sessions,
+        endings,
+        reading_entries,
+        global_notes,
+        reading_goals,
+        achievement_unlocks,
+    ) = tokio::try_join!(
+        queries::list_games_including_deleted(pool),
+        queries::list_all_routes_including_deleted(pool),
+        queries::list_all_chapters_including_deleted(pool),
+        queries::list_all_sessions_including_deleted(pool),
+        queries::list_all_endings_including_deleted(pool),
+        crate::db::reading::list_all_including_deleted(pool),
+        crate::db::notes::list_all_including_deleted(pool),
+        crate::db::goals::list_all_including_deleted(pool),
+        crate::db::achievements::list_all_including_deleted(pool),
+    )?;
 
     Ok(SyncPayload {
         schema_version: SCHEMA_VERSION,
@@ -197,18 +202,27 @@ pub async fn merge_library_snapshot(
 /// error. An unreadable *peer* file is not an error: it is reported in
 /// [`SyncOutcome::skipped`] and the run continues, because one corrupt file should
 /// not block a full library of good ones.
-pub async fn sync_folder(
-    pool: &SqlitePool,
-    device: &DeviceId,
-    folder: &Path,
-) -> Result<SyncOutcome, SyncError> {
+#[derive(Deserialize)]
+struct GenerationOnly {
+    #[serde(default)]
+    generation: u64,
+}
+
+fn read_generation(folder: &Path, own_file: &str) -> Option<u64> {
+    let text = std::fs::read_to_string(folder.join(own_file)).ok()?;
+    let header: GenerationOnly = serde_json::from_str(&text).ok()?;
+    Some(header.generation)
+}
+
+enum ParsedPeer {
+    Payload(Box<SyncPayload>),
+    Skipped(SkippedPeer),
+}
+
+fn read_peer_payloads(folder: &Path, own_file: &str) -> Result<Vec<ParsedPeer>, SyncError> {
     if !folder.is_dir() {
         return Err(SyncError::BadFolder(folder.display().to_string()));
     }
-
-    let mut outcome = SyncOutcome::default();
-    let own_file = payload_file_name(device.as_str());
-
     let mut entries: Vec<PathBuf> = std::fs::read_dir(folder)?
         .filter_map(Result::ok)
         .map(|entry| entry.path())
@@ -218,6 +232,7 @@ pub async fn sync_folder(
     // each time.
     entries.sort();
 
+    let mut peers = Vec::new();
     for path in entries {
         let name = path
             .file_name()
@@ -227,67 +242,88 @@ pub async fn sync_folder(
         if name == own_file {
             continue;
         }
-
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(err) => {
-                outcome.skipped.push(SkippedPeer {
+                peers.push(ParsedPeer::Skipped(SkippedPeer {
                     file: name,
                     reason: err.to_string(),
-                });
+                }));
                 continue;
             }
         };
         let payload: SyncPayload = match serde_json::from_str(&text) {
             Ok(payload) => payload,
             Err(err) => {
-                outcome.skipped.push(SkippedPeer {
+                peers.push(ParsedPeer::Skipped(SkippedPeer {
                     file: name,
                     reason: err.to_string(),
-                });
+                }));
                 continue;
             }
         };
         if payload.schema_version > SCHEMA_VERSION {
-            outcome.skipped.push(SkippedPeer {
+            peers.push(ParsedPeer::Skipped(SkippedPeer {
                 file: name,
                 reason: format!(
                     "written by a newer version (schema {}, this build reads {SCHEMA_VERSION})",
                     payload.schema_version
                 ),
-            });
+            }));
             continue;
         }
-        // A file claiming to be ours is stale or copied; skipping avoids merging
-        // our own rows back onto ourselves.
-        if payload.device_id == device.as_str() {
-            continue;
-        }
+        peers.push(ParsedPeer::Payload(Box::new(payload)));
+    }
+    Ok(peers)
+}
 
-        outcome.peers += 1;
-        apply_payload(pool, &payload, &mut outcome).await?;
+pub async fn sync_folder(
+    pool: &SqlitePool,
+    device: &DeviceId,
+    folder: &Path,
+) -> Result<SyncOutcome, SyncError> {
+    let mut outcome = SyncOutcome::default();
+    let own_file = payload_file_name(device.as_str());
+    let folder_buf = folder.to_path_buf();
+    let own_for_read = own_file.clone();
+    let parsed_peers =
+        tokio::task::spawn_blocking(move || read_peer_payloads(&folder_buf, &own_for_read))
+            .await
+            .map_err(|err| SyncError::Io(std::io::Error::other(err.to_string())))??;
+
+    for peer in parsed_peers {
+        match peer {
+            ParsedPeer::Skipped(skipped) => outcome.skipped.push(skipped),
+            ParsedPeer::Payload(payload) => {
+                // A file claiming to be ours is stale or copied; skipping avoids merging
+                // our own rows back onto ourselves.
+                if payload.device_id == device.as_str() {
+                    continue;
+                }
+                outcome.peers += 1;
+                apply_payload(pool, &payload, &mut outcome).await?;
+            }
+        }
     }
 
     // Always publish our own file, even with no peers yet, so a second device has something to read.
-    {
-        let local = collect_local(pool, device).await?;
-        let generation = read_generation(folder, &own_file).map_or(1, |value| value + 1);
+    let local = collect_local(pool, device).await?;
+    outcome.pushed = local.games.len();
+    let folder_buf = folder.to_path_buf();
+    tokio::task::spawn_blocking(move || -> Result<(), SyncError> {
+        let generation = read_generation(&folder_buf, &own_file).map_or(1, |value| value + 1);
         let payload = SyncPayload {
             generation,
             ..local
         };
         let text = serde_json::to_string_pretty(&payload)?;
-        write_atomically(&folder.join(&own_file), &text)?;
-    }
+        write_atomically(&folder_buf.join(&own_file), &text)?;
+        Ok(())
+    })
+    .await
+    .map_err(|err| SyncError::Io(std::io::Error::other(err.to_string())))??;
 
-    outcome.pushed = local_row_count(pool).await?;
     Ok(outcome)
-}
-
-fn read_generation(folder: &Path, own_file: &str) -> Option<u64> {
-    let text = std::fs::read_to_string(folder.join(own_file)).ok()?;
-    let payload: SyncPayload = serde_json::from_str(&text).ok()?;
-    Some(payload.generation)
 }
 
 /// Write via a temporary file and a rename.
@@ -298,11 +334,6 @@ fn write_atomically(path: &Path, text: &str) -> std::io::Result<()> {
     let temp = path.with_extension("json.tmp");
     std::fs::write(&temp, text)?;
     std::fs::rename(&temp, path)
-}
-
-async fn local_row_count(pool: &SqlitePool) -> Result<usize, DbError> {
-    let games = queries::list_games_including_deleted(pool).await?.len();
-    Ok(games)
 }
 
 async fn apply_payload(
@@ -321,84 +352,77 @@ async fn apply_payload(
     let local_games = queries::list_games_including_deleted(&mut *tx).await?;
     let (games, conflicts) = sync::merge_rows("games", &local_games, &payload.games);
     record(&mut delta, conflicts);
+    let local_games_map = index_by_id(&local_games);
     for game in &games {
-        if should_write(&local_games, game) {
+        if should_write(&local_games_map, game) {
             queries::upsert_game(&mut *tx, game).await?;
             delta.pulled += 1;
         }
     }
 
+    let game_ids: HashSet<EntityId> = games.iter().map(|game| game.meta.id).collect();
+
     // Routes merge first, before the children that point at them. A chapter whose
     // `route_id` names a route this device has not stored yet would be a dangling
     // reference the route view cannot resolve.
-    let mut local_routes = Vec::new();
-    for game in &games {
-        local_routes.extend(queries::list_routes_including_deleted(&mut *tx, game.meta.id).await?);
-    }
+    let local_routes = queries::list_all_routes_including_deleted(&mut *tx).await?;
     let peer_routes: Vec<Route> = payload
         .routes
         .iter()
-        .filter(|route| games.iter().any(|game| game.meta.id == route.game_id))
+        .filter(|route| game_ids.contains(&route.game_id))
         .cloned()
         .collect();
     let (routes, conflicts) = sync::merge_rows("routes", &local_routes, &peer_routes);
     record(&mut delta, conflicts);
+    let local_routes_map = index_by_id(&local_routes);
     for route in &routes {
-        if should_write(&local_routes, route) {
+        if should_write(&local_routes_map, route) {
             queries::upsert_route(&mut *tx, route).await?;
             delta.pulled += 1;
         }
     }
 
     // Chapters are merged per game so a chapter never lands without its game.
-    let mut local_chapters = Vec::new();
-    for game in &games {
-        local_chapters
-            .extend(queries::list_chapters_including_deleted(&mut *tx, game.meta.id).await?);
-    }
+    let local_chapters = queries::list_all_chapters_including_deleted(&mut *tx).await?;
     let peer_chapters: Vec<Chapter> = payload
         .chapters
         .iter()
-        .filter(|chapter| games.iter().any(|game| game.meta.id == chapter.game_id))
+        .filter(|chapter| game_ids.contains(&chapter.game_id))
         .cloned()
         .collect();
     let (chapters, conflicts) = sync::merge_rows("chapters", &local_chapters, &peer_chapters);
     record(&mut delta, conflicts);
+    let local_chapters_map = index_by_id(&local_chapters);
     for chapter in &chapters {
-        if should_write(&local_chapters, chapter) {
+        if should_write(&local_chapters_map, chapter) {
             queries::upsert_chapter(&mut *tx, chapter).await?;
             delta.pulled += 1;
         }
     }
 
-    merge_play_sessions(&mut tx, &games, &payload.sessions, &mut delta).await?;
+    merge_play_sessions(&mut tx, &payload.sessions, &mut delta).await?;
 
-    let mut local_endings = Vec::new();
-    for game in &games {
-        local_endings
-            .extend(queries::list_endings_including_deleted(&mut *tx, game.meta.id).await?);
-    }
+    let local_endings = queries::list_all_endings_including_deleted(&mut *tx).await?;
     let (endings, conflicts) = sync::merge_rows("endings", &local_endings, &payload.endings);
     record(&mut delta, conflicts);
+    let local_endings_map = index_by_id(&local_endings);
     for ending in &endings {
-        if should_write(&local_endings, ending) {
+        if should_write(&local_endings_map, ending) {
             queries::upsert_ending(&mut *tx, ending).await?;
             delta.pulled += 1;
         }
     }
 
-    let mut local_entries = Vec::new();
-    for game in &games {
-        local_entries.extend(crate::db::reading::list_all(&mut *tx, game.meta.id).await?);
-    }
+    let local_entries = crate::db::reading::list_all_including_deleted(&mut *tx).await?;
     for entry in &payload.reading_entries {
         entry.validate().map_err(DbError::Corrupt)?;
     }
     let (entries, conflicts) =
         sync::merge_rows("reading_entries", &local_entries, &payload.reading_entries);
     record(&mut delta, conflicts);
+    let local_entries_map = index_by_id(&local_entries);
     for entry in &entries {
-        if should_write(&local_entries, entry) {
+        if should_write(&local_entries_map, entry) {
             crate::db::reading::upsert(&mut *tx, entry).await?;
             delta.pulled += 1;
         }
@@ -429,8 +453,9 @@ async fn merge_reading_goals(
     }
     let (goals, conflicts) = sync::merge_rows("reading_goals", &local_goals, incoming);
     record(delta, conflicts);
+    let local_goals_map = index_by_id(&local_goals);
     for goal in &goals {
-        if should_write(&local_goals, goal) {
+        if should_write(&local_goals_map, goal) {
             crate::db::goals::upsert(&mut **tx, goal).await?;
             delta.pulled += 1;
         }
@@ -449,8 +474,9 @@ async fn merge_global_notes(
     }
     let (notes, conflicts) = sync::merge_rows("global_notes", &local_notes, incoming);
     record(delta, conflicts);
+    let local_notes_map = index_by_id(&local_notes);
     for note in &notes {
-        if should_write(&local_notes, note) {
+        if should_write(&local_notes_map, note) {
             crate::db::notes::upsert(&mut **tx, note).await?;
             delta.pulled += 1;
         }
@@ -461,18 +487,15 @@ async fn merge_global_notes(
 /// Append-only session merge: new UUIDs are inserted, existing ones untouched.
 async fn merge_play_sessions(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
-    games: &[Game],
     incoming: &[PlaySession],
     delta: &mut SyncOutcome,
 ) -> Result<(), SyncError> {
-    let mut local_sessions = Vec::new();
-    for game in games {
-        local_sessions
-            .extend(queries::list_sessions_including_deleted(&mut **tx, game.meta.id).await?);
-    }
+    let local_sessions = queries::list_all_sessions_including_deleted(&mut **tx).await?;
     let (sessions, added) = sync::merge_sessions(&local_sessions, incoming);
+    let added_ids: HashSet<&str> = added.iter().map(String::as_str).collect();
     for session in &sessions {
-        if added.contains(&session.meta.id.to_string()) {
+        let id_str = session.meta.id.to_string();
+        if added_ids.contains(id_str.as_str()) {
             queries::insert_session(&mut **tx, session).await?;
             delta.pulled += 1;
         }
@@ -494,14 +517,15 @@ async fn merge_achievement_unlocks(
     }
     let (unlocks, conflicts) = merge_unlocks(&local_unlocks, incoming);
     record(delta, conflicts);
+    let local_by_slug: HashMap<&str, &AchievementUnlock> = local_unlocks
+        .iter()
+        .map(|row| (row.achievement_id.as_str(), row))
+        .collect();
     for unlock in &unlocks {
         // Compare by slug: the stored UUID may differ from the merged winner's.
-        let changed = match local_unlocks
-            .iter()
-            .find(|row| row.achievement_id == unlock.achievement_id)
-        {
+        let changed = match local_by_slug.get(unlock.achievement_id.as_str()) {
             None => true,
-            Some(existing) => existing != unlock,
+            Some(existing) => *existing != unlock,
         };
         if changed {
             crate::db::achievements::upsert(&mut **tx, unlock).await?;
@@ -511,10 +535,14 @@ async fn merge_achievement_unlocks(
     Ok(())
 }
 
-fn should_write<T: MetaFields + PartialEq>(local: &[T], merged: &T) -> bool {
-    match local.iter().find(|row| row.meta().id == merged.meta().id) {
+fn index_by_id<T: MetaFields>(local: &[T]) -> HashMap<EntityId, &T> {
+    local.iter().map(|row| (row.meta().id, row)).collect()
+}
+
+fn should_write<T: MetaFields + PartialEq>(local: &HashMap<EntityId, &T>, merged: &T) -> bool {
+    match local.get(&merged.meta().id) {
         None => true,
-        Some(existing) => existing != merged,
+        Some(existing) => *existing != merged,
     }
 }
 
@@ -551,6 +579,9 @@ async fn prune_already_logged(
     outcome: &mut SyncOutcome,
 ) -> Result<(), SyncError> {
     use sqlx::Row as _;
+    if outcome.conflicts.is_empty() {
+        return Ok(());
+    }
     let rows = sqlx::query(
         "SELECT table_name, record_id, kept, reason, discarded_updated_at \
          FROM sync_conflicts",
