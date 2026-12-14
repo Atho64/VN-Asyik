@@ -373,7 +373,9 @@ export const ScreenshotGallery = memo(function ScreenshotGallery({
         onClose={closeLightbox}
         wide
         footer={
-          <>
+          // lightbox__footer wraps: the long VNDB label plus prev/next
+          // overflowed the sheet on narrow phones, cutting off next.
+          <div className="lightbox__footer">
             <Button
               variant="ghost"
               onClick={() => {
@@ -388,26 +390,27 @@ export const ScreenshotGallery = memo(function ScreenshotGallery({
             >
               {t("detail.screenshotOnVndb")}
             </Button>
-            <span style={{ flex: 1 }} />
-            <Button
-              variant="secondary"
-              onClick={() => step(-1)}
-              disabled={shots.length < 2}
-              aria-label={t("detail.screenshotPrevious")}
-            >
-              <Icon name="chevronLeft" />
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => step(1)}
-              disabled={shots.length < 2}
-              aria-label={t("detail.screenshotNext")}
-            >
-              <span style={{ display: "inline-flex", transform: "rotate(180deg)" }}>
+            <div className="lightbox__footer-group">
+              <Button
+                variant="secondary"
+                onClick={() => step(-1)}
+                disabled={shots.length < 2}
+                aria-label={t("detail.screenshotPrevious")}
+              >
                 <Icon name="chevronLeft" />
-              </span>
-            </Button>
-          </>
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => step(1)}
+                disabled={shots.length < 2}
+                aria-label={t("detail.screenshotNext")}
+              >
+                <span style={{ display: "inline-flex", transform: "rotate(180deg)" }}>
+                  <Icon name="chevronLeft" />
+                </span>
+              </Button>
+            </div>
+          </div>
         }
       >
         {current
