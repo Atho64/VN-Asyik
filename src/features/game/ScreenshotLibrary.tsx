@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState } from "react";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 
 import { useAppStore } from "@/app/store";
@@ -9,12 +9,20 @@ import { Chip } from "@/components/Chip";
 import { Icon } from "@/components/Icon";
 import { api, IpcError } from "@/lib/ipc/client";
 import type { ScreenshotCard } from "@/lib/ipc/types";
+import { useNearViewport } from "@/lib/useNearViewport";
 import { ScreenshotButton } from "@/features/game/ScreenshotButton";
 import { invalidateJournalMedia } from "@/features/game/JournalPhoto";
+import { ScreenshotThumbnail } from "@/features/screenshots/ScreenshotThumbnail";
 import {
-  ScreenshotLightbox,
+  invalidateScreenshotImage,
   isVideoShot,
-} from "@/features/screenshots/ScreenshotLightbox";
+} from "@/features/screenshots/mediaCache";
+
+const ScreenshotLightbox = lazy(() =>
+  import("@/features/screenshots/ScreenshotLightbox").then((m) => ({
+    default: m.ScreenshotLightbox,
+  })),
+);
 
 type MediaFilter = "all" | "photos" | "videos";
 
@@ -34,7 +42,13 @@ const IMPORT_EXTENSIONS = [
  * Reader's local game captures and imported media (photos and videos), distinct
  * from the disposable VNDB gallery cache.
  */
-export function ScreenshotLibrary({ gameId }: { gameId: string }) {
+export const ScreenshotLibrary = memo(function ScreenshotLibrary({
+  gameId,
+}: {
+  gameId: string;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const near = useNearViewport(containerRef, "300px");
   const { t, locale } = useI18n();
   const pushToast = useAppStore((state) => state.pushToast);
   const os = useAppStore((state) => state.platform?.os);
@@ -57,6 +71,7 @@ export function ScreenshotLibrary({ gameId }: { gameId: string }) {
   const [token, setToken] = useState(0);
 
   useEffect(() => {
+    if (!near) return undefined;
     let active = true;
     void api
       .screenshotList(gameId)
@@ -70,7 +85,7 @@ export function ScreenshotLibrary({ gameId }: { gameId: string }) {
     return () => {
       active = false;
     };
-  }, [gameId, token]);
+  }, [gameId, token, near]);
 
   const hasPhotos = useMemo(() => shots.some((shot) => !isVideoShot(shot)), [shots]);
   const hasVideos = useMemo(() => shots.some((shot) => isVideoShot(shot)), [shots]);
@@ -132,25 +147,27 @@ export function ScreenshotLibrary({ gameId }: { gameId: string }) {
 
   if (loaded && shots.length === 0) {
     return (
-      <Card>
-        <CardHeader
-          title={
-            <span className="shots__heading">
-              <Icon name="camera" size={18} />
-              {t("screenshot.title")}
-            </span>
-          }
-        />
-        <p className="body">
-          {t(os === "linux" ? "screenshot.emptyLinux" : "screenshot.empty")}
-        </p>
-        {toolbar}
-      </Card>
+      <div ref={containerRef}>
+        <Card>
+          <CardHeader
+            title={
+              <span className="shots__heading">
+                <Icon name="camera" size={18} />
+                {t("screenshot.title")}
+              </span>
+            }
+          />
+          <p className="body">
+            {t(os === "linux" ? "screenshot.emptyLinux" : "screenshot.empty")}
+          </p>
+          {toolbar}
+        </Card>
+      </div>
     );
   }
 
   return (
-    <>
+    <div ref={containerRef}>
       <Card>
         <CardHeader
           title={
@@ -192,7 +209,7 @@ export function ScreenshotLibrary({ gameId }: { gameId: string }) {
                     date: new Date(shot.capturedAt).toLocaleDateString(locale),
                   })}
                 >
-                  <Thumbnail id={shot.id} video={video} alt="" />
+                  <ScreenshotThumbnail id={shot.id} video={video} alt="" />
                   {video ? (
                     <span className="shots__video-badge" aria-hidden="true">
                       <Icon name="play" size={12} />
@@ -209,63 +226,26 @@ export function ScreenshotLibrary({ gameId }: { gameId: string }) {
         </ul>
       </Card>
 
-      <ScreenshotLightbox
-        shot={openShot}
-        shots={filteredShots}
-        onSelect={(next) => setOpenId(next.id)}
-        onClose={() => setOpenId(null)}
-        onDeleted={() => {
-          if (openShot) invalidateJournalMedia(openShot.id);
-          setToken((current) => current + 1);
-        }}
-        onUpdated={() => {
-          if (openShot) invalidateJournalMedia(openShot.id);
-          setToken((current) => current + 1);
-        }}
-      />
-    </>
+      {openShot ? (
+        <Suspense fallback={null}>
+          <ScreenshotLightbox
+            shot={openShot}
+            shots={filteredShots}
+            onSelect={(next) => setOpenId(next.id)}
+            onClose={() => setOpenId(null)}
+            onDeleted={() => {
+              invalidateScreenshotImage(openShot.id);
+              invalidateJournalMedia(openShot.id);
+              setToken((current) => current + 1);
+            }}
+            onUpdated={() => {
+              invalidateScreenshotImage(openShot.id);
+              invalidateJournalMedia(openShot.id);
+              setToken((current) => current + 1);
+            }}
+          />
+        </Suspense>
+      ) : null}
+    </div>
   );
-}
-
-/**
- * One tile's media preview, fetched on mount and cached by the browser afterwards.
- */
-function Thumbnail({ id, video, alt }: { id: string; video: boolean; alt: string }) {
-  const [src, setSrc] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    void api
-      .screenshotImage(id)
-      .then((next) => {
-        if (active) setSrc(next);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [id]);
-
-  if (!src) return <span className="shots__placeholder" aria-hidden="true" />;
-  if (video) {
-    return (
-      <video
-        className="shots__img"
-        src={src}
-        muted
-        playsInline
-        preload="metadata"
-        aria-hidden="true"
-      />
-    );
-  }
-  return (
-    <img
-      className="shots__img"
-      src={src}
-      alt={alt}
-      loading="lazy"
-      data-screenshot-filename={`screenshot-${id}.png`}
-    />
-  );
-}
+});

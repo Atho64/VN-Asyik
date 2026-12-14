@@ -54,10 +54,14 @@ export function Backdrop() {
                 key={`${index}:${layer}`}
                 className="backdrop__layer"
                 data-visible={index === active ? "true" : "false"}
-                style={{
-                  backgroundImage: `url("${layer}")`,
-                  filter: "blur(30px) saturate(1.25)",
-                }}
+                style={
+                  layer.startsWith("data:")
+                    ? { backgroundImage: `url("${layer}")` }
+                    : {
+                        backgroundImage: `url("${layer}")`,
+                        filter: "blur(30px) saturate(1.25)",
+                      }
+                }
               />
             ) : null,
           )}

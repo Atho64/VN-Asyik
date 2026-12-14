@@ -402,11 +402,6 @@ export function updateAppearance(patch: Partial<ThemeInput>): void {
   applyThemeVars(document.documentElement, resolveThemeVars(current));
 }
 
-/** Read back what is currently published, for tests and for `useArtwork`. */
-export function currentAppearance(): ThemeInput {
-  return current;
-}
-
 /** Test seam: drop everything back to no theme, no accent, no tint. */
 export function resetAppearanceForTest(): void {
   current = {
@@ -433,9 +428,4 @@ export function applyThemeVars(root: HTMLElement, vars: Record<string, string>):
     root.style.setProperty(name, value);
     written.add(name);
   }
-}
-
-/** Test seam: forget which properties were written. */
-export function resetThemeVarsForTest(): void {
-  written.clear();
 }

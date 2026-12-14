@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 
 import { useI18n } from "@/app/useI18n";
 import { formatRating, RATING_MAX, RATING_MIN } from "@/lib/library";
@@ -25,7 +25,7 @@ export function parseRating(text: string): Parsed {
 /** Trailing separator while typing e.g. `"7.5"`, not yet invalid. */
 const INCOMPLETE = /^\d{1,2}[.,]$/;
 
-export function RatingPicker({
+export const RatingPicker = memo(function RatingPicker({
   value,
   onChange,
   disabled,
@@ -107,4 +107,4 @@ export function RatingPicker({
       ) : null}
     </label>
   );
-}
+});

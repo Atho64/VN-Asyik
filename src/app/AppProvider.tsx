@@ -3,14 +3,20 @@
  * the CSS reads (`data-theme`, `data-reduce-effects`, `lang`) in sync with prefs.
  */
 
-import { useEffect, useLayoutEffect, useMemo, type ReactNode } from "react";
+import { createContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 
 import { api, IpcError } from "@/lib/ipc/client";
+import { onForegroundReturn } from "@/lib/foreground";
 import type { GameCard } from "@/lib/ipc/types";
 import { savedBrowseEqual, toSavedLibraryBrowse } from "@/lib/library";
 import { updateAppearance } from "@/lib/theme";
-import { createTranslator, resolveLocale, type Translator } from "@/i18n";
-import { createContext } from "react";
+import {
+  createTranslator,
+  ensureLocaleLoaded,
+  hasLocaleLoaded,
+  resolveLocale,
+  type Translator,
+} from "@/i18n";
 import { focusArt } from "@/components/Backdrop";
 import {
   prefersMoreContrast,
@@ -54,11 +60,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const uiPrefsLoaded = useAppStore((state) => state.uiPrefsLoaded);
   const setUiPrefs = useAppStore((state) => state.setUiPrefs);
   const hydrateUiPrefs = useAppStore((state) => state.hydrateUiPrefs);
-  const libraryBrowse = useAppStore((state) => state.libraryBrowse);
   const libraryLoaded = useAppStore((state) => state.libraryLoaded);
   const bootError = useAppStore((state) => state.libraryError);
 
-  const locale = resolveLocale(prefs.language);
+  const requestedLocale = resolveLocale(prefs.language);
+  const [idReady, setIdReady] = useState(() => hasLocaleLoaded("id"));
+  useEffect(() => {
+    if (requestedLocale !== "id" || idReady) return undefined;
+    let cancelled = false;
+    void ensureLocaleLoaded("id").then(() => {
+      if (!cancelled) setIdReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [requestedLocale, idReady]);
+
+  const locale = requestedLocale === "id" && idReady ? "id" : "en";
   const t = useMemo(() => createTranslator(locale), [locale]);
 
   // One boot pass: prefs, platform capabilities, then the library itself. The
@@ -118,26 +136,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (platform?.os !== "android") return;
+    if (platform?.os !== "android") return undefined;
     let cancelled = false;
-    const refreshAfterPlay = async (): Promise<void> => {
-      if (document.visibilityState === "hidden") return;
-      try {
-        const cards = await loadLibrary(platform.os);
-        if (!cancelled) setCards(cards);
-      } catch {
-        // The tracking screen exposes usage access and import errors.
-      }
-    };
-    const onReturn = (): void => {
-      void refreshAfterPlay();
-    };
-    window.addEventListener("focus", onReturn);
-    document.addEventListener("visibilitychange", onReturn);
+    const stopReturn = onForegroundReturn(() => {
+      void loadLibrary(platform.os)
+        .then((cards) => {
+          if (!cancelled) setCards(cards);
+        })
+        .catch(() => {
+          // The tracking screen exposes usage access and import errors.
+        });
+    });
     return () => {
       cancelled = true;
-      window.removeEventListener("focus", onReturn);
-      document.removeEventListener("visibilitychange", onReturn);
+      stopReturn();
     };
   }, [platform?.os, setCards]);
 
@@ -260,23 +272,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!uiPrefsLoaded || !uiPrefs?.library_remember_browse) return;
     if (typeof api.uiPrefsSet !== "function") return;
-    const next = toSavedLibraryBrowse(libraryBrowse);
-    const saved = uiPrefs.library_saved_browse;
-    if (saved && savedBrowseEqual(next, saved)) return;
-    const timer = window.setTimeout(() => {
-      void api
-        .uiPrefsSet({ library_saved_browse: next })
-        .then(setUiPrefs)
-        .catch(() => undefined);
-    }, 150);
-    return () => window.clearTimeout(timer);
-  }, [
-    uiPrefsLoaded,
-    uiPrefs?.library_remember_browse,
-    uiPrefs?.library_saved_browse,
-    libraryBrowse,
-    setUiPrefs,
-  ]);
+    let timer: number | undefined;
+    const persistIfChanged = (browse: ReturnType<typeof useAppStore.getState>["libraryBrowse"]): void => {
+      const next = toSavedLibraryBrowse(browse);
+      const saved = useAppStore.getState().uiPrefs?.library_saved_browse;
+      if (saved && savedBrowseEqual(next, saved)) return;
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void api
+          .uiPrefsSet({ library_saved_browse: next })
+          .then(setUiPrefs)
+          .catch(() => undefined);
+      }, 150);
+    };
+    persistIfChanged(useAppStore.getState().libraryBrowse);
+    const unsubscribe = useAppStore.subscribe((state, prev) => {
+      if (state.libraryBrowse !== prev.libraryBrowse) {
+        persistIfChanged(state.libraryBrowse);
+      }
+    });
+    return () => {
+      unsubscribe();
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [uiPrefsLoaded, uiPrefs?.library_remember_browse, uiPrefs?.library_saved_browse, setUiPrefs]);
 
   const value = useMemo<AppContextValue>(
     () => ({ t, locale, ready: libraryLoaded, bootError }),

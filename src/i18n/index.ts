@@ -7,13 +7,31 @@
  */
 
 import { en, type MessageKey, type Messages } from "./en";
-import { id } from "./id";
 
 export type Locale = "en" | "id";
 
 export const locales: Locale[] = ["en", "id"];
 
-const dictionaries: Record<Locale, Messages> = { en, id };
+const dictionaries: Partial<Record<Locale, Messages>> = { en };
+let loadingId: Promise<void> | null = null;
+
+export function hasLocaleLoaded(locale: Locale): boolean {
+  return Boolean(dictionaries[locale]);
+}
+
+export async function ensureLocaleLoaded(locale: Locale): Promise<void> {
+  if (locale === "en" || dictionaries[locale]) return;
+  if (!loadingId) {
+    loadingId = import("./id")
+      .then((mod) => {
+        dictionaries.id = mod.id;
+      })
+      .finally(() => {
+        loadingId = null;
+      });
+  }
+  await loadingId;
+}
 
 export type TranslateVars = Record<string, string | number>;
 

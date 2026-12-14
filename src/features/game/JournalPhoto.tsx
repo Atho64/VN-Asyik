@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 
 import { useI18n } from "@/app/useI18n";
 import { Icon } from "@/components/Icon";
 import {
-  ScreenshotLightbox,
   dataUrlToBlobUrl,
+  invalidateScreenshotImage,
   isVideoShot,
-} from "@/features/screenshots/ScreenshotLightbox";
+} from "@/features/screenshots/mediaCache";
 import { api } from "@/lib/ipc/client";
 import type { ScreenshotMedia } from "@/lib/ipc/types";
+
+const ScreenshotLightbox = lazy(() =>
+  import("@/features/screenshots/ScreenshotLightbox").then((m) => ({
+    default: m.ScreenshotLightbox,
+  })),
+);
 
 /**
  * Window-lifetime cache per local `shotId` avoiding redundant IPC round trips
@@ -153,13 +159,23 @@ export function JournalPhoto({ imageId, title }: JournalPhotoProps) {
         </button>
       </figure>
 
-      <ScreenshotLightbox
-        shot={open ? media.shot : null}
-        initialMedia={open ? { id: media.shot.id, dataUrl: media.dataUrl } : null}
-        onClose={closeLightbox}
-        onDeleted={() => invalidateJournalMedia(media.shot.id)}
-        onUpdated={() => invalidateJournalMedia(media.shot.id)}
-      />
+      {open ? (
+        <Suspense fallback={null}>
+          <ScreenshotLightbox
+            shot={media.shot}
+            initialMedia={{ id: media.shot.id, dataUrl: media.dataUrl }}
+            onClose={closeLightbox}
+            onDeleted={() => {
+              invalidateScreenshotImage(media.shot.id);
+              invalidateJournalMedia(media.shot.id);
+            }}
+            onUpdated={() => {
+              invalidateScreenshotImage(media.shot.id);
+              invalidateJournalMedia(media.shot.id);
+            }}
+          />
+        </Suspense>
+      ) : null}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { useAppStore } from "@/app/store";
@@ -148,14 +148,17 @@ export function TimelineScreen() {
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState(false);
 
+  const fetchedRef = useRef(false);
+
   // Use a per-effect `cancelled` boolean rather than a ref guard so StrictMode remounts cleanly.
   useEffect(() => {
-    if (searching) return;
+    if (searching || tab !== "journey" || fetchedRef.current) return;
     let cancelled = false;
     api
       .timelinePage()
       .then((page) => {
         if (cancelled) return;
+        fetchedRef.current = true;
         setEvents(page.events);
         setHasMore(page.hasMore);
       })
@@ -168,7 +171,7 @@ export function TimelineScreen() {
     return () => {
       cancelled = true;
     };
-  }, [searching]);
+  }, [searching, tab]);
 
   const loadOlder = () => {
     const last = events?.at(-1);

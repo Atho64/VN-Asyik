@@ -1085,6 +1085,35 @@ export function PresencePanel() {
     );
   };
 
+  const discordTokenRow = isAndroid ? (
+    <div className="settings__row settings__row--top">
+      <div className="settings__label">
+        <span>{t("settings.presenceDiscordToken")}</span>
+        <span className="settings__hint">{t("settings.presenceDiscordTokenHint")}</span>
+      </div>
+      <div className="settings__control">
+        {hasToken && tokenPreview ? (
+          <>
+            <code className="presence-token-preview">{tokenPreview}</code>
+            <Button variant="secondary" onClick={openTokenDialog}>
+              {t("settings.presenceChangeToken")}
+            </Button>
+            <Button variant="ghost" onClick={() => void handleRemoveToken()}>
+              {t("settings.presenceRemoveToken")}
+            </Button>
+          </>
+        ) : (
+          <>
+            <span className="settings__hint">{t("settings.presenceTokenNotConfigured")}</span>
+            <Button variant="primary" onClick={openTokenDialog}>
+              {t("settings.presenceSetToken")}
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
+  ) : null;
+
   return (
     <>
       {!settings.enabled ? (
@@ -1100,38 +1129,7 @@ export function PresencePanel() {
               </div>
             </div>
 
-            {isAndroid ? (
-              <div className="settings__row settings__row--top">
-                <div className="settings__label">
-                  <span>{t("settings.presenceDiscordToken")}</span>
-                  <span className="settings__hint">
-                    {t("settings.presenceDiscordTokenHint")}
-                  </span>
-                </div>
-                <div className="settings__control">
-                  {hasToken && tokenPreview ? (
-                    <>
-                      <code className="presence-token-preview">{tokenPreview}</code>
-                      <Button variant="secondary" onClick={openTokenDialog}>
-                        {t("settings.presenceChangeToken")}
-                      </Button>
-                      <Button variant="ghost" onClick={() => void handleRemoveToken()}>
-                        {t("settings.presenceRemoveToken")}
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <span className="settings__hint">
-                        {t("settings.presenceTokenNotConfigured")}
-                      </span>
-                      <Button variant="primary" onClick={openTokenDialog}>
-                        {t("settings.presenceSetToken")}
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ) : null}
+            {discordTokenRow}
           </div>
         </Card>
       ) : (
@@ -1140,41 +1138,7 @@ export function PresencePanel() {
             <Card className="settings__card">
               <CardHeader title={t("presence.sectionText")} />
               <div className="presence-panel">
-                {isAndroid ? (
-                  <div className="settings__row settings__row--top">
-                    <div className="settings__label">
-                      <span>{t("settings.presenceDiscordToken")}</span>
-                      <span className="settings__hint">
-                        {t("settings.presenceDiscordTokenHint")}
-                      </span>
-                    </div>
-                    <div className="settings__control">
-                      {hasToken && tokenPreview ? (
-                        <>
-                          <code className="presence-token-preview">{tokenPreview}</code>
-                          <Button variant="secondary" onClick={openTokenDialog}>
-                            {t("settings.presenceChangeToken")}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            onClick={() => void handleRemoveToken()}
-                          >
-                            {t("settings.presenceRemoveToken")}
-                          </Button>
-                        </>
-                      ) : (
-                        <>
-                          <span className="settings__hint">
-                            {t("settings.presenceTokenNotConfigured")}
-                          </span>
-                          <Button variant="primary" onClick={openTokenDialog}>
-                            {t("settings.presenceSetToken")}
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                ) : null}
+                {discordTokenRow}
 
                 {/* Stack label above mode chips so three chips never overflow narrow mobile cards. */}
                 <div className="presence-mode">

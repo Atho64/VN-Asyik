@@ -737,7 +737,9 @@ export const api: Api = {
   trackingAndroidApps: () => call("tracking_android_apps", androidAppSchema.array()),
   trackingAndroidStatus: () => call("tracking_android_status", androidSessionViewSchema),
   trackingAndroidSession: () =>
-    call("tracking_android_session", androidSessionViewSchema),
+    shared("tracking_android_session", () =>
+      call("tracking_android_session", androidSessionViewSchema),
+    ),
   trackingAndroidStop: () => call("tracking_android_stop", androidSessionViewSchema),
   tasteProfile: () => call("taste_profile", tasteViewSchema),
   appearanceGet: () => call("appearance_get", appearanceViewSchema),

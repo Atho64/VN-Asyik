@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { useAppStore } from "@/app/store";
 import { useI18n } from "@/app/useI18n";
 import { Button } from "@/components/Button";
@@ -30,7 +31,11 @@ interface VndbFactsProps {
  * Non-prose VNDB metadata card (release date, developer, platforms, links); omits
  * missing fields instead of showing blank rows.
  */
-export function VndbFacts({ payload, vnId, playtimeMs }: VndbFactsProps) {
+export const VndbFacts = memo(function VndbFacts({
+  payload,
+  vnId,
+  playtimeMs,
+}: VndbFactsProps) {
   const { t, locale } = useI18n();
   const pushToast = useAppStore((state) => state.pushToast);
 
@@ -210,4 +215,4 @@ export function VndbFacts({ payload, vnId, playtimeMs }: VndbFactsProps) {
       ) : null}
     </Card>
   );
-}
+});

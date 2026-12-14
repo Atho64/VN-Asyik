@@ -1,11 +1,16 @@
-import { useCallback, useState } from "react";
+import { Suspense, lazy, memo, useCallback, useMemo, useState } from "react";
 
 import { useI18n } from "@/app/useI18n";
 import { Card, CardHeader } from "@/components/Card";
 import { Sheet } from "@/components/Sheet";
-import { CharacterDetails } from "@/features/game/CharacterDetails";
 import { isSpoilerCharacter, sortSpoilerLast } from "@/features/game/traitFilters";
 import type { VndbCharacter } from "@/lib/ipc/types";
+
+const CharacterDetails = lazy(() =>
+  import("@/features/game/CharacterDetails").then((m) => ({
+    default: m.CharacterDetails,
+  })),
+);
 
 interface CastCardProps {
   characters: VndbCharacter[];
@@ -18,10 +23,10 @@ const VISIBLE_CHARACTERS = 12;
  * Character cast list that opens trait details in a sheet, moves spoiler-tagged
  * entries to the end while keeping them selectable, and hides when empty.
  */
-export function CastCard({ characters }: CastCardProps) {
+export const CastCard = memo(function CastCard({ characters }: CastCardProps) {
   const { t } = useI18n();
   // Keep spoiler characters last so the initial slice remains safe without shifting indices.
-  const ordered = sortSpoilerLast(characters);
+  const ordered = useMemo(() => sortSpoilerLast(characters), [characters]);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   // Single spoiler reveal toggle covers the whole sheet session.
   const [revealed, setRevealed] = useState(false);
@@ -92,23 +97,25 @@ export function CastCard({ characters }: CastCardProps) {
         </button>
       ) : null}
 
-      <Sheet
-        open={current !== null}
-        title={
-          current && isSpoilerCharacter(current) && !revealed
-            ? t("detail.castSpoiler")
-            : (current?.name ?? current?.original ?? t("detail.cast"))
-        }
-        onClose={close}
-      >
-        {current ? (
-          <CharacterDetails
-            character={current}
-            revealed={revealed}
-            onToggleReveal={() => setRevealed((value) => !value)}
-          />
-        ) : null}
-      </Sheet>
+      {current ? (
+        <Sheet
+          open
+          title={
+            isSpoilerCharacter(current) && !revealed
+              ? t("detail.castSpoiler")
+              : (current.name ?? current.original ?? t("detail.cast"))
+          }
+          onClose={close}
+        >
+          <Suspense fallback={null}>
+            <CharacterDetails
+              character={current}
+              revealed={revealed}
+              onToggleReveal={() => setRevealed((value) => !value)}
+            />
+          </Suspense>
+        </Sheet>
+      ) : null}
     </Card>
   );
-}
+});

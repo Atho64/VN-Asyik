@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "@/app/useI18n";
 import { useAppStore } from "@/app/store";
 import { Button } from "@/components/Button";
 import { Card, CardHeader } from "@/components/Card";
 import { Icon } from "@/components/Icon";
 import { api } from "@/lib/ipc/client";
+import { useNearViewport } from "@/lib/useNearViewport";
 import { WalkthroughTranslationEditor } from "./WalkthroughTranslationEditor";
 import type {
   WalkthroughView,
@@ -16,6 +17,7 @@ import type {
 interface WalkthroughCardProps {
   gameId: string;
   vnId?: string | null;
+  forceLoad?: boolean;
 }
 
 type LangMode = "original" | "google" | "manual";
@@ -40,18 +42,25 @@ function getPlatformBadge(url: string): { label: string; isConsole: boolean } {
   return { label: "PC", isConsole: false };
 }
 
-export function WalkthroughCard({ gameId, vnId }: WalkthroughCardProps) {
+export const WalkthroughCard = memo(function WalkthroughCard({
+  gameId,
+  vnId,
+  forceLoad = false,
+}: WalkthroughCardProps) {
   const { locale } = useI18n();
   return (
     <WalkthroughContent
       key={`${gameId}:${vnId ?? ""}:${locale}`}
       gameId={gameId}
       vnId={vnId ?? null}
+      forceLoad={forceLoad}
     />
   );
-}
+});
 
-function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
+function WalkthroughContent({ gameId, vnId, forceLoad = false }: WalkthroughCardProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const near = useNearViewport(containerRef, "300px", forceLoad);
   const { t, locale } = useI18n();
   const pushToast = useAppStore((state) => state.pushToast);
 
@@ -79,6 +88,7 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
   const targetLang = locale === "id" ? "id" : "en";
 
   useEffect(() => {
+    if (!near) return undefined;
     let cancelled = false;
 
     api
@@ -147,7 +157,7 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
       translationEpoch.current += 1;
       window.removeEventListener("vn:walkthrough-changed", onWalkthroughChanged);
     };
-  }, [gameId, vnId, targetLang, pushToast, t]);
+  }, [gameId, vnId, targetLang, pushToast, t, near]);
 
   const handleFetch = useCallback(
     async (urlToFetch?: string | null) => {
@@ -458,7 +468,8 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
   );
 
   return (
-    <Card>
+    <div ref={containerRef}>
+      <Card>
       <CardHeader
         title={t("walkthrough.title")}
         aside={
@@ -689,6 +700,7 @@ function WalkthroughContent({ gameId, vnId }: WalkthroughCardProps) {
         </div>
       )}
     </Card>
+    </div>
   );
 }
 

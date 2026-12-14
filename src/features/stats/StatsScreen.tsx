@@ -53,6 +53,7 @@ export function StatsScreen() {
   const [byDay, setByDay] = useState<DayCell[]>([]);
   const [finishedDays, setFinishedDays] = useState<Set<number>>(new Set());
   const [startedDays, setStartedDays] = useState<Set<number>>(new Set());
+  const [dayMarkersLoaded, setDayMarkersLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   // Capture once using local calendar day indexes to match backend `playtime_by_day` buckets.
   const [todayIndex] = useState(() =>
@@ -61,18 +62,11 @@ export function StatsScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([
-      api.statusBreakdown(),
-      api.playtimeByDay(),
-      api.finishedByDay(),
-      api.startedByDay(),
-    ])
-      .then(([statusRows, days, finished, started]) => {
+    void Promise.all([api.statusBreakdown(), api.playtimeByDay()])
+      .then(([statusRows, days]) => {
         if (cancelled) return;
         setBreakdown(statusRows);
         setByDay(days.map(([day, ms]) => ({ day, ms })));
-        setFinishedDays(new Set(finished.map(([day]) => day)));
-        setStartedDays(new Set(started.map(([day]) => day)));
       })
       .catch(() => {
         if (!cancelled) setFailed(true);
@@ -81,6 +75,34 @@ export function StatsScreen() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (tab !== "activity" || dayMarkersLoaded) return undefined;
+    let cancelled = false;
+    void Promise.all([api.finishedByDay(), api.startedByDay()])
+      .then(([finished, started]) => {
+        if (cancelled) return;
+        setFinishedDays(new Set(finished.map(([day]) => day)));
+        setStartedDays(new Set(started.map(([day]) => day)));
+        setDayMarkersLoaded(true);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, dayMarkersLoaded]);
+
+  const heatmapDateFormatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale === "id" ? "id-ID" : "en-GB", {
+        // A day index encodes a calendar date as-if-UTC; rendering in UTC
+        // shows that exact date in every timezone.
+        timeZone: "UTC",
+      }),
+    [locale],
+  );
 
   const totalMs = useMemo(
     () => cards.reduce((sum, card) => sum + card.total_ms, 0),
@@ -321,11 +343,8 @@ export function StatsScreen() {
                 {heatmap.cells.map((cell) => {
                   const finished = finishedDays.has(cell.day);
                   const started = startedDays.has(cell.day);
-                  const day = new Date(cell.day * MS_PER_DAY).toLocaleDateString(
-                    locale === "id" ? "id-ID" : "en-GB",
-                    // A day index encodes a calendar date as-if-UTC; rendering
-                    // it in UTC shows that exact date in every timezone.
-                    { timeZone: "UTC" },
+                  const day = heatmapDateFormatter.format(
+                    new Date(cell.day * MS_PER_DAY),
                   );
                   return (
                     <span

@@ -5,6 +5,7 @@ import { useI18n } from "@/app/useI18n";
 import { Button } from "@/components/Button";
 import { Icon } from "@/components/Icon";
 import { api, IpcError } from "@/lib/ipc/client";
+import { onForegroundReturn } from "@/lib/foreground";
 import type { CaptureStatus } from "@/lib/ipc/types";
 import { requestAchievementsRefresh } from "@/lib/ipc/achievements";
 
@@ -51,12 +52,10 @@ export function ScreenshotButton({
     };
     refreshAvailability.current = refresh;
     refresh();
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
+    const stopReturn = onForegroundReturn(refresh);
     return () => {
       active = false;
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
+      stopReturn();
       refreshAvailability.current = () => undefined;
     };
   }, [gameId]);

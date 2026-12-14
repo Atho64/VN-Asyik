@@ -5,10 +5,44 @@ import { useAppStore } from "@/app/store";
 import { useI18n } from "@/app/useI18n";
 import { Button } from "@/components/Button";
 import { Icon } from "@/components/Icon";
-import { api, IpcError, startPolling } from "@/lib/ipc/client";
-import { formatDuration } from "@/lib/time";
 import { ScreenshotButton } from "@/features/game/ScreenshotButton";
+import { onForegroundReturn } from "@/lib/foreground";
+import { api, IpcError } from "@/lib/ipc/client";
 import type { AndroidSessionView, TrackingStatus } from "@/lib/ipc/types";
+import { formatDuration } from "@/lib/time";
+
+const ACTIVE_POLL_MS = 1_000;
+const IDLE_POLL_MS = 5_000;
+
+function sameAndroidSession(
+  a: AndroidSessionView | null,
+  b: AndroidSessionView,
+): boolean {
+  if (!a) return false;
+  return (
+    a.active === b.active &&
+    a.gameId === b.gameId &&
+    a.gameTitle === b.gameTitle &&
+    a.targetName === b.targetName &&
+    a.countedMs === b.countedMs &&
+    a.elapsedMs === b.elapsedMs
+  );
+}
+
+function sameTrackingStatus(a: TrackingStatus | null, b: TrackingStatus): boolean {
+  if (!a) return false;
+  return (
+    a.available === b.available &&
+    a.phase === b.phase &&
+    a.game_id === b.game_id &&
+    a.active_ms === b.active_ms &&
+    a.afk_ms === b.afk_ms &&
+    a.unfocused_ms === b.unfocused_ms &&
+    a.probe_paused === b.probe_paused &&
+    a.candidates.length === b.candidates.length &&
+    a.candidates[0]?.exe_name === b.candidates[0]?.exe_name
+  );
+}
 
 /**
  * Live playtime bar.
@@ -19,7 +53,6 @@ import type { AndroidSessionView, TrackingStatus } from "@/lib/ipc/types";
 export function NowPlayingBar() {
   const { t, locale } = useI18n();
   const pushToast = useAppStore((state) => state.pushToast);
-  const cards = useAppStore((state) => state.cards);
   const setCards = useAppStore((state) => state.setCards);
   const isAndroid = useAppStore((state) => state.platform?.os === "android");
   // The platform is only known after boot. Polling before that would ask the
@@ -30,62 +63,91 @@ export function NowPlayingBar() {
   const [busy, setBusy] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
-  useEffect(() => {
-    if (!ready) return undefined;
-    let cancelled = false;
+  const activeGameId = isAndroid
+    ? (androidSession?.gameId ?? null)
+    : (status?.game_id ?? null);
+  const activeGameTitle = useAppStore((state) =>
+    activeGameId
+      ? (state.cards.find((card) => card.game.meta.id === activeGameId)?.game.title ??
+        null)
+      : null,
+  );
 
-    const read = async (): Promise<void> => {
+  useEffect(() => {
+    if (!ready || dismissed) return undefined;
+    let cancelled = false;
+    let timer = 0;
+
+    const read = async (): Promise<number> => {
       try {
         if (isAndroid) {
           const next = await api.trackingAndroidStatus();
-          if (!cancelled) setAndroidSession(next);
-        } else {
-          const next = await api.trackingStatus();
-          if (!cancelled) setStatus(next);
+          if (!cancelled) {
+            setAndroidSession((prev) => (sameAndroidSession(prev, next) ? prev : next));
+          }
+          return next.active ? ACTIVE_POLL_MS : IDLE_POLL_MS;
         }
+        const next = await api.trackingStatus();
+        if (!cancelled) {
+          setStatus((prev) => (sameTrackingStatus(prev, next) ? prev : next));
+        }
+        const active =
+          (next.phase !== "idle" && next.game_id !== null) ||
+          next.candidates.length > 0 ||
+          next.probe_paused;
+        return active ? ACTIVE_POLL_MS : IDLE_POLL_MS;
       } catch {
-        // Tracking status is a convenience; a failure must not spam the UI.
+        return IDLE_POLL_MS;
+      }
+    };
+
+    const schedule = async (): Promise<void> => {
+      if (cancelled || document.visibilityState === "hidden") return;
+      const delay = await read();
+      if (!cancelled) {
+        timer = window.setTimeout(() => void schedule(), delay);
       }
     };
 
     const reconcileOnReturn = async (): Promise<void> => {
-      if (!isAndroid || document.visibilityState === "hidden") return;
+      window.clearTimeout(timer);
+      if (!isAndroid) {
+        void schedule();
+        return;
+      }
       try {
         const next = await api.trackingAndroidSession();
         if (!cancelled) {
-          setAndroidSession(next);
+          setAndroidSession((prev) => (sameAndroidSession(prev, next) ? prev : next));
           if (!next.active && next.countedMs > 0) {
             setCards(await api.listGames());
           }
         }
       } catch {
         // Best-effort foreground reconcile; next focus or poll will retry.
+      } finally {
+        if (!cancelled && document.visibilityState !== "hidden") {
+          timer = window.setTimeout(() => void schedule(), IDLE_POLL_MS);
+        }
       }
     };
 
-    const onReturn = (): void => {
+    void schedule();
+    const stopReturn = onForegroundReturn(() => {
       void reconcileOnReturn();
-    };
-
-    // One request in flight at a time: a fixed interval queued a second status
-    // call behind a slow one and let an older answer land last.
-    const stopPolling = startPolling(read, 1_000);
-    window.addEventListener("focus", onReturn);
-    document.addEventListener("visibilitychange", onReturn);
+    });
     return () => {
       cancelled = true;
-      stopPolling();
-      window.removeEventListener("focus", onReturn);
-      document.removeEventListener("visibilitychange", onReturn);
+      window.clearTimeout(timer);
+      stopReturn();
     };
-  }, [isAndroid, ready, setCards]);
+  }, [isAndroid, ready, dismissed, setCards]);
 
   if (dismissed) return null;
 
   if (isAndroid) {
     if (!androidSession?.active || !androidSession.gameId) return null;
-    const game = cards.find((card) => card.game.meta.id === androidSession.gameId);
-    const title = game?.game.title ?? androidSession.gameTitle ?? androidSession.gameId;
+    const title = activeGameTitle ?? androidSession.gameTitle ?? androidSession.gameId;
     const activeMs = androidSession.elapsedMs ?? androidSession.countedMs;
 
     const stopAndroid = async (): Promise<void> => {
@@ -150,8 +212,7 @@ export function NowPlayingBar() {
   // game simply is not running.
   if (!running && !detected && !status.probe_paused) return null;
 
-  const game = cards.find((card) => card.game.meta.id === status.game_id);
-  const title = game?.game.title ?? (detected ? status.candidates[0]?.exe_name : null);
+  const title = activeGameTitle ?? (detected ? status.candidates[0]?.exe_name : null);
   if (!title && !status.probe_paused) return null;
   const awayMs = status.afk_ms + status.unfocused_ms;
 

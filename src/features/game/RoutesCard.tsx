@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useState } from "react";
 
 import { useAppStore } from "@/app/store";
 import { useI18n } from "@/app/useI18n";
@@ -8,6 +8,7 @@ import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
 import { Sheet } from "@/components/Sheet";
+import { onForegroundReturn } from "@/lib/foreground";
 import { api, startPolling } from "@/lib/ipc/client";
 import type {
   AutoRouteStatus,
@@ -17,13 +18,18 @@ import type {
 } from "@/lib/ipc/types";
 import { formatDuration } from "@/lib/time";
 import { requestAchievementsRefresh } from "@/lib/ipc/achievements";
-import { SeiyaRouteImportSheet } from "./SeiyaRouteImportSheet";
+
+const SeiyaRouteImportSheet = lazy(() =>
+  import("./SeiyaRouteImportSheet").then((m) => ({
+    default: m.SeiyaRouteImportSheet,
+  })),
+);
 
 /**
  * Unified per-route view grouping chapters, endings, and the manual timer so
  * engine keys and user-defined ending routes live under one card.
  */
-export function RoutesCard({
+export const RoutesCard = memo(function RoutesCard({
   gameId,
   vnId,
   onAddTime,
@@ -165,10 +171,6 @@ export function RoutesCard({
       }
     };
 
-    const onReturn = (): void => {
-      void syncStatusOnReturn();
-    };
-
     const onLaunch = (): void => {
       void syncStatusOnReturn();
       if (delayedId !== null) window.clearTimeout(delayedId);
@@ -178,14 +180,14 @@ export function RoutesCard({
       }, 2500);
     };
 
-    window.addEventListener("focus", onReturn);
-    document.addEventListener("visibilitychange", onReturn);
+    const stopReturn = onForegroundReturn(() => {
+      void syncStatusOnReturn();
+    });
     window.addEventListener("vn:tracking-changed", onLaunch);
     return () => {
       cancelled = true;
       if (delayedId !== null) window.clearTimeout(delayedId);
-      window.removeEventListener("focus", onReturn);
-      document.removeEventListener("visibilitychange", onReturn);
+      stopReturn();
       window.removeEventListener("vn:tracking-changed", onLaunch);
     };
   }, [busy, readAutoRoute]);
@@ -1012,14 +1014,18 @@ export function RoutesCard({
         <p className="manual-timer__hint">{t("manual.intro")}</p>
       </div>
 
-      <SeiyaRouteImportSheet
-        open={importingSeiya}
-        gameId={gameId}
-        vnId={vnId ?? null}
-        existingRouteNames={existingRouteNames}
-        onClose={closeSeiyaImport}
-        onImported={refresh}
-      />
+      {importingSeiya ? (
+        <Suspense fallback={null}>
+          <SeiyaRouteImportSheet
+            open={importingSeiya}
+            gameId={gameId}
+            vnId={vnId ?? null}
+            existingRouteNames={existingRouteNames}
+            onClose={closeSeiyaImport}
+            onImported={refresh}
+          />
+        </Suspense>
+      ) : null}
 
       <Sheet
         open={deletingRoute !== null}
@@ -1060,4 +1066,4 @@ export function RoutesCard({
       </Sheet>
     </Card>
   );
-}
+});

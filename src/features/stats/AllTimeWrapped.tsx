@@ -8,11 +8,37 @@ import { useArtwork } from "@/components/useArtwork";
 import { api } from "@/lib/ipc/client";
 import { formatRating } from "@/lib/library";
 import { formatDurationLong } from "@/lib/time";
-import type { LibraryWrapped } from "@/lib/ipc/types";
+import type { Game, LibraryWrapped } from "@/lib/ipc/types";
 import { dayName, monthName } from "./dateLabels";
-import { Figure } from "./Figure";
+import { Figure, TopGamesList } from "./Figure";
 import { ShareCard } from "./ShareCard";
 import { SHARE_PLACEHOLDER_GAME, allTimeShareModel } from "./shareModels";
+
+function AllTimeShareSheet({
+  wrapped,
+  topGame,
+  onClose,
+}: {
+  wrapped: LibraryWrapped;
+  topGame: Game;
+  onClose: () => void;
+}) {
+  const { t, locale } = useI18n();
+  const art = useArtwork(topGame);
+  const shareModel = useMemo(
+    () =>
+      allTimeShareModel(wrapped, t, locale, art.palette.accent, art.localBackdropUrl),
+    [wrapped, t, locale, art.palette.accent, art.localBackdropUrl],
+  );
+  return (
+    <ShareCard
+      model={shareModel}
+      title={t("wrapped.shareTitle")}
+      open
+      onClose={onClose}
+    />
+  );
+}
 
 /**
  * The library-wide recap: every year summed into one card.
@@ -50,20 +76,6 @@ export function AllTimeWrapped() {
       SHARE_PLACEHOLDER_GAME,
     [cards, topGameId],
   );
-  const art = useArtwork(topGame);
-  const shareModel = useMemo(
-    () =>
-      wrapped
-        ? allTimeShareModel(
-            wrapped,
-            t,
-            locale,
-            art.palette.accent,
-            art.localBackdropUrl,
-          )
-        : null,
-    [wrapped, t, locale, art.palette.accent, art.localBackdropUrl],
-  );
 
   if (failed) {
     return (
@@ -88,8 +100,6 @@ export function AllTimeWrapped() {
   }
 
   if (wrapped.totalMs === 0) return null;
-
-  const max = wrapped.topGames[0]?.countedMs ?? 1;
 
   return (
     <>
@@ -206,45 +216,16 @@ export function AllTimeWrapped() {
             {t("review.firstGame")}: <strong>{wrapped.firstGame.title}</strong>
           </p>
         ) : null}
-        {wrapped.topGames.length > 0 ? (
-          <div className="stats__rows">
-            <p className="caption" style={{ marginBottom: 4 }}>
-              {t("review.topGames")}
-            </p>
-            {wrapped.topGames.map((game) => (
-              <div className="stats__row" key={game.gameId}>
-                <span
-                  style={{
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                  title={game.title}
-                >
-                  {game.title}
-                </span>
-                <span className="stats__bar">
-                  <span
-                    className="stats__bar-fill"
-                    style={{
-                      width: `${Math.round((game.countedMs / max) * 100)}%`,
-                      display: "block",
-                    }}
-                  />
-                </span>
-                <span className="tnum caption">
-                  {formatDurationLong(game.countedMs, locale)}
-                </span>
-              </div>
-            ))}
-          </div>
-        ) : null}
+        <TopGamesList
+          games={wrapped.topGames}
+          heading={t("review.topGames")}
+          locale={locale}
+        />
       </Card>
-      {shareModel ? (
-        <ShareCard
-          model={shareModel}
-          title={t("wrapped.shareTitle")}
-          open={shareOpen}
+      {shareOpen && wrapped ? (
+        <AllTimeShareSheet
+          wrapped={wrapped}
+          topGame={topGame}
           onClose={() => setShareOpen(false)}
         />
       ) : null}

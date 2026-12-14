@@ -102,6 +102,24 @@ const MATCH_SCORE: Record<SearchMatch, number> = {
   exact: 5,
 };
 
+const titleCollator = new Intl.Collator();
+
+function classifyFoldedTitle(
+  needle: string,
+  title: string,
+  altTitle?: string | null,
+): SearchMatch {
+  if (needle.length === 0) return "words";
+  let best: SearchMatch = "none";
+  for (const candidate of [title, altTitle]) {
+    if (!candidate) continue;
+    const grade = classifyOne(needle, foldTitle(candidate));
+    if (MATCH_SCORE[grade] > MATCH_SCORE[best]) best = grade;
+    if (best === "exact") break;
+  }
+  return best;
+}
+
 /** True when the query matches anything at all. */
 export function matchesQuery(game: Game, query: string): boolean {
   return classifyTitle(query, game.title, game.title_original) !== "none";
@@ -116,16 +134,7 @@ export function classifyTitle(
   title: string,
   altTitle?: string | null,
 ): SearchMatch {
-  const needle = foldTitle(query);
-  if (needle.length === 0) return "words";
-  let best: SearchMatch = "none";
-  for (const candidate of [title, altTitle]) {
-    if (!candidate) continue;
-    const grade = classifyOne(needle, foldTitle(candidate));
-    if (MATCH_SCORE[grade] > MATCH_SCORE[best]) best = grade;
-    if (best === "exact") break;
-  }
-  return best;
+  return classifyFoldedTitle(foldTitle(query), title, altTitle);
 }
 
 function classifyOne(needle: string, hay: string): SearchMatch {
@@ -154,15 +163,15 @@ function classifyOne(needle: string, hay: string): SearchMatch {
  * own sort key, so this is only applied when the user is actively searching.
  */
 export function rankGames(games: Game[], query: string): Game[] {
-  const needle = query.trim();
+  const needle = foldTitle(query);
   if (needle.length === 0) return games;
   return games
     .map((game) => ({
       game,
-      score: MATCH_SCORE[classifyTitle(needle, game.title, game.title_original)],
+      score: MATCH_SCORE[classifyFoldedTitle(needle, game.title, game.title_original)],
     }))
     .filter((entry) => entry.score > 0)
-    .sort((a, b) => b.score - a.score || a.game.title.localeCompare(b.game.title))
+    .sort((a, b) => b.score - a.score || titleCollator.compare(a.game.title, b.game.title))
     .map((entry) => entry.game);
 }
 
@@ -171,13 +180,18 @@ export function filterCards<T extends { game: Game }>(
   cards: T[],
   filter: LibraryFilter,
 ): T[] {
+  const needle = foldTitle(filter.query);
+  const hasQuery = needle.length > 0;
+  const hasStatuses = filter.statuses.length > 0;
   return cards.filter(({ game }) => {
     if (game.meta.deleted) return false;
-    if (!matchesQuery(game, filter.query)) return false;
-    if (filter.statuses.length > 0 && !filter.statuses.includes(game.status)) {
+    if (hasStatuses && !filter.statuses.includes(game.status)) {
       return false;
     }
     if (filter.ratedOnly && game.rating === null) return false;
+    if (hasQuery && classifyFoldedTitle(needle, game.title, game.title_original) === "none") {
+      return false;
+    }
     return true;
   });
 }
@@ -188,49 +202,31 @@ export function sortCards<T extends { game: Game; total_ms: number }>(
   key: SortKey,
   descending = true,
 ): T[] {
-  const sorted = [...entries].sort((a, b) => {
-    switch (key) {
-      case "title":
-        return normalizeTitle(a.game.title).localeCompare(normalizeTitle(b.game.title));
-      case "rating":
-        return (a.game.rating ?? 0) - (b.game.rating ?? 0);
-      case "playtime":
-        return a.total_ms - b.total_ms;
-      case "started":
-        return (a.game.started_at ?? 0) - (b.game.started_at ?? 0);
-      default:
-        return a.game.meta.updated_at - b.game.meta.updated_at;
-    }
-  });
+  let sorted: T[];
+  if (key === "title") {
+    sorted = entries
+      .map((entry) => ({ entry, sortKey: normalizeTitle(entry.game.title) }))
+      .sort((a, b) => titleCollator.compare(a.sortKey, b.sortKey))
+      .map((item) => item.entry);
+  } else {
+    sorted = [...entries].sort((a, b) => {
+      switch (key) {
+        case "rating":
+          return (a.game.rating ?? 0) - (b.game.rating ?? 0);
+        case "playtime":
+          return a.total_ms - b.total_ms;
+        case "started":
+          return (a.game.started_at ?? 0) - (b.game.started_at ?? 0);
+        default:
+          return a.game.meta.updated_at - b.game.meta.updated_at;
+      }
+    });
+  }
   return descending ? sorted.reverse() : sorted;
 }
 
 export function isFilterActive(filter: LibraryFilter): boolean {
   return filter.query.trim().length > 0 || filter.statuses.length > 0 || filter.ratedOnly;
-}
-
-export function sortGames<T extends { game: Game; total_ms: number }>(
-  entries: T[],
-  key: SortKey,
-  descending: boolean,
-): T[] {
-  const sorted = [...entries].sort((a, b) => {
-    switch (key) {
-      case "recent":
-        return a.game.meta.updated_at - b.game.meta.updated_at;
-      case "title":
-        return normalizeTitle(a.game.title).localeCompare(normalizeTitle(b.game.title));
-      case "rating":
-        return (a.game.rating ?? 0) - (b.game.rating ?? 0);
-      case "playtime":
-        return a.total_ms - b.total_ms;
-      case "started":
-        return (a.game.started_at ?? 0) - (b.game.started_at ?? 0);
-      default:
-        return 0;
-    }
-  });
-  return descending ? sorted.reverse() : sorted;
 }
 
 /** Ratings are stored in decivotes: 10 is 1.0, 75 is 7.5, 100 is 10.0. */

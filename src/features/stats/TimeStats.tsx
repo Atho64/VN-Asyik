@@ -198,26 +198,29 @@ export function TimeStats() {
           </dl>
 
           {/* Ratings as a small distribution: one row per score actually used. */}
-          {summary.ratingSpread.some((count) => count > 0) ? (
-            <div className="spread">
-              {summary.ratingSpread.map((count, index) =>
-                count > 0 ? (
-                  <span key={index} className="spread__cell">
-                    <span className="spread__label tnum">{index + 1}</span>
-                    <span
-                      className="spread__bar"
-                      style={{
-                        width: `${Math.round(
-                          (count / Math.max(...summary.ratingSpread)) * 100,
-                        )}%`,
-                      }}
-                    />
-                    <span className="tnum caption">{count}</span>
-                  </span>
-                ) : null,
-              )}
-            </div>
-          ) : null}
+          {summary.ratingSpread.some((count) => count > 0)
+            ? (() => {
+                const maxRatingCount = Math.max(1, ...summary.ratingSpread);
+                return (
+                  <div className="spread">
+                    {summary.ratingSpread.map((count, index) =>
+                      count > 0 ? (
+                        <span key={index} className="spread__cell">
+                          <span className="spread__label tnum">{index + 1}</span>
+                          <span
+                            className="spread__bar"
+                            style={{
+                              width: `${Math.round((count / maxRatingCount) * 100)}%`,
+                            }}
+                          />
+                          <span className="tnum caption">{count}</span>
+                        </span>
+                      ) : null,
+                    )}
+                  </div>
+                );
+              })()
+            : null}
         </Card>
       ) : null}
     </>

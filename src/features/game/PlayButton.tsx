@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 
 import { useI18n } from "@/app/useI18n";
 import { useAppStore } from "@/app/store";
 import { Icon } from "@/components/Icon";
 import { api, IpcError } from "@/lib/ipc/client";
+import { loadLaunchCapability, peekLaunchCapability } from "@/lib/launchCache";
 import type {
   GameExecutable,
   LaunchCapability,
@@ -14,7 +15,7 @@ import type {
  * Primary launch action that shows the active launch method badge (Locale Emulator,
  * runner, or direct) before launching.
  */
-export function PlayButton({
+export const PlayButton = memo(function PlayButton({
   gameId,
   mappedExecutable,
 }: {
@@ -23,28 +24,24 @@ export function PlayButton({
 }) {
   const { t } = useI18n();
   const isAndroid = useAppStore((state) => state.platform?.os === "android");
-  const [capability, setCapability] = useState<LaunchCapability | null>(null);
+  const [capability, setCapability] = useState<LaunchCapability | null>(
+    () => peekLaunchCapability() ?? null,
+  );
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<LaunchOutcome | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(() => {
+  useEffect(() => {
+    const hit = peekLaunchCapability();
+    if (hit !== undefined) return undefined;
     let active = true;
-    void api
-      .launchCapability()
-      .then((next) => {
-        if (active) setCapability(next);
-      })
-      .catch(() => {
-        // Launching is optional; a failure here must not break the screen.
-        if (active) setCapability(null);
-      });
+    void loadLaunchCapability().then((next) => {
+      if (active) setCapability(next);
+    });
     return () => {
       active = false;
     };
   }, []);
-
-  useEffect(() => load(), [load]);
 
   async function start() {
     setBusy(true);
@@ -127,4 +124,4 @@ export function PlayButton({
       {outcome && <p className="settings__hint">{outcome.explanation}</p>}
     </div>
   );
-}
+});

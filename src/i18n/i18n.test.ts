@@ -3,7 +3,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { en } from "./en";
-import { createTranslator, resolveLocale, translate } from "./index";
+import {
+  createTranslator,
+  ensureLocaleLoaded,
+  resolveLocale,
+  translate,
+} from "./index";
 import { id } from "./id";
 
 /** Repository source root, resolved from this test file's location. */
@@ -122,7 +127,8 @@ describe("plurals", () => {
     expect(translate("en", "library.count", { count: 42 })).toBe("42 games");
   });
 
-  it("plurals work in Indonesian too", () => {
+  it("plurals work in Indonesian too", async () => {
+    await ensureLocaleLoaded("id");
     expect(translate("id", "library.count", { count: 1 })).toBe("1 game");
     expect(translate("id", "library.count", { count: 3 })).toBe("3 game");
   });
@@ -140,7 +146,8 @@ describe("fallbacks", () => {
 });
 
 describe("translator", () => {
-  it("binds the locale", () => {
+  it("binds the locale", async () => {
+    await ensureLocaleLoaded("id");
     const t = createTranslator("id");
     expect(t("nav.library")).toBe("Koleksi");
   });

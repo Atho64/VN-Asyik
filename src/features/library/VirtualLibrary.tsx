@@ -254,8 +254,24 @@ export function VirtualLibrary({
     };
 
     readLayout();
+    let lastHostWidth = host.clientWidth;
     const observer =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(readLayout);
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver((entries) => {
+            // Skip height-only changes on `host`: mounting virtual rows changes
+            // container height on scroll without affecting columns, card width, or offset.
+            const widthChanged =
+              entries.length === 0 ||
+              entries.some((entry) => {
+                if (entry.target !== host) return true;
+                const nextWidth = entry.contentRect.width;
+                if (nextWidth === lastHostWidth) return false;
+                lastHostWidth = nextWidth;
+                return true;
+              });
+            if (widthChanged) readLayout();
+          });
     observer?.observe(main);
     observer?.observe(host);
     observer?.observe(probe);
@@ -311,7 +327,7 @@ export function VirtualLibrary({
     if (!target) return;
     target.focus({ preventScroll: true });
     pendingFocus.current = null;
-  });
+  }, [virtualizer.items, focusedId]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (!(event.target instanceof HTMLElement)) return;

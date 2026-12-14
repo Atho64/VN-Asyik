@@ -72,7 +72,6 @@ interface AppState {
   setPrefs: (prefs: Prefs) => void;
   setPlatform: (platform: PlatformInfo) => void;
   setCards: (cards: GameCard[]) => void;
-  setLibraryLoaded: (loaded: boolean) => void;
   setLibraryError: (message: string | null) => void;
   /** Merge a change into the library browsing state. */
   updateLibraryBrowse: (patch: Partial<LibraryBrowse>) => void;
@@ -199,7 +198,6 @@ export const useAppStore = create<AppState>((set) => ({
   setPrefs: (prefs) => set({ prefs, prefsLoaded: true }),
   setPlatform: (platform) => set({ platform }),
   setCards: (cards) => set({ cards, libraryLoaded: true, libraryError: null }),
-  setLibraryLoaded: (libraryLoaded) => set({ libraryLoaded }),
   setLibraryError: (libraryError) => set({ libraryError, libraryLoaded: true }),
   updateLibraryBrowse: (patch) =>
     set((state) => ({ libraryBrowse: { ...state.libraryBrowse, ...patch } })),

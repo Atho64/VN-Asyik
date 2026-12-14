@@ -17,9 +17,3 @@ export function useI18n(): UseI18n {
   }
   return { t: context.t, locale: context.locale };
 }
-
-/** True once the library has loaded or failed. */
-export function useAppReady(): boolean {
-  const context = useContext(AppContext);
-  return context?.ready ?? false;
-}

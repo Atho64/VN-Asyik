@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Suspense, lazy, memo, useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { useAppStore } from "@/app/store";
 import { useI18n } from "@/app/useI18n";
@@ -7,8 +7,14 @@ import { Card, CardHeader } from "@/components/Card";
 import { Icon } from "@/components/Icon";
 import { Sheet } from "@/components/Sheet";
 import { JournalPhoto } from "@/features/game/JournalPhoto";
-import { JournalPhotoPicker } from "@/features/game/JournalPhotoPicker";
+import { onForegroundReturn } from "@/lib/foreground";
 import { api, IpcError } from "@/lib/ipc/client";
+
+const JournalPhotoPicker = lazy(() =>
+  import("@/features/game/JournalPhotoPicker").then((m) => ({
+    default: m.JournalPhotoPicker,
+  })),
+);
 import {
   readingApi,
   type ReadingContext,
@@ -33,7 +39,7 @@ interface ReadingCardProps {
 
 const noop = () => undefined;
 
-export function ReadingCard({
+export const ReadingCard = memo(function ReadingCard({
   gameId,
   title,
   onWalkthrough,
@@ -44,6 +50,7 @@ export function ReadingCard({
 }: ReadingCardProps) {
   const { t, locale } = useI18n();
   const pushToast = useAppStore((state) => state.pushToast);
+  const isAndroid = useAppStore((state) => state.platform?.os === "android");
   const fieldId = useId();
   const [data, setData] = useState<ReadingContext | null>(null);
   const [loading, setLoading] = useState(true);
@@ -68,6 +75,7 @@ export function ReadingCard({
 
   // The open run for this game, so a note can be written before the session ends.
   useEffect(() => {
+    if (isAndroid) return undefined;
     let alive = true;
     const poll = () => {
       if (document.visibilityState === "hidden") return;
@@ -90,7 +98,7 @@ export function ReadingCard({
       window.clearInterval(timer);
       window.removeEventListener("focus", poll);
     };
-  }, [gameId]);
+  }, [gameId, isAndroid]);
 
   const loadSession = useCallback(
     (offset = 0) => {
@@ -130,18 +138,15 @@ export function ReadingCard({
 
   useEffect(() => {
     void loadSession();
-    const refresh = () => {
-      if (selectedSessionId && document.visibilityState !== "hidden" && !saving.current) {
+    const stopReturn = onForegroundReturn(() => {
+      if (selectedSessionId && !saving.current) {
         setSessionLoading(true);
         void loadSession();
       }
-    };
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
+    });
     return () => {
       sessionRequest.current += 1;
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
+      stopReturn();
     };
   }, [loadSession, sessionVersion, selectedSessionId]);
 
@@ -201,18 +206,15 @@ export function ReadingCard({
 
   useEffect(() => {
     void load();
-    const refresh = () => {
-      if (document.visibilityState !== "hidden" && !saving.current) {
+    const stopReturn = onForegroundReturn(() => {
+      if (!saving.current) {
         setLoading(true);
         void load();
       }
-    };
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
+    });
     return () => {
       request.current += 1;
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
+      stopReturn();
     };
   }, [load, sessionVersion]);
 
@@ -761,24 +763,28 @@ export function ReadingCard({
         )}
       </Sheet>
 
-      <Sheet
-        open={pickerOpen}
-        title={t("reading.photoPick")}
-        onClose={() => setPickerOpen(false)}
-        wide
-      >
-        <JournalPhotoPicker
-          gameId={gameId}
-          title={title}
-          selected={draft?.photo_image_id ?? ""}
-          onSelect={(imageId) => {
-            setDraft((previous) =>
-              previous ? { ...previous, photo_image_id: imageId } : null,
-            );
-            setPickerOpen(false);
-          }}
-        />
-      </Sheet>
+      {pickerOpen ? (
+        <Sheet
+          open={pickerOpen}
+          title={t("reading.photoPick")}
+          onClose={() => setPickerOpen(false)}
+          wide
+        >
+          <Suspense fallback={null}>
+            <JournalPhotoPicker
+              gameId={gameId}
+              title={title}
+              selected={draft?.photo_image_id ?? ""}
+              onSelect={(imageId) => {
+                setDraft((previous) =>
+                  previous ? { ...previous, photo_image_id: imageId } : null,
+                );
+                setPickerOpen(false);
+              }}
+            />
+          </Suspense>
+        </Sheet>
+      ) : null}
 
       <Sheet
         open={exportOpen}
@@ -831,4 +837,4 @@ export function ReadingCard({
       </Sheet>
     </>
   );
-}
+});

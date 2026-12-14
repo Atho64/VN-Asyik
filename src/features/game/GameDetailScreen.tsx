@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, memo, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { open } from "@tauri-apps/plugin-dialog";
 
 import { useAppStore } from "@/app/store";
 import { useI18n } from "@/app/useI18n";
 import { Button } from "@/components/Button";
-import { MapExecutable } from "@/features/tracking/MapExecutable";
 import { PlayButton } from "@/features/game/PlayButton";
 import { titledNames } from "@/features/game/alternateTitles";
 import { RatingPicker } from "@/features/game/RatingPicker";
@@ -24,8 +23,19 @@ import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
 import { ProgressRing } from "@/components/ProgressRing";
 import { Sheet } from "@/components/Sheet";
-import { useArtwork } from "@/components/useArtwork";
+import {
+  invalidateCustomArt,
+  invalidateLocalArt,
+  useArtwork,
+} from "@/components/useArtwork";
+import { onForegroundReturn } from "@/lib/foreground";
 import { api, IpcError } from "@/lib/ipc/client";
+
+const MapExecutable = lazy(() =>
+  import("@/features/tracking/MapExecutable").then((m) => ({
+    default: m.MapExecutable,
+  })),
+);
 import { statusOrder } from "@/lib/library";
 import { fallbackPalette } from "@/lib/palette";
 import { stripFormatting } from "@/lib/vndbText";
@@ -132,8 +142,9 @@ export function GameDetailScreen() {
   // state would flash a skeleton over data the user was just looking at.
   const [loading, setLoading] = useState(cachedCard === undefined);
   const [notFound, setNotFound] = useState(false);
-  const [notes, setNotes] = useState("");
-  const [savingNotes, setSavingNotes] = useState(false);
+  const [exeAddOpen, setExeAddOpen] = useState(false);
+  const [walkthroughRequested, setWalkthroughRequested] = useState(false);
+  const [sessionRefreshVersion, setSessionRefreshVersion] = useState(0);
   const [sessionOpen, setSessionOpen] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [selectedSession, setSelectedSession] = useState<{
@@ -141,11 +152,33 @@ export function GameDetailScreen() {
     id: string;
   } | null>(null);
   const closeSessionDetails = useCallback(() => setSelectedSession(null), []);
+  const openAddSession = useCallback(() => setSessionOpen(true), []);
+  const openAdjustPlaytime = useCallback(() => setAdjustOpen(true), []);
+  const jumpToWalkthrough = useCallback(() => {
+    setWalkthroughRequested(true);
+    walkthroughRef.current?.scrollIntoView({ block: "start" });
+    walkthroughRef.current?.focus({ preventScroll: true });
+  }, []);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
+  const initialVnId = cachedCard?.game.vndb_id ?? null;
   useEffect(() => {
     if (!id) return undefined;
     let cancelled = false;
+
+    const loadVndb = (vnId: string): void => {
+      if (vndbDetailKnown(vnId)) return;
+      void api
+        .vndbDetail(vnId)
+        .then((detail) => {
+          if (cancelled) return;
+          setVndb(detail);
+          cacheVndbDetail(vnId, detail);
+        })
+        .catch(() => undefined);
+    };
+
+    if (initialVnId) loadVndb(initialVnId);
 
     const load = async (): Promise<void> => {
       try {
@@ -161,11 +194,9 @@ export function GameDetailScreen() {
           // interactive page whose every write targeted a tombstone.
           setNotFound(true);
           setCard(null);
-          setNotes("");
         } else {
           setNotFound(false);
           setCard(loaded);
-          setNotes(loaded.game.notes ?? "");
         }
         setSessions(loadedSessions?.sessions ?? []);
         setSessionNotePreviews(loadedSessions?.notePreviews ?? {});
@@ -175,18 +206,8 @@ export function GameDetailScreen() {
         });
         setExecutables(loadedExes.filter((entry) => entry.game_id === id));
 
-        // VNDB extras are optional; reuse cached answers (including null sentinels) unless refreshed.
         const vnId = loaded?.game.vndb_id;
-        if (vnId && !vndbDetailKnown(vnId)) {
-          void api
-            .vndbDetail(vnId)
-            .then((detail) => {
-              if (cancelled) return;
-              setVndb(detail);
-              cacheVndbDetail(vnId, detail);
-            })
-            .catch(() => undefined);
-        }
+        if (vnId && vnId !== initialVnId) loadVndb(vnId);
       } catch (caught) {
         if (!cancelled) {
           pushToast(
@@ -203,13 +224,12 @@ export function GameDetailScreen() {
     return () => {
       cancelled = true;
     };
-  }, [id, pushToast, t, cacheVndbDetail, vndbDetailKnown]);
+  }, [id, initialVnId, pushToast, t, cacheVndbDetail, vndbDetailKnown]);
 
   useEffect(() => {
-    if (!isAndroid || !id) return;
+    if (!isAndroid || !id) return undefined;
     let cancelled = false;
     const refreshAfterPlay = async (): Promise<void> => {
-      if (document.visibilityState === "hidden") return;
       try {
         await api.trackingAndroidSession();
         const [nextCard, nextSessions] = await Promise.all([
@@ -227,26 +247,86 @@ export function GameDetailScreen() {
           total: nextSessions.totalSessions,
           countedMs: nextSessions.countedMs,
         });
+        setSessionRefreshVersion((v) => v + 1);
       } catch {
         // Preserve the last known game while the tracking screen reports errors.
       }
     };
-    const onReturn = (): void => {
+    const stopReturn = onForegroundReturn(() => {
       void refreshAfterPlay();
-    };
-    window.addEventListener("focus", onReturn);
-    document.addEventListener("visibilitychange", onReturn);
+    });
     return () => {
       cancelled = true;
-      window.removeEventListener("focus", onReturn);
-      document.removeEventListener("visibilitychange", onReturn);
+      stopReturn();
     };
   }, [isAndroid, id, upsertCard]);
 
   // Called before the loading and not-found returns: hooks cannot be conditional,
   // and the placeholder card keeps the artwork policy stable across those states.
-  const art = useArtwork(card?.game ?? placeholderGame, { preferRemote: true });
+  const art = useArtwork(card?.game ?? placeholderGame, {
+    preferRemote: true,
+    skipPalette: true,
+  });
   const concealed = art.policy !== "visible";
+
+  const selectSession = useCallback(
+    (sessionId: string) => {
+      if (id) setSelectedSession({ gameId: id, id: sessionId });
+    },
+    [id],
+  );
+
+  // Reports whether the write landed. A caller that shows its own success message
+  // has to know: the notes save used to show a green "saved" next to the red error
+  // for the same failed write.
+  const updateGame = async (
+    patch: Parameters<typeof api.updateGame>[0],
+  ): Promise<boolean> => {
+    try {
+      // `update_game` answers with the saved row itself. Re-reading the card cost
+      // a second round trip (which recomputes the session totals) for a value
+      // already in hand, on every status and rating change.
+      const saved = await api.updateGame(patch);
+      const currentCard = useAppStore
+        .getState()
+        .cards.find((entry) => entry.game.meta.id === saved.meta.id);
+      const tracked = currentCard?.tracked_ms ?? 0;
+      setCard((current) =>
+        current && current.game.meta.id === saved.meta.id
+          ? { ...current, game: saved }
+          : current,
+      );
+      upsertCard({
+        game: saved,
+        tracked_ms: tracked,
+        afk_ms: currentCard?.afk_ms ?? 0,
+        unfocused_ms: currentCard?.unfocused_ms ?? 0,
+        // Same rule as `Game::total_playtime_ms`: tracked plus adjustment, never negative.
+        total_ms: Math.max(0, tracked + saved.manual_playtime_ms),
+      });
+      return true;
+    } catch (caught) {
+      pushToast(
+        "error",
+        caught instanceof IpcError ? caught.message : t("common.error"),
+      );
+      return false;
+    }
+  };
+
+  const onRate = (rating: number | null) => {
+    if (id) void updateGame({ id, rating });
+  };
+
+  const saveNotesValue = async (value: string): Promise<boolean> => {
+    if (!id) return false;
+    const saved = await updateGame({
+      id,
+      notes: value.length > 0 ? value : null,
+    });
+    if (saved) pushToast("success", t("detail.notes"));
+    return saved;
+  };
 
   if (loading) {
     return (
@@ -308,7 +388,10 @@ export function GameDetailScreen() {
       // it, so the result still has to land somewhere the next visit can read.
       setVndb(detail);
       setVndbVersion((version) => version + 1);
-      if (detail.vn_id) cacheVndbDetail(detail.vn_id, detail);
+      if (detail.vn_id) {
+        invalidateLocalArt(detail.vn_id);
+        cacheVndbDetail(detail.vn_id, detail);
+      }
       pushToast("success", t("detail.refreshed"));
     } catch (caught) {
       pushToast("error", caught instanceof IpcError ? caught.message : t("common.error"));
@@ -324,54 +407,6 @@ export function GameDetailScreen() {
     vndb?.titles ?? [],
     vndb?.aliases ?? [],
   );
-
-  // Reports whether the write landed. A caller that shows its own success message
-  // has to know: the notes save used to show a green "saved" next to the red error
-  // for the same failed write.
-  const updateGame = async (
-    patch: Parameters<typeof api.updateGame>[0],
-  ): Promise<boolean> => {
-    try {
-      // `update_game` answers with the saved row itself. Re-reading the card cost
-      // a second round trip (which recomputes the session totals) for a value
-      // already in hand, on every status and rating change.
-      const saved = await api.updateGame(patch);
-      setCard((current) =>
-        current && current.game.meta.id === saved.meta.id
-          ? { ...current, game: saved }
-          : current,
-      );
-      const tracked = card?.tracked_ms ?? 0;
-      upsertCard({
-        game: saved,
-        tracked_ms: tracked,
-        afk_ms: card?.afk_ms ?? 0,
-        unfocused_ms: card?.unfocused_ms ?? 0,
-        // Same rule as `Game::total_playtime_ms`: tracked plus adjustment, never negative.
-        total_ms: Math.max(0, tracked + saved.manual_playtime_ms),
-      });
-      return true;
-    } catch (caught) {
-      pushToast("error", caught instanceof IpcError ? caught.message : t("common.error"));
-      return false;
-    }
-  };
-
-  const saveNotes = async (): Promise<void> => {
-    // One save in flight at a time: blur fires on every tab-out, and two writes
-    // racing would leave whichever finished last on screen.
-    if (savingNotes) return;
-    setSavingNotes(true);
-    try {
-      const saved = await updateGame({
-        id: game.meta.id,
-        notes: notes.length > 0 ? notes : null,
-      });
-      if (saved) pushToast("success", t("detail.notes"));
-    } finally {
-      setSavingNotes(false);
-    }
-  };
 
   // Re-encode the chosen path or Android content:// URI in Rust so invalid files fail safely.
   const pickCustomCover = async (): Promise<void> => {
@@ -389,6 +424,7 @@ export function GameDetailScreen() {
       });
       if (typeof chosen !== "string") return;
       await api.setGameCustomCover(game.meta.id, chosen);
+      invalidateCustomArt(game.meta.id);
       await refreshCard();
       pushToast("success", t("detail.coverSaved"));
     } catch (caught) {
@@ -399,6 +435,7 @@ export function GameDetailScreen() {
   const clearCustomCover = async (): Promise<void> => {
     try {
       await api.clearGameCustomCover(game.meta.id);
+      invalidateCustomArt(game.meta.id);
       await refreshCard();
       pushToast("success", t("detail.coverCleared"));
     } catch (caught) {
@@ -525,10 +562,7 @@ export function GameDetailScreen() {
 
           <div className="detail__facts">
             <StatusChip status={game.status} />
-            <RatingPicker
-              value={game.rating}
-              onChange={(rating) => void updateGame({ id: game.meta.id, rating })}
-            />
+            <RatingPicker value={game.rating} onChange={onRate} />
             {vndb?.rating ? (
               <span
                 className="chip tnum"
@@ -620,14 +654,11 @@ export function GameDetailScreen() {
           key={id}
           gameId={id}
           title={game.title}
-          sessionVersion={sessions[0]?.meta.updated_at}
+          sessionVersion={sessionRefreshVersion}
           selectedSessionId={selectedSession?.gameId === id ? selectedSession.id : null}
           onCloseSession={closeSessionDetails}
           onEntriesChange={refreshSessionNotes}
-          onWalkthrough={() => {
-            walkthroughRef.current?.scrollIntoView({ block: "start" });
-            walkthroughRef.current?.focus({ preventScroll: true });
-          }}
+          onWalkthrough={jumpToWalkthrough}
         />
       )}
 
@@ -688,17 +719,26 @@ export function GameDetailScreen() {
                   ))}
                 </ul>
               ) : null}
-              <details className="detail__exe-add">
+              <details
+                className="detail__exe-add"
+                onToggle={(event) => setExeAddOpen(event.currentTarget.open)}
+              >
                 <summary>{t("detail.addExecutable")}</summary>
-                <MapExecutable
-                  games={[]}
-                  onMapped={async () => {
-                    const allExes = await api.trackingListExecutables().catch(() => []);
-                    setExecutables(allExes.filter((entry) => entry.game_id === id));
-                    pushToast("success", t("detail.executableMapped"));
-                  }}
-                  fixedGameId={id}
-                />
+                {exeAddOpen ? (
+                  <Suspense fallback={null}>
+                    <MapExecutable
+                      games={[]}
+                      onMapped={async () => {
+                        const allExes = await api
+                          .trackingListExecutables()
+                          .catch(() => []);
+                        setExecutables(allExes.filter((entry) => entry.game_id === id));
+                        pushToast("success", t("detail.executableMapped"));
+                      }}
+                      fixedGameId={id}
+                    />
+                  </Suspense>
+                ) : null}
               </details>
             </Card>
           ) : null}
@@ -768,14 +808,18 @@ export function GameDetailScreen() {
             <RoutesCard
               gameId={id}
               vnId={game.vndb_id}
-              onAddTime={() => setSessionOpen(true)}
-              onAdjustPlaytime={() => setAdjustOpen(true)}
+              onAddTime={openAddSession}
+              onAdjustPlaytime={openAdjustPlaytime}
             />
           ) : null}
 
           {id ? (
             <div ref={walkthroughRef} tabIndex={-1} aria-label={t("walkthrough.title")}>
-              <WalkthroughCard gameId={id} vnId={game.vndb_id} />
+              <WalkthroughCard
+                gameId={id}
+                vnId={game.vndb_id}
+                forceLoad={walkthroughRequested}
+              />
             </div>
           ) : null}
 
@@ -789,37 +833,23 @@ export function GameDetailScreen() {
               }
             />
             <SessionHistory
-              key={`${game.meta.id}:${sessions[0]?.meta.id}:${sessions[0]?.meta.updated_at}:${sessionTotals.total}`}
+              key={game.meta.id}
               gameId={game.meta.id}
               sessions={sessions}
               notePreviews={sessionNotePreviews}
               noteVersion={readingVersion}
               total={sessionTotals.total}
-              onSelect={(sessionId) =>
-                setSelectedSession({ gameId: game.meta.id, id: sessionId })
-              }
+              onSelect={selectSession}
             />
           </Card>
         </div>
 
         <div className="detail__aside">
-          <Card>
-            <CardHeader title={t("detail.notes")} />
-            <label className="visually-hidden" htmlFor="notes">
-              {t("detail.notes")}
-            </label>
-            <textarea
-              id="notes"
-              className="textarea"
-              value={notes}
-              // Rust rejects anything past MAX_NOTES_CHARS, so the limit is visible
-              // here instead of arriving as a failed save after a paste.
-              maxLength={MAX_NOTES_CHARS}
-              placeholder={t("detail.notesPlaceholder")}
-              onChange={(event) => setNotes(event.target.value)}
-              onBlur={() => void saveNotes()}
-            />
-          </Card>
+          <GameNotesCard
+            key={game.meta.id}
+            savedNotes={game.notes ?? ""}
+            onSave={saveNotesValue}
+          />
 
           <Button variant="danger" onClick={() => setDeleteOpen(true)}>
             {t("detail.delete")}
@@ -841,6 +871,7 @@ export function GameDetailScreen() {
           setSessions(page.sessions);
           setSessionNotePreviews(page.notePreviews);
           setSessionTotals({ total: page.totalSessions, countedMs: page.countedMs });
+          setSessionRefreshVersion((v) => v + 1);
         }}
       />
 
@@ -1098,3 +1129,54 @@ export function AdjustPlaytimeSheet({
     </Sheet>
   );
 }
+
+const GameNotesCard = memo(function GameNotesCard({
+  savedNotes,
+  onSave,
+}: {
+  savedNotes: string;
+  onSave: (value: string) => Promise<boolean>;
+}) {
+  const { t } = useI18n();
+  const [notes, setNotes] = useState(savedNotes);
+  const [seenSaved, setSeenSaved] = useState(savedNotes);
+  const [focused, setFocused] = useState(false);
+  const savingRef = useRef(false);
+
+  if (!focused && seenSaved !== savedNotes) {
+    setSeenSaved(savedNotes);
+    setNotes(savedNotes);
+  }
+
+  const save = async (): Promise<void> => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    try {
+      await onSave(notes);
+    } finally {
+      savingRef.current = false;
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader title={t("detail.notes")} />
+      <label className="visually-hidden" htmlFor="notes">
+        {t("detail.notes")}
+      </label>
+      <textarea
+        id="notes"
+        className="textarea"
+        value={notes}
+        maxLength={MAX_NOTES_CHARS}
+        placeholder={t("detail.notesPlaceholder")}
+        onFocus={() => setFocused(true)}
+        onChange={(event) => setNotes(event.target.value)}
+        onBlur={() => {
+          setFocused(false);
+          void save();
+        }}
+      />
+    </Card>
+  );
+});

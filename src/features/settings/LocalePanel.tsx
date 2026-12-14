@@ -6,6 +6,7 @@ import { Button } from "@/components/Button";
 import { Card, CardHeader } from "@/components/Card";
 import { Chip } from "@/components/Chip";
 import { api, IpcError } from "@/lib/ipc/client";
+import { setLaunchCapabilityCache } from "@/lib/launchCache";
 import type { LaunchCapability } from "@/lib/ipc/types";
 
 /**
@@ -47,17 +48,17 @@ export function LocalePanel() {
     setBusy(true);
     setError(null);
     try {
-      setCapability(
-        await api.launchSaveSettings({
-          launcherDir: next?.launcherDir ?? folder,
-          // Omitted rather than undefined: exactOptionalPropertyTypes rejects
-          // an explicit undefined, and omitting keeps the stored profile.
-          ...(next?.guid === undefined ? {} : { guid: next.guid }),
-          ...(next?.emulatorEnabled === undefined
-            ? {}
-            : { emulatorEnabled: next.emulatorEnabled }),
-        }),
-      );
+      const saved = await api.launchSaveSettings({
+        launcherDir: next?.launcherDir ?? folder,
+        // Omitted rather than undefined: exactOptionalPropertyTypes rejects
+        // an explicit undefined, and omitting keeps the stored profile.
+        ...(next?.guid === undefined ? {} : { guid: next.guid }),
+        ...(next?.emulatorEnabled === undefined
+          ? {}
+          : { emulatorEnabled: next.emulatorEnabled }),
+      });
+      setLaunchCapabilityCache(saved);
+      setCapability(saved);
     } catch (caught) {
       setError(caught instanceof IpcError ? caught.message : t("common.error"));
     } finally {

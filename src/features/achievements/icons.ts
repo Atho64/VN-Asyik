@@ -21,6 +21,3 @@ for (const [path, raw] of Object.entries(modules)) {
 export function achievementIcon(slug: string): string | undefined {
   return bySlug[slug];
 }
-
-/** Every slug that ships an icon, sorted; the catalog's source of truth in the UI. */
-export const achievementSlugs: string[] = Object.keys(bySlug).sort();

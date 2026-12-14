@@ -6,33 +6,10 @@ import { Button } from "@/components/Button";
 import { Icon } from "@/components/Icon";
 import { Sheet } from "@/components/Sheet";
 import { api, IpcError } from "@/lib/ipc/client";
+import { dataUrlToBlobUrl, isVideoShot } from "@/features/screenshots/mediaCache";
 import type { ScreenshotCard } from "@/lib/ipc/types";
 
-export function isVideoShot(shot: ScreenshotCard | null | undefined): boolean {
-  return shot?.source === "imported_video";
-}
-
-/** Convert a base64 data URL into a Blob URL so Chromium/WebView2 can seek and buffer videos reliably. */
-export function dataUrlToBlobUrl(dataUrl: string): string | null {
-  if (!dataUrl.startsWith("data:") || typeof URL.createObjectURL !== "function") {
-    return null;
-  }
-  const comma = dataUrl.indexOf(",");
-  if (comma === -1) return null;
-  const header = dataUrl.slice(5, comma);
-  const mime = header.split(";")[0] || "application/octet-stream";
-  const base64 = dataUrl.slice(comma + 1);
-  try {
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return URL.createObjectURL(new Blob([bytes], { type: mime }));
-  } catch {
-    return null;
-  }
-}
+export { dataUrlToBlobUrl, isVideoShot };
 
 /** Shared capture lightbox supporting images, imported videos, prev/next browsing, captions, copy/save, and delete. */
 export function ScreenshotLightbox({

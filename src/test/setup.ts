@@ -2,8 +2,14 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, vi } from "vitest";
 import { cleanup } from "@testing-library/react";
 
+import { ensureLocaleLoaded } from "@/i18n";
+import { resetRegisteredCaches } from "@/lib/cacheRegistry";
+
+await ensureLocaleLoaded("id");
+
 afterEach(() => {
   cleanup();
+  resetRegisteredCaches();
 });
 
 // jsdom has no canvas; palette extraction is tested against raw pixel arrays

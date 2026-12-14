@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { Link } from "react-router";
 
 import { useI18n } from "@/app/useI18n";
@@ -6,10 +6,14 @@ import { Card } from "@/components/Card";
 import { Icon } from "@/components/Icon";
 import { api } from "@/lib/ipc/client";
 import type { ScreenshotCard } from "@/lib/ipc/types";
-import {
-  ScreenshotLightbox,
-  isVideoShot,
-} from "@/features/screenshots/ScreenshotLightbox";
+import { ScreenshotThumbnail } from "./ScreenshotThumbnail";
+import { isVideoShot } from "./mediaCache";
+
+const ScreenshotLightbox = lazy(() =>
+  import("@/features/screenshots/ScreenshotLightbox").then((m) => ({
+    default: m.ScreenshotLightbox,
+  })),
+);
 
 /** A capture with the game it belongs to. */
 interface FeedShot extends ScreenshotCard {
@@ -90,7 +94,7 @@ export function ScreenshotsPanel() {
                       date: new Date(shot.capturedAt).toLocaleDateString(locale),
                     })}
                   >
-                    <Thumbnail id={shot.id} video={video} />
+                    <ScreenshotThumbnail id={shot.id} video={video} />
                     {video ? (
                       <span className="shots__video-badge" aria-hidden="true">
                         <Icon name="play" size={12} />
@@ -108,58 +112,21 @@ export function ScreenshotsPanel() {
         </Card>
       ))}
 
-      <ScreenshotLightbox
-        shot={open}
-        shots={shots}
-        onSelect={(next) => {
-          const found = shots.find((item) => item.id === next.id) ?? null;
-          setOpen(found);
-        }}
-        onClose={() => setOpen(null)}
-        onDeleted={() => setToken((current) => current + 1)}
-        onUpdated={() => setToken((current) => current + 1)}
-      />
+      {open ? (
+        <Suspense fallback={null}>
+          <ScreenshotLightbox
+            shot={open}
+            shots={shots}
+            onSelect={(next) => {
+              const found = shots.find((item) => item.id === next.id) ?? null;
+              setOpen(found);
+            }}
+            onClose={() => setOpen(null)}
+            onDeleted={() => setToken((current) => current + 1)}
+            onUpdated={() => setToken((current) => current + 1)}
+          />
+        </Suspense>
+      ) : null}
     </>
-  );
-}
-
-/** One tile's preview, fetched on mount and cached by the browser afterwards. */
-function Thumbnail({ id, video }: { id: string; video: boolean }) {
-  const [src, setSrc] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    void api
-      .screenshotImage(id)
-      .then((next) => {
-        if (active) setSrc(next);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [id]);
-
-  if (!src) return <span className="shots__placeholder" aria-hidden="true" />;
-  if (video) {
-    return (
-      <video
-        className="shots__img"
-        src={src}
-        muted
-        playsInline
-        preload="metadata"
-        aria-hidden="true"
-      />
-    );
-  }
-  return (
-    <img
-      className="shots__img"
-      src={src}
-      alt=""
-      loading="lazy"
-      data-screenshot-filename={`screenshot-${id}.png`}
-    />
   );
 }

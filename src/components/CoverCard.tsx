@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { useContextMenu } from "@/app/ContextMenuProvider";
+import { useAppStore } from "@/app/store";
 import { focusArt } from "./Backdrop";
 import { useI18n } from "@/app/useI18n";
 import { api } from "@/lib/ipc/client";
@@ -82,7 +83,7 @@ function RevealButton({ art }: { art: Artwork }) {
 }
 
 /** Renders a game cover that publishes its extracted accent and respects content concealment. */
-export function CoverCard({ card, size = "grid" }: CoverCardProps) {
+export const CoverCard = memo(function CoverCard({ card, size = "grid" }: CoverCardProps) {
   const { t, locale } = useI18n();
   const { openMenu } = useContextMenu();
   const navigate = useNavigate();
@@ -96,7 +97,19 @@ export function CoverCard({ card, size = "grid" }: CoverCardProps) {
   useEffect(() => {
     if (concealed || !artUrl || game.accent_color === palette.accent) return;
     const timer = window.setTimeout(() => {
-      void api.setGameAccent(game.meta.id, palette.accent).catch(() => undefined);
+      void api
+        .setGameAccent(game.meta.id, palette.accent)
+        .then(() => {
+          const store = useAppStore.getState();
+          const current = store.cards.find((c) => c.game.meta.id === game.meta.id);
+          if (current) {
+            store.upsertCard({
+              ...current,
+              game: { ...current.game, accent_color: palette.accent },
+            });
+          }
+        })
+        .catch(() => undefined);
     }, 1_500);
     return () => window.clearTimeout(timer);
   }, [concealed, artUrl, game.accent_color, game.meta.id, palette.accent]);
@@ -202,10 +215,10 @@ export function CoverCard({ card, size = "grid" }: CoverCardProps) {
       </div>
     </Link>
   );
-}
+});
 
 /** Dense row used by the list view. Same data, one line. */
-export function GameRow({ card }: { card: GameCard }) {
+export const GameRow = memo(function GameRow({ card }: { card: GameCard }) {
   const { t, locale } = useI18n();
   const { game, total_ms: totalMs } = card;
   const awayMs = card.afk_ms + card.unfocused_ms;
@@ -271,4 +284,4 @@ export function GameRow({ card }: { card: GameCard }) {
       </div>
     </Link>
   );
-}
+});

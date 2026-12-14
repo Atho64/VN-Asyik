@@ -63,17 +63,17 @@ async function paletteFromImage(url: string): Promise<AccentPalette | null> {
   }
 }
 
-function samplePalette(url: string): Promise<AccentPalette | null> {
-  const cached = sessionCache.get(url);
+function samplePalette(url: string, key: string): Promise<AccentPalette | null> {
+  const cached = sessionCache.get(key);
   if (cached) return Promise.resolve(cached);
-  const existing = pending.get(url);
+  const existing = pending.get(key);
   if (existing) return existing;
   const request = paletteFromImage(url).then((palette) => {
-    pending.delete(url);
-    if (palette) rememberPalette(url, palette);
+    pending.delete(key);
+    if (palette) rememberPalette(key, palette);
     return palette;
   });
-  pending.set(url, request);
+  pending.set(key, request);
   return request;
 }
 
@@ -81,15 +81,17 @@ export function usePalette(
   coverUrl: string | null,
   cachedAccent: string | null,
   title: string,
+  cacheKey?: string,
 ): AccentPalette {
+  const lookupKey = coverUrl ? (cacheKey ?? coverUrl) : null;
   /** Resolve palette synchronously from DB cache, missing-cover fallback, or session cache before falling back to bitmap sampling. */
   const synchronous = ((): AccentPalette | null => {
     if (cachedAccent) {
       const cached = paletteFromCached(cachedAccent);
       if (cached) return cached;
     }
-    if (!coverUrl) return fallbackPalette(title);
-    return sessionCache.get(coverUrl) ?? null;
+    if (!lookupKey) return fallbackPalette(title);
+    return sessionCache.get(lookupKey) ?? null;
   })();
 
   const [computed, setComputed] = useState<{
@@ -97,14 +99,14 @@ export function usePalette(
     palette: AccentPalette;
   } | null>(null);
 
-  const needsCompute = synchronous === null && coverUrl !== null;
-  const computeKey = needsCompute ? `${coverUrl}\u0000${title}` : "";
+  const needsCompute = synchronous === null && coverUrl !== null && lookupKey !== null;
+  const computeKey = needsCompute ? `${lookupKey}\u0000${title}` : "";
 
   useEffect(() => {
-    if (!needsCompute || !coverUrl) return undefined;
+    if (!needsCompute || !coverUrl || !lookupKey) return undefined;
     let cancelled = false;
 
-    void samplePalette(coverUrl).then((result) => {
+    void samplePalette(coverUrl, lookupKey).then((result) => {
       if (cancelled) return;
       const resolved = result ?? fallbackPalette(title);
       setComputed({ key: computeKey, palette: resolved });
@@ -113,7 +115,7 @@ export function usePalette(
     return () => {
       cancelled = true;
     };
-  }, [needsCompute, coverUrl, computeKey, title]);
+  }, [needsCompute, coverUrl, lookupKey, computeKey, title]);
 
   if (synchronous) return synchronous;
   if (computed && computed.key === computeKey) return computed.palette;

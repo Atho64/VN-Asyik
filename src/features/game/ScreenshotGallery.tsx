@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 
 import { useAppStore } from "@/app/store";
 import { useI18n } from "@/app/useI18n";
@@ -7,6 +7,7 @@ import { Button } from "@/components/Button";
 import { Icon } from "@/components/Icon";
 import { Sheet } from "@/components/Sheet";
 import { api, IpcError } from "@/lib/ipc/client";
+import { useNearViewport } from "@/lib/useNearViewport";
 import type { ScreenshotView } from "@/lib/ipc/types";
 
 /** Generous timeout for sequential rate-limited download of up to 30 screenshots. */
@@ -28,7 +29,13 @@ interface ScreenshotGalleryProps {
  * Cached VNDB screenshot gallery that defers downloads until mount and receives
  * pre-blurred copies directly from Rust for explicit images.
  */
-export function ScreenshotGallery({ vnId, title, version = 0 }: ScreenshotGalleryProps) {
+export const ScreenshotGallery = memo(function ScreenshotGallery({
+  vnId,
+  title,
+  version = 0,
+}: ScreenshotGalleryProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const near = useNearViewport(containerRef, "300px");
   const { t } = useI18n();
   const nsfw = useAppStore((state) => state.prefs.nsfw);
   const pushToast = useAppStore((state) => state.pushToast);
@@ -55,7 +62,7 @@ export function ScreenshotGallery({ vnId, title, version = 0 }: ScreenshotGaller
   const [fullFailed, setFullFailed] = useState(false);
 
   useEffect(() => {
-    if (!vnId) return undefined;
+    if (!vnId || !near) return undefined;
     let cancelled = false;
     const settle = (next: {
       status: "ready" | "error";
@@ -121,7 +128,7 @@ export function ScreenshotGallery({ vnId, title, version = 0 }: ScreenshotGaller
       cancelled = true;
       window.clearTimeout(timeout);
     };
-  }, [vnId, galleryKey]);
+  }, [vnId, galleryKey, near]);
 
   // Key reveals by policy value so policy changes revoke per-tile reveals on the same render.
   const revealedIds = revealed.key === revealScope ? revealed.ids : [];
@@ -208,7 +215,7 @@ export function ScreenshotGallery({ vnId, title, version = 0 }: ScreenshotGaller
   const total = reported > 0 ? reported : shots.length;
 
   return (
-    <>
+    <div ref={containerRef}>
       <Card>
         <CardHeader
           title={t("detail.screenshots")}
@@ -455,6 +462,6 @@ export function ScreenshotGallery({ vnId, title, version = 0 }: ScreenshotGaller
             })()
           : null}
       </Sheet>
-    </>
+    </div>
   );
-}
+});

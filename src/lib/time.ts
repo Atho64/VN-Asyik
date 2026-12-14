@@ -10,7 +10,6 @@ import type { Locale } from "@/i18n";
 
 export const MS_PER_SECOND = 1_000;
 export const MS_PER_MINUTE = 60_000;
-export const MS_PER_HOUR = 3_600_000;
 export const MS_PER_DAY = 86_400_000;
 
 /** True for nonzero durations under one minute (`1s..59s`); mirrors `vn_core::time_fmt::is_sub_minute`. */
