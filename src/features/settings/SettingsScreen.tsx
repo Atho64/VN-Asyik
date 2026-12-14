@@ -131,10 +131,11 @@ export default function SettingsScreen({
           playtime and chapters measured" end to end. */}
       {tab === "tracking" ? (
         <>
-          {/* The unfocused-time rule sits above the game/linked-apps list:
-              it is a playtime rule the user reaches for often, and unlike
-              the idle-detection group below it is not Windows-gated, since
-              focus tracking works on Linux too. */}
+          <TrackingScreen />
+          {isWindows ? <TitleParsingPanel /> : null}
+          {/* The unfocused-time rule sits with the idle-detection group:
+              both decide what counts as playtime. Unlike that group it is
+              not Windows-gated, since focus tracking works on Linux too. */}
           <section className="settings__group">
             <h2 className="settings__group-title">{t("settings.unfocused")}</h2>
 
@@ -170,8 +171,6 @@ export default function SettingsScreen({
               </div>
             </div>
           </section>
-          <TrackingScreen />
-          {isWindows ? <TitleParsingPanel /> : null}
           {isWindows ? (
             <section className="settings__group">
               <h2 className="settings__group-title">{t("settings.afk")}</h2>
