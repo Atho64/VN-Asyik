@@ -37,27 +37,25 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
           RELEASE_NOTES: |
-            ## What's new in v1.0.1
+            ## What's new in v1.0.2
 
-            - **Reading journal photos from your own media.** Journal entries now pin your local screenshots and videos instead of VNDB gallery images.
-              - Old VNDB pins show as "missing" — that change is intentional.
-              - Videos play from the picker and the lightbox; the journal export notes pinned videos instead of embedding them.
-            - **Linux support dropped for ONScripter and Artemis.** Both runners now work on Windows and Android only.
-            - **Walkthrough translation handles Google Translate rate limits.** Translation retries with backoff (up to 4 times, respecting Retry-After) and shows a clear message when the limit still applies, instead of a raw error.
-            - **Away time now adds up everywhere.** The Sessions list, the detail sheet, and the game hero all show the same Away time (idle + unfocused combined).
-            - **Tracking fixes.**
-              - Fixed the repeated "playtime poll failed" log spam when a window closes.
-              - If the probe keeps failing, tracking pauses for 30 seconds and resumes by itself when the probe recovers.
-            - **Folder sync fixes.**
-              - The same conflict is no longer reported again on every re-sync; each discarded change is reported once.
-              - The sync log now shows why each change was kept.
-            - **Code cleanup.** The tracker is clippy-clean again.
+            - **Much lighter.** The performance pass cut the work behind everyday screens.
+              - Game detail and library pages open with far fewer background calls.
+              - Typing notes no longer makes the app stutter.
+            - **Fixes.**
+              - The library keeps its scroll position when you come back from a game page.
+              - The "unfocused time" setting now sits with the other playtime settings.
+              - The next button in the screenshot gallery is no longer clipped on narrow phones.
+              - Discord Rich Presence preview shows correctly.
+              - Long notes no longer overflow their box.
+              - The active settings tab is now clearly marked.
+              - The Android app mapping form is tidier.
 
             ## Downloads
 
             - **Windows:** use the `.exe` or `.msi` installer. These builds are unsigned;
               Windows SmartScreen may display a warning.
-            - **Android:** use `VN.Asyik_1.0.1_universal-release.apk`, signed with the release key,
+            - **Android:** use `VN.Asyik_1.0.2_universal-release.apk`, signed with the release key,
               package `com.atho.vnasyik`.
             - **Linux (Beta):** use the `.AppImage`. Make it executable and run it.
 
@@ -70,8 +68,8 @@ jobs:
               older versions share the whole display. Protected content may be blank.
               Live device capture remains unverified.
             - All stats, achievements, and goals are computed locally with no telemetry.
-            - Frontend typecheck, ESLint (0 warnings), and Vitest (67 files, 716 tests)
-              passed before tagging; Rust tests (1,086) passed; CI builds and checks Rust/Android/desktop targets.
+            - Frontend typecheck, ESLint (0 warnings), and Vitest (723 tests)
+              passed before tagging; Rust tests passed; CI builds and checks Rust/Android/desktop targets.
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "release already exists"
