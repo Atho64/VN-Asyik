@@ -46,6 +46,7 @@ pub fn set_hit_regions(window: &tauri::WebviewWindow, regions: &[HitRegion]) {
 }
 
 /// Start the desktop follow loop. No-op on Android and unsupported desktops.
+#[cfg_attr(not(windows), allow(clippy::needless_pass_by_value))]
 pub fn spawn_loop(app: tauri::AppHandle) {
     #[cfg(windows)]
     windows_overlay::spawn_loop(app);

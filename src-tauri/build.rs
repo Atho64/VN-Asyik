@@ -74,6 +74,14 @@ fn copy_windows_runtime_dlls() {
     for (name, dir) in sources {
         let Some(src) = dir.map(|d| d.join(name)).filter(|p| p.exists()) else {
             println!("cargo:warning=windows runtime DLL not found, bundle may miss {name}");
+            // tauri-build validates that bundle resources exist even for
+            // `cargo clippy`/`cargo check`, where ort may not have produced
+            // DirectML.dll yet. Stage an empty placeholder so those pass;
+            // a real bundle build overwrites it with the actual DLL.
+            let placeholder = dest.join(name);
+            if !placeholder.exists() {
+                let _ = std::fs::write(&placeholder, []);
+            }
             continue;
         };
         if let Err(err) = std::fs::copy(&src, dest.join(name)) {

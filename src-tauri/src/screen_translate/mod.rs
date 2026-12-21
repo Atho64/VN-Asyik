@@ -1384,6 +1384,7 @@ impl ScreenTranslateService {
 
     /// Background Auto Mode monitor loop (Windows window-only capture; Android
     /// monitors frames locally inside `ScreenTranslateService`).
+    #[cfg_attr(not(windows), allow(clippy::needless_pass_by_value))]
     pub fn spawn_auto_loop(app: AppHandle) {
         #[cfg(not(windows))]
         let _ = app;
