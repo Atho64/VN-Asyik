@@ -7,6 +7,7 @@ import { Chip } from "@/components/Chip";
 import { Icon } from "@/components/Icon";
 import { AppearancePanel } from "@/features/settings/AppearancePanel";
 import { LocalePanel } from "@/features/settings/LocalePanel";
+import { ScreenTranslatePanel } from "@/features/screenTranslate/ScreenTranslatePanel";
 import { TitleParsingPanel } from "@/features/settings/TitleParsingPanel";
 import {
   LibraryLaunchSection,
@@ -28,7 +29,7 @@ import type {
   SyncSettings,
 } from "@/lib/ipc/types";
 
-export type SettingsTab = "general" | "tracking" | "vndb" | "transfer";
+export type SettingsTab = "general" | "tracking" | "translate" | "vndb" | "transfer";
 
 /**
  * Settings screen consolidating General preferences, Tracking, VNDB Sync, and
@@ -102,6 +103,10 @@ export default function SettingsScreen({
           <Icon name="play" size={14} />
           {t("nav.tracking")}
         </Chip>
+        <Chip role="tab" selected={tab === "translate"} onClick={() => setTab("translate")}>
+          <Icon name="screen" size={14} />
+          {t("settings.tabScreenTranslate")}
+        </Chip>
         <Chip role="tab" selected={tab === "vndb"} onClick={() => setTab("vndb")}>
           <Icon name="sync" size={14} />
           {t("settings.tabVndb")}
@@ -111,6 +116,8 @@ export default function SettingsScreen({
           {t("settings.tabTransfer")}
         </Chip>
       </div>
+
+      {tab === "translate" ? <ScreenTranslatePanel /> : null}
 
       {tab === "vndb" ? (
         <>

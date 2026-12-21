@@ -1970,6 +1970,312 @@ export const en = {
   "achievements.desc.sync-first": "Complete your first folder sync.",
   "achievements.names.cross-device": "Cross-Device",
   "achievements.desc.cross-device": "Record reading sessions on 2 devices.",
+  "settings.tabScreenTranslate": "Screen Translate",
+  "screenTranslate.title": "Screen Translate",
+  "screenTranslate.intro":
+    "Reads Japanese game text from the tracked window and shows furigana plus a translation over the game. OCR runs on this device; only recognized text is sent to your provider.",
+  "screenTranslate.unsupportedTitle": "Not supported on this platform",
+  "screenTranslate.unsupportedBody":
+    "Screen Translate is available on Windows and Android in this version. This build leaves the feature off.",
+  "screenTranslate.enableHint":
+    "Off by default. When off, Screen Translate does not capture the screen, run OCR, or contact a provider.",
+  "screenTranslate.hotkey": "Global hotkey",
+  "screenTranslate.hotkeyHint":
+    "Press {{hotkey}} while a tracked game window is focused.",
+  "screenTranslate.androidTitle": "Android overlay",
+  "screenTranslate.androidIntro":
+    "Allow display over other apps so the floating button and furigana can appear above the game. Screen capture asks for your consent each time you start the session.",
+  "screenTranslate.androidOverlayPermission": "Display over other apps",
+  "screenTranslate.androidNotifications": "Notifications",
+  "screenTranslate.androidPermissionGranted": "Allowed",
+  "screenTranslate.androidPermissionMissing": "Not allowed",
+  "screenTranslate.androidStart": "Start overlay session",
+  "screenTranslate.androidStop": "Stop overlay session",
+  "screenTranslate.androidStartHint":
+    "Android asks for display permission first, then screen capture consent. Tap 訳 to analyze. Hold it to open or close word meanings and history.",
+  "screenTranslate.androidRunning": "Overlay session is running",
+  "screenTranslate.androidStopped": "Overlay session is not running",
+  "screenTranslate.androidStartFailure":
+    "The overlay session did not start. Grant both permissions when Android asks.",
+  "screenTranslate.providerTitle": "AI provider",
+  "screenTranslate.providerHint":
+    "Any OpenAI-compatible chat completions endpoint works. Each profile keeps its own endpoint, model, and API key; the active profile is used on desktop and Android.",
+  "screenTranslate.profileLabel": "Provider profile",
+  "screenTranslate.profileHint":
+    "The selected profile is used for screen analysis. API keys stay in the system credential store and are only sent to that profile's endpoint.",
+  "screenTranslate.profileDefaultName": "Profile {{n}}",
+  "screenTranslate.profileName": "Profile name",
+  "screenTranslate.profileNamePlaceholder": "e.g. DeepSeek chat",
+  "screenTranslate.addProfile": "Add profile",
+  "screenTranslate.deleteProfile": "Delete profile",
+  "screenTranslate.profilePreset": "Preset",
+  "screenTranslate.preset.custom": "Custom",
+  "screenTranslate.preset.openai": "OpenAI",
+  "screenTranslate.preset.openrouter": "OpenRouter",
+  "screenTranslate.preset.deepseek": "DeepSeek",
+  "screenTranslate.preset.gemini": "Google Gemini",
+  "screenTranslate.preset.groq": "Groq",
+  "screenTranslate.preset.mistral": "Mistral",
+  "screenTranslate.preset.ollama": "Ollama (local)",
+  "screenTranslate.preset.lmstudio": "LM Studio (local)",
+  "screenTranslate.baseUrl": "Base URL",
+  "screenTranslate.baseUrlHint":
+    "Use https, or http only for localhost. The app appends /chat/completions.",
+  "screenTranslate.baseUrlPlaceholder": "https://provider.example/v1",
+  "screenTranslate.model": "Model",
+  "screenTranslate.modelPlaceholder": "model-name",
+  "screenTranslate.modelFetchHint":
+    "Fetch the list from the provider's /models endpoint, or type a name yourself.",
+  "screenTranslate.fetchModels": "Fetch models",
+  "screenTranslate.fetchingModels": "Fetching…",
+  "screenTranslate.modelsFetched": "{{n}} models found.",
+  "screenTranslate.modelsEmpty": "The provider returned no models.",
+  "screenTranslate.chooseModel": "Choose a fetched model…",
+  "screenTranslate.targetLanguage": "Target language",
+  "screenTranslate.contextLines": "Previous context lines",
+  "screenTranslate.contextLinesHint":
+    "Number of recent lines from the same game session sent as context so subjects and references carry over (0 disables context, max 20). Cleared when the session resets.",
+  "screenTranslate.language.id": "Indonesian",
+  "screenTranslate.language.en": "English",
+  "screenTranslate.language.custom": "Custom…",
+  "screenTranslate.customLanguageLabel": "Custom language",
+  "screenTranslate.customLanguagePlaceholder": "e.g. French, Spanish, Japanese",
+  "screenTranslate.customLanguageHint":
+    "Type the language name or code for the AI translation (up to 48 characters).",
+  "screenTranslate.apiKey": "API key",
+  "screenTranslate.apiKeyStored": "Stored key: {{preview}}",
+  "screenTranslate.apiKeyNotStored": "No API key is stored yet.",
+  "screenTranslate.apiKeyHint":
+    "The key is never saved in the library database, backups, or sync payloads.",
+  "screenTranslate.apiKeyPlaceholder": "Paste a provider API key",
+  "screenTranslate.saveKey": "Save key",
+  "screenTranslate.clearKey": "Clear key",
+  "screenTranslate.saveSettings": "Save provider settings",
+  "screenTranslate.saved": "Settings saved.",
+  "screenTranslate.keySaved": "API key saved.",
+  "screenTranslate.keyCleared": "API key removed.",
+  "screenTranslate.testConnection": "Test connection",
+  "screenTranslate.testing": "Testing…",
+  "screenTranslate.testOk": "Connection works in {{ms}} ms.",
+  "screenTranslate.modelTitle": "Japanese OCR model",
+  "screenTranslate.modelHint":
+    "meikiocr models download once on request (no API key required) and are verified with SHA-256. They are not bundled with the installer or APK.",
+  "screenTranslate.modelReady": "OCR model ready",
+  "screenTranslate.modelDownloading": "Downloading OCR model…",
+  "screenTranslate.modelMissing": "OCR model not downloaded yet",
+  "screenTranslate.modelBytes": "{{done}} of {{total}} MB",
+  "screenTranslate.modelDownload": "Download OCR model",
+  "screenTranslate.modelNeedsKey":
+    "Turn on Screen Translate and save a provider key before downloading the OCR model.",
+  "screenTranslate.localDataTitle": "Offline dictionary & pitch accent",
+  "screenTranslate.localDataHint":
+    "Download JMdict (English) and Kanjium pitch accent data once for offline word definitions and pitch diagrams without an API key.",
+  "screenTranslate.localDataReady": "Offline dictionary ready",
+  "screenTranslate.localDataDownloading": "Downloading offline dictionary…",
+  "screenTranslate.localDataMissing": "Offline dictionary not downloaded yet",
+  "screenTranslate.localDataDownload": "Download dictionary & pitch",
+  "screenTranslate.localDataAttribution":
+    "Includes JMdict (EDRDG, English) and Kanjium pitch data under CC BY-SA 4.0.",
+  "screenTranslate.furiganaMode": "Furigana script",
+  "screenTranslate.furiganaMode.kana": "Kana (hiragana)",
+  "screenTranslate.furiganaMode.romaji": "Romaji (Hepburn)",
+  "screenTranslate.translationPosition": "Translation position",
+  "screenTranslate.translationPosition.auto": "Auto (avoid dialogue)",
+  "screenTranslate.translationPosition.bottom": "Bottom edge",
+  "screenTranslate.translationPosition.top": "Top edge",
+  "screenTranslate.translationPosition.nearDialog": "Near dialogue box",
+  "screenTranslate.saveAllSettings": "Save overlay settings",
+  "screenTranslate.autoTitle": "Auto mode & cost controls",
+  "screenTranslate.autoHint":
+    "Manual trigger is default. When Auto mode is enabled, only settled text changes trigger analysis within your session limits.",
+  "screenTranslate.autoEnable": "Auto mode",
+  "screenTranslate.autoBudgetReached":
+    "Session auto-mode request or token limit reached. Pause/resume or start a new session to reset.",
+  "screenTranslate.autoInterval": "Poll interval (ms)",
+  "screenTranslate.autoSettle": "Settle wait (ms)",
+  "screenTranslate.autoCooldown": "Min AI cooldown (ms)",
+  "screenTranslate.autoMaxRequests": "Max requests / session (0 = unlimited)",
+  "screenTranslate.autoMaxTokens": "Max tokens / session (0 = unlimited)",
+  "screenTranslate.ankiTitle": "Anki export",
+  "screenTranslate.ankiDesktopHint":
+    "Connects to local AnkiConnect (loopback HTTP only) when you click + Anki on a pinned word card.",
+  "screenTranslate.ankiSetupDesktop":
+    "Setup: open Anki Desktop, install AnkiConnect (Tools -> Add-ons -> Get Add-ons -> 2055492159), and restart Anki. Pressing + Anki checks for duplicates and adds the word, reading, meaning, explanation, full sentence, and translation into the selected deck and fields below (Basic uses Front/Back automatically).",
+  "screenTranslate.ankiAndroidHint":
+    "Android exports via AnkiDroid Share Intent (deck/field mapping is handled inside AnkiDroid's share sheet).",
+  "screenTranslate.ankiSetupAndroid":
+    "Setup: install AnkiDroid on this device with at least one deck. Pressing + Anki opens AnkiDroid's share dialog prefilled with the word, reading, meaning, explanation, sentence, and translation.",
+  "screenTranslate.ankiUrl": "AnkiConnect URL",
+  "screenTranslate.ankiDeck": "Deck",
+  "screenTranslate.ankiModel": "Note type",
+  "screenTranslate.ankiFieldExpression": "Expression field",
+  "screenTranslate.ankiFieldReading": "Reading field",
+  "screenTranslate.ankiFieldMeaning": "Meaning field",
+  "screenTranslate.ankiFieldSentence": "Sentence field",
+  "screenTranslate.ankiFieldTranslation": "Translation field",
+  "screenTranslate.ankiFieldExplanation": "Explanation field",
+  "screenTranslate.ankiTest": "Test Anki connection",
+  "screenTranslate.ankiConnected": "Anki is reachable.",
+  "screenTranslate.ankiDisconnected": "Anki is not reachable.",
+  "screenTranslate.ankiStatusReady":
+    "Connected ({{decks}} decks, {{models}} note types).",
+  "screenTranslate.cropTitle": "Text area",
+  "screenTranslate.cropHint":
+    "Crop box as percentages of the window. The default targets the lower dialogue box. Adjust with the number fields or −/+ buttons, then save; each game can save its own crop from the overlay.",
+  "screenTranslate.cropLeft": "Left",
+  "screenTranslate.cropTop": "Top",
+  "screenTranslate.cropRight": "Right",
+  "screenTranslate.cropBottom": "Bottom",
+  "screenTranslate.cropPreviewLabel": "Text area preview",
+  "screenTranslate.cropPreviewHint":
+    "The dashed box marks the text area OCR reads. Everything outside it is ignored.",
+  "screenTranslate.cropDecrease": "Decrease {{label}} by 1%",
+  "screenTranslate.cropIncrease": "Increase {{label}} by 1%",
+  "screenTranslate.cropSave": "Save text area settings",
+  "screenTranslate.cropReset": "Reset to default",
+  "screenTranslate.displayTitle": "Overlay display",
+  "screenTranslate.showFurigana": "Show furigana",
+  "screenTranslate.showTranslation": "Show translation",
+  "screenTranslate.showGrammar": "Show grammar notes",
+  "screenTranslate.usageTitle": "Session tokens",
+  "screenTranslate.usageSummary": "{{requests}} requests · {{total}} tokens",
+  "screenTranslate.usageUnavailable": "The provider did not return token usage.",
+  "screenTranslate.refresh": "Refresh",
+  "screenTranslate.loadError": "Screen Translate settings could not be loaded.",
+  "screenTranslate.loading": "Loading Screen Translate settings…",
+  "screenTranslate.overlay.tools": "More tools",
+  "screenTranslate.overlay.analyze": "Analyze",
+  "screenTranslate.overlay.analyzing": "Reading the screen…",
+  "screenTranslate.overlay.furigana": "Furigana",
+  "screenTranslate.overlay.translation": "Translation",
+  "screenTranslate.overlay.grammar": "Grammar",
+  "screenTranslate.overlay.grammarTitle": "Grammar",
+  "screenTranslate.overlay.grammarEmpty": "No grammar points for this line.",
+  "screenTranslate.overlay.history": "History",
+  "screenTranslate.overlay.crop": "Text area",
+  "screenTranslate.overlay.debug": "Test capture",
+  "screenTranslate.overlay.emptyTitle": "Ready to read the screen",
+  "screenTranslate.overlay.emptyBody":
+    "Press {{hotkey}} while the game is focused, or select Analyze.",
+  "screenTranslate.overlay.emptyNoHotkey":
+    "Select Analyze while a tracked game is focused.",
+  "screenTranslate.overlay.translationTitle": "Translation",
+  "screenTranslate.overlay.ocrText": "Recognized text",
+  "screenTranslate.overlay.latency": "OCR {{ocr}} ms · AI {{ai}} ms",
+  "screenTranslate.overlay.tokens":
+    "{{total}} tokens this session ({{requests}} requests)",
+  "screenTranslate.overlay.noWords": "No word breakdown was returned for this line.",
+  "screenTranslate.overlay.wordHint":
+    "Hover or click a word on the overlay to see its contextual meaning.",
+  "screenTranslate.overlay.meaningEmpty": "No contextual meaning returned.",
+  "screenTranslate.overlay.offlineBanner": "Offline dictionary mode (no AI translation)",
+  "screenTranslate.overlay.pitchLabel": "Pitch accent {{pitch}}",
+  "screenTranslate.overlay.dictPrefix": "Dict (EN) · {{gloss}}",
+  "screenTranslate.overlay.speakWord": "Speak word",
+  "screenTranslate.overlay.speakSentence": "Speak sentence",
+  "screenTranslate.overlay.addAnki": "+ Anki",
+  "screenTranslate.overlay.ankiAdded": "Added to Anki.",
+  "screenTranslate.overlay.ankiAddedDetail": 'Added "{{word}}" to deck {{deck}}.',
+  "screenTranslate.overlay.autoPause": "Pause auto",
+  "screenTranslate.overlay.autoResume": "Resume auto",
+  "screenTranslate.overlay.autoBudgetReached": "Budget cap",
+  "screenTranslate.overlay.historyTitle": "Recent lines",
+  "screenTranslate.overlay.historyEmpty": "No earlier lines in this session yet.",
+  "screenTranslate.overlay.close": "Close",
+  "screenTranslate.overlay.cropTitle": "Text area for {{game}}",
+  "screenTranslate.overlay.cropGameFallback": "current game",
+  "screenTranslate.overlay.cropSaved": "Crop saved for this game.",
+  "screenTranslate.overlay.cropCleared": "This game now uses the default crop.",
+  "screenTranslate.overlay.useDefaultCrop": "Use default crop",
+  "screenTranslate.overlay.cropNeedsGame": "Start a tracked game to save a crop for it.",
+  "screenTranslate.overlay.saveCrop": "Save crop for this game",
+  "screenTranslate.overlay.debugTitle": "Raw capture test",
+  "screenTranslate.overlay.debugMeta":
+    "{{width}}×{{height}} from {{source}}. The dashed box marks the crop area.",
+  "screenTranslate.overlay.debugError": "The test capture failed.",
+  "screenTranslate.overlay.retry": "Try again",
+  "screenTranslate.overlay.errorTitle": "Screen Translate could not read the screen",
+  "screenTranslate.overlay.panelTitle": "Screen Translate",
+  "screenTranslate.overlay.previewAlt": "Raw capture of the game screen",
+  "screenTranslate.error.disabled": "Turn on Screen Translate in Settings first.",
+  "screenTranslate.error.unsupported":
+    "Screen Translate is not supported on this platform yet.",
+  "screenTranslate.error.noKey": "Save a provider API key in Settings first.",
+  "screenTranslate.error.noGame":
+    "Start a tracked game so Screen Translate knows which window to read.",
+  "screenTranslate.error.busy": "Screen Translate is already reading the screen.",
+  "screenTranslate.error.noText": "No Japanese text was found in the crop area.",
+  "screenTranslate.error.modelDownloadFailed":
+    "The OCR model could not be downloaded. Check your connection and try again.",
+  "screenTranslate.error.modelCorrupt":
+    "The OCR model could not be loaded. Download it again in Settings.",
+  "screenTranslate.error.secretError": "The system credential store could not be used.",
+  "screenTranslate.error.captureUnavailable": "The game window could not be captured.",
+  "screenTranslate.error.captureProtected": "The game window is protected from capture.",
+  "screenTranslate.error.captureTimeout":
+    "The game window did not produce a frame in time.",
+  "screenTranslate.error.targetChanged":
+    "The tracked game changed while the screen was captured.",
+  "screenTranslate.error.ocrFailed": "OCR could not read the captured screen.",
+  "screenTranslate.error.providerNotConfigured":
+    "Add the provider base URL and model in Settings first.",
+  "screenTranslate.error.providerUrlInvalid":
+    "The provider base URL must use https, or http on localhost.",
+  "screenTranslate.error.providerModelInvalid":
+    "The provider model name is missing or too long.",
+  "screenTranslate.error.providerKeyRejected": "The provider rejected the API key.",
+  "screenTranslate.error.providerRateLimited":
+    "The provider is rate limiting requests. Try again shortly.",
+  "screenTranslate.error.providerTimeout": "The provider took too long to answer.",
+  "screenTranslate.error.providerNetwork":
+    "Could not reach the provider. Check the base URL and connection.",
+  "screenTranslate.error.providerRejected":
+    "The provider rejected the request. Check the model name.",
+  "screenTranslate.error.providerError":
+    "The provider returned an error. Try again shortly.",
+  "screenTranslate.error.providerInvalidResponse":
+    "The provider returned a response Screen Translate could not read.",
+  "screenTranslate.error.providerInvalidJson":
+    "The provider did not return valid JSON. Try again or use another model.",
+  "screenTranslate.error.invalidLanguage":
+    "Enter a custom target language (up to 48 characters) or choose English or Indonesian.",
+  "screenTranslate.error.profileInvalid":
+    "That provider profile is no longer valid. Reload the settings and try again.",
+  "screenTranslate.error.localDataDownloadFailed":
+    "The offline dictionary could not be downloaded. Check your connection and try again.",
+  "screenTranslate.error.cropInvalid": "That crop area is invalid.",
+  "screenTranslate.error.androidNotRunning": "Start the Android overlay session first.",
+  "screenTranslate.error.androidConsentCancelled":
+    "Screen capture consent was cancelled.",
+  "screenTranslate.error.androidPermission":
+    "Display-over-other-apps permission is required.",
+  "screenTranslate.error.androidNotifications":
+    "Allow notifications so the overlay session can run.",
+  "screenTranslate.error.androidFailed": "The Android overlay session could not start.",
+  "screenTranslate.error.androidNotReady": "The Android overlay bridge is not ready.",
+  "screenTranslate.error.invalidApiKey": "That API key is not usable.",
+  "screenTranslate.error.invalidGame": "That game identifier is not valid.",
+  "screenTranslate.error.clock": "The system clock is unavailable.",
+  "screenTranslate.error.noKeyOrDict":
+    "Save a provider API key or download the offline dictionary in Settings first.",
+  "screenTranslate.error.ankiUrlInvalid":
+    "AnkiConnect URL must use http://127.0.0.1 or http://localhost.",
+  "screenTranslate.error.ankiUnreachable":
+    "Could not reach AnkiConnect. Open Anki Desktop and install add-on 2055492159 (Tools -> Add-ons), then restart Anki.",
+  "screenTranslate.error.ankiAndroidMissing":
+    "AnkiDroid is not installed. Install AnkiDroid on this device first to send words via + Anki.",
+  "screenTranslate.error.ankiError":
+    "Anki rejected the card. Check deck and field settings.",
+  "screenTranslate.error.ankiDuplicate":
+    "This word is already in the selected Anki deck.",
+  "screenTranslate.error.ankiEmpty": "Cannot send an empty expression to Anki.",
+  "screenTranslate.error.ankiUnsupported":
+    "Anki export is not supported on this platform.",
+  "screenTranslate.error.ttsEmpty": "There is no Japanese text to speak.",
+  "screenTranslate.error.ttsNoVoice":
+    "No offline Japanese TTS voice is installed. Install Japanese voice data in your device's Text-to-Speech settings.",
+  "screenTranslate.error.ttsUnsupported": "Local TTS is not supported on this platform.",
+  "screenTranslate.error.ttsFailed": "Local speech playback failed.",
 } as const;
 
 export type MessageKey = keyof typeof en;

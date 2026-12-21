@@ -168,6 +168,21 @@ import {
   captureStatusSchema,
   type ScreenshotCard,
   type CaptureStatus,
+  screenTranslateSnapshotSchema,
+  screenTranslateResultSchema,
+  capturePreviewSchema,
+  providerTestResultSchema,
+  providerModelListSchema,
+  ankiStatusSchema,
+  type ScreenTranslateSnapshot,
+  type ScreenTranslateSettings,
+  type ScreenTranslateResult,
+  type CapturePreview,
+  type ProviderTestResult,
+  type AnkiStatus,
+  type AnkiCardInput,
+  type CropRect,
+  type HitRegion,
 } from "./types";
 
 /** A command failure the UI can display directly. */
@@ -534,6 +549,39 @@ export interface Api {
   startupPrefsGet(): Promise<StartupPrefsView>;
   startupPrefsSet(patch: StartupPrefsPatch): Promise<StartupPrefsView>;
   windowSetFullscreen(fullscreen: boolean): Promise<void>;
+  screenTranslateSnapshot(): Promise<ScreenTranslateSnapshot>;
+  screenTranslateSaveSettings(
+    settings: ScreenTranslateSettings,
+  ): Promise<ScreenTranslateSnapshot>;
+  screenTranslateSetEnabled(enabled: boolean): Promise<ScreenTranslateSnapshot>;
+  screenTranslateSaveApiKey(
+    profileId: string,
+    key: string,
+  ): Promise<ScreenTranslateSnapshot>;
+  screenTranslateClearApiKey(profileId: string): Promise<ScreenTranslateSnapshot>;
+  screenTranslateSaveDisplay(
+    showFurigana: boolean,
+    showTranslation: boolean,
+    showGrammar?: boolean,
+  ): Promise<ScreenTranslateSnapshot>;
+  screenTranslateTestProvider(): Promise<ProviderTestResult>;
+  screenTranslateListProviderModels(): Promise<string[]>;
+  screenTranslateDownloadModels(): Promise<ScreenTranslateSnapshot>;
+  screenTranslateDownloadLocalData(): Promise<ScreenTranslateSnapshot>;
+  screenTranslateSetAutoPaused(paused: boolean): Promise<ScreenTranslateSnapshot>;
+  screenTranslateSpeak(text: string): Promise<void>;
+  screenTranslateAnkiStatus(): Promise<AnkiStatus>;
+  screenTranslateAnkiAdd(card: AnkiCardInput): Promise<void>;
+  screenTranslateAnalyze(): Promise<ScreenTranslateResult>;
+  screenTranslateCapturePreview(): Promise<CapturePreview>;
+  screenTranslateSetGameCrop(
+    gameId: string,
+    crop: CropRect,
+  ): Promise<ScreenTranslateSnapshot>;
+  screenTranslateClearGameCrop(gameId: string): Promise<ScreenTranslateSnapshot>;
+  screenTranslateSetHitRegions(regions: HitRegion[]): Promise<void>;
+  screenTranslateAndroidStart(): Promise<ScreenTranslateSnapshot>;
+  screenTranslateAndroidStop(): Promise<ScreenTranslateSnapshot>;
 }
 
 /** `void` commands still resolve to `null` over IPC. */
@@ -897,6 +945,66 @@ export const api: Api = {
     call("startup_prefs_set", startupPrefsViewSchema, { input: patch }),
   windowSetFullscreen: (fullscreen) =>
     call("window_set_fullscreen", voidSchema, { fullscreen }),
+  screenTranslateSnapshot: () =>
+    call("screen_translate_snapshot", screenTranslateSnapshotSchema),
+  screenTranslateSaveSettings: (settings) =>
+    call("screen_translate_save_settings", screenTranslateSnapshotSchema, {
+      settings,
+    }),
+  screenTranslateSetEnabled: (enabled) =>
+    call("screen_translate_set_enabled", screenTranslateSnapshotSchema, {
+      enabled,
+    }),
+  screenTranslateSaveApiKey: (profileId, key) =>
+    call("screen_translate_save_api_key", screenTranslateSnapshotSchema, {
+      profileId,
+      key,
+    }),
+  screenTranslateClearApiKey: (profileId) =>
+    call("screen_translate_clear_api_key", screenTranslateSnapshotSchema, {
+      profileId,
+    }),
+  screenTranslateSaveDisplay: (showFurigana, showTranslation, showGrammar) =>
+    call("screen_translate_save_display", screenTranslateSnapshotSchema, {
+      showFurigana,
+      showTranslation,
+      showGrammar,
+    }),
+  screenTranslateTestProvider: () =>
+    call("screen_translate_test_provider", providerTestResultSchema),
+  screenTranslateListProviderModels: () =>
+    call("screen_translate_list_provider_models", providerModelListSchema),
+  screenTranslateDownloadModels: () =>
+    call("screen_translate_download_models", screenTranslateSnapshotSchema),
+  screenTranslateDownloadLocalData: () =>
+    call("screen_translate_download_local_data", screenTranslateSnapshotSchema),
+  screenTranslateSetAutoPaused: (paused) =>
+    call("screen_translate_set_auto_paused", screenTranslateSnapshotSchema, { paused }),
+  screenTranslateSpeak: (text) =>
+    call("screen_translate_speak", voidSchema, { text }),
+  screenTranslateAnkiStatus: () =>
+    call("screen_translate_anki_status", ankiStatusSchema),
+  screenTranslateAnkiAdd: (card) =>
+    call("screen_translate_anki_add", voidSchema, { card }),
+  screenTranslateAnalyze: () =>
+    call("screen_translate_analyze", screenTranslateResultSchema),
+  screenTranslateCapturePreview: () =>
+    call("screen_translate_capture_preview", capturePreviewSchema),
+  screenTranslateSetGameCrop: (gameId, crop) =>
+    call("screen_translate_set_game_crop", screenTranslateSnapshotSchema, {
+      gameId,
+      crop,
+    }),
+  screenTranslateClearGameCrop: (gameId) =>
+    call("screen_translate_clear_game_crop", screenTranslateSnapshotSchema, {
+      gameId,
+    }),
+  screenTranslateSetHitRegions: (regions) =>
+    call("screen_translate_set_hit_regions", voidSchema, { regions }),
+  screenTranslateAndroidStart: () =>
+    call("screen_translate_android_start", screenTranslateSnapshotSchema),
+  screenTranslateAndroidStop: () =>
+    call("screen_translate_android_stop", screenTranslateSnapshotSchema),
 };
 
 /** True when running inside the Tauri shell. */

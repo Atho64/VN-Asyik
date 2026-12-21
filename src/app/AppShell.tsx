@@ -6,6 +6,8 @@ import { useI18n } from "@/app/useI18n";
 import { Backdrop, focusArt } from "@/components/Backdrop";
 import { updateAppearance } from "@/lib/theme";
 import { listenScreenshotShortcut } from "@/lib/ipc/screenshots";
+import { listenScreenTranslateNotice } from "@/lib/ipc/screenTranslate";
+import { screenTranslateErrorText } from "@/features/screenTranslate/errors";
 import { Icon } from "@/components/Icon";
 import { Toasts } from "@/components/Toasts";
 import { ContextMenuProvider } from "@/app/ContextMenuProvider";
@@ -75,6 +77,26 @@ export function AppShell() {
       const key = `screenshot.error.${result.code ?? "screenshot_failed"}`;
       const translated = t(key);
       pushToast("error", translated === key ? t("common.error") : translated);
+    })
+      .then((unlisten) => {
+        if (disposed) unlisten();
+        else stop = unlisten;
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      stop?.();
+    };
+  }, [t]);
+
+  // The global hotkey runs analysis in Rust; failures arrive here so the
+  // reader sees a clear toast instead of a silent no-op.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let disposed = false;
+    void listenScreenTranslateNotice((notice) => {
+      const { pushToast } = useAppStore.getState();
+      pushToast("error", screenTranslateErrorText(t, notice.code, notice.message));
     })
       .then((unlisten) => {
         if (disposed) unlisten();

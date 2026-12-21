@@ -8,11 +8,21 @@
     />
     <meta name="color-scheme" content="dark light" />
     <title>VN Asyik</title>
+    <script>
+      // Mark both overlay windows before the app's dark startup canvas paints.
+      if (location.pathname === "/screen-translate-overlay") {
+        document.documentElement.dataset.window = "screen-translate-overlay";
+      }
+    </script>
     <style>
       /* Paint the base colour before any CSS loads, so there is no white flash
          on a dark-first app. */
       html {
         background: #0b0c10;
+      }
+      html[data-window="screen-translate-overlay"] {
+        background: transparent;
+        color-scheme: normal;
       }
     </style>
   </head>

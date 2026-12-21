@@ -1975,4 +1975,310 @@ export const id: Messages = {
   "achievements.desc.sync-first": "Selesaikan sinkronisasi folder pertamamu.",
   "achievements.names.cross-device": "Lintas Perangkat",
   "achievements.desc.cross-device": "Rekam sesi baca di 2 perangkat.",
+
+  "settings.tabScreenTranslate": "Terjemah Layar",
+  "screenTranslate.title": "Terjemah Layar",
+  "screenTranslate.intro":
+    "Membaca teks game Jepang dari jendela yang dilacak lalu menampilkan furigana dan terjemahan di atas game. OCR berjalan di perangkat ini; hanya teks yang dikenali yang dikirim ke provider pilihanmu.",
+  "screenTranslate.unsupportedTitle": "Belum didukung di platform ini",
+  "screenTranslate.unsupportedBody":
+    "Terjemah Layar tersedia di Windows dan Android pada versi ini. Build ini membiarkan fiturnya mati.",
+  "screenTranslate.enableHint":
+    "Mati secara default. Saat mati, Terjemah Layar tidak menangkap layar, menjalankan OCR, atau menghubungi provider.",
+  "screenTranslate.hotkey": "Hotkey global",
+  "screenTranslate.hotkeyHint":
+    "Tekan {{hotkey}} saat jendela game yang dilacak sedang fokus.",
+  "screenTranslate.androidTitle": "Overlay Android",
+  "screenTranslate.androidIntro":
+    "Izinkan tampilan di atas aplikasi lain agar tombol melayang dan furigana bisa muncul di atas game. Tangkapan layar meminta persetujuan setiap kali kamu memulai sesi.",
+  "screenTranslate.androidOverlayPermission": "Tampilan di atas aplikasi lain",
+  "screenTranslate.androidNotifications": "Notifikasi",
+  "screenTranslate.androidPermissionGranted": "Diizinkan",
+  "screenTranslate.androidPermissionMissing": "Belum diizinkan",
+  "screenTranslate.androidStart": "Mulai sesi overlay",
+  "screenTranslate.androidStop": "Hentikan sesi overlay",
+  "screenTranslate.androidStartHint":
+    "Android meminta izin tampilan dulu, lalu persetujuan tangkapan layar. Ketuk 訳 untuk menganalisis. Tahan untuk membuka atau menutup arti kata dan riwayat.",
+  "screenTranslate.androidRunning": "Sesi overlay sedang berjalan",
+  "screenTranslate.androidStopped": "Sesi overlay tidak berjalan",
+  "screenTranslate.androidStartFailure":
+    "Sesi overlay tidak mulai. Berikan kedua izin saat Android memintanya.",
+  "screenTranslate.providerTitle": "Provider AI",
+  "screenTranslate.providerHint":
+    "Endpoint chat completions apa pun yang kompatibel dengan OpenAI bisa dipakai. Setiap profil menyimpan endpoint, model, dan API key sendiri; profil aktif dipakai di desktop dan Android.",
+  "screenTranslate.profileLabel": "Profil provider",
+  "screenTranslate.profileHint":
+    "Profil yang dipilih dipakai untuk analisis layar. API key tetap di penyimpanan kredensial sistem dan hanya dikirim ke endpoint profil tersebut.",
+  "screenTranslate.profileDefaultName": "Profil {{n}}",
+  "screenTranslate.profileName": "Nama profil",
+  "screenTranslate.profileNamePlaceholder": "mis. DeepSeek chat",
+  "screenTranslate.addProfile": "Tambah profil",
+  "screenTranslate.deleteProfile": "Hapus profil",
+  "screenTranslate.profilePreset": "Preset",
+  "screenTranslate.preset.custom": "Kustom",
+  "screenTranslate.preset.openai": "OpenAI",
+  "screenTranslate.preset.openrouter": "OpenRouter",
+  "screenTranslate.preset.deepseek": "DeepSeek",
+  "screenTranslate.preset.gemini": "Google Gemini",
+  "screenTranslate.preset.groq": "Groq",
+  "screenTranslate.preset.mistral": "Mistral",
+  "screenTranslate.preset.ollama": "Ollama (lokal)",
+  "screenTranslate.preset.lmstudio": "LM Studio (lokal)",
+  "screenTranslate.baseUrl": "Base URL",
+  "screenTranslate.baseUrlHint":
+    "Gunakan https, atau http hanya untuk localhost. Aplikasi menambahkan /chat/completions.",
+  "screenTranslate.baseUrlPlaceholder": "https://provider.example/v1",
+  "screenTranslate.model": "Model",
+  "screenTranslate.modelPlaceholder": "model-name",
+  "screenTranslate.modelFetchHint":
+    "Ambil daftar dari endpoint /models milik provider, atau tulis namanya sendiri.",
+  "screenTranslate.fetchModels": "Ambil daftar model",
+  "screenTranslate.fetchingModels": "Mengambil…",
+  "screenTranslate.modelsFetched": "{{n}} model ditemukan.",
+  "screenTranslate.modelsEmpty": "Provider tidak mengembalikan model apa pun.",
+  "screenTranslate.chooseModel": "Pilih model…",
+  "screenTranslate.targetLanguage": "Bahasa target",
+  "screenTranslate.contextLines": "Jumlah baris konteks sebelumnya",
+  "screenTranslate.contextLinesHint":
+    "Jumlah baris terakhir dari sesi dan game yang sama yang dikirim sebagai konteks agar subjek dan rujukan nyambung (0 untuk mematikan, maks. 20). Dibersihkan saat sesi direset.",
+  "screenTranslate.language.id": "Bahasa Indonesia",
+  "screenTranslate.language.en": "Inggris",
+  "screenTranslate.language.custom": "Kustom…",
+  "screenTranslate.customLanguageLabel": "Bahasa kustom",
+  "screenTranslate.customLanguagePlaceholder": "mis. Prancis, Spanyol, Jepang",
+  "screenTranslate.customLanguageHint":
+    "Tulis nama atau kode bahasa untuk terjemahan AI (maks. 48 karakter).",
+  "screenTranslate.apiKey": "API key",
+  "screenTranslate.apiKeyStored": "Key tersimpan: {{preview}}",
+  "screenTranslate.apiKeyNotStored": "Belum ada API key tersimpan.",
+  "screenTranslate.apiKeyHint":
+    "Key tidak pernah disimpan di database perpustakaan, cadangan, atau payload sinkronisasi.",
+  "screenTranslate.apiKeyPlaceholder": "Tempel API key provider",
+  "screenTranslate.saveKey": "Simpan key",
+  "screenTranslate.clearKey": "Hapus key",
+  "screenTranslate.saveSettings": "Simpan pengaturan provider",
+  "screenTranslate.saved": "Pengaturan disimpan.",
+  "screenTranslate.keySaved": "API key disimpan.",
+  "screenTranslate.keyCleared": "API key dihapus.",
+  "screenTranslate.testConnection": "Tes koneksi",
+  "screenTranslate.testing": "Menguji…",
+  "screenTranslate.testOk": "Koneksi berhasil dalam {{ms}} ms.",
+  "screenTranslate.modelTitle": "Model OCR Jepang",
+  "screenTranslate.modelHint":
+    "Model meikiocr diunduh sekali atas permintaan pengguna (tanpa API key) dan diverifikasi SHA-256. Model tidak dibundel ke installer atau APK.",
+  "screenTranslate.modelReady": "Model OCR siap",
+  "screenTranslate.modelDownloading": "Mengunduh model OCR…",
+  "screenTranslate.modelMissing": "Model OCR belum diunduh",
+  "screenTranslate.modelBytes": "{{done}} dari {{total}} MB",
+  "screenTranslate.modelDownload": "Unduh model OCR",
+  "screenTranslate.modelNeedsKey":
+    "Aktifkan Terjemah Layar dan simpan key provider sebelum mengunduh model OCR.",
+  "screenTranslate.localDataTitle": "Kamus offline & pitch accent",
+  "screenTranslate.localDataHint":
+    "Unduh JMdict (Inggris) dan data pitch accent Kanjium sekali untuk arti kamus dan diagram pitch tanpa API key.",
+  "screenTranslate.localDataReady": "Kamus offline siap",
+  "screenTranslate.localDataDownloading": "Mengunduh kamus offline…",
+  "screenTranslate.localDataMissing": "Kamus offline belum diunduh",
+  "screenTranslate.localDataDownload": "Unduh kamus & pitch",
+  "screenTranslate.localDataAttribution":
+    "Memuat JMdict (EDRDG, Inggris) dan data pitch Kanjium di bawah lisensi CC BY-SA 4.0.",
+  "screenTranslate.furiganaMode": "Skrip furigana",
+  "screenTranslate.furiganaMode.kana": "Kana (hiragana)",
+  "screenTranslate.furiganaMode.romaji": "Romaji (Hepburn)",
+  "screenTranslate.translationPosition": "Posisi terjemahan",
+  "screenTranslate.translationPosition.auto": "Otomatis (hindari dialog)",
+  "screenTranslate.translationPosition.bottom": "Tepi bawah",
+  "screenTranslate.translationPosition.top": "Tepi atas",
+  "screenTranslate.translationPosition.nearDialog": "Dekat kotak dialog",
+  "screenTranslate.saveAllSettings": "Simpan pengaturan overlay",
+  "screenTranslate.autoTitle": "Mode otomatis & batas biaya",
+  "screenTranslate.autoHint":
+    "Pemicu manual tetap default. Saat Mode otomatis aktif, hanya perubahan teks yang sudah stabil yang memicu analisis sesuai batas sesi.",
+  "screenTranslate.autoEnable": "Mode otomatis",
+  "screenTranslate.autoBudgetReached":
+    "Batas permintaan atau token mode otomatis sesi tercapai. Jeda/lanjutkan atau mulai ulang sesi untuk mereset.",
+  "screenTranslate.autoInterval": "Interval periksa (ms)",
+  "screenTranslate.autoSettle": "Waktu stabil (ms)",
+  "screenTranslate.autoCooldown": "Jeda minimum AI (ms)",
+  "screenTranslate.autoMaxRequests": "Maks permintaan / sesi (0 = tanpa batas)",
+  "screenTranslate.autoMaxTokens": "Maks token / sesi (0 = tanpa batas)",
+  "screenTranslate.ankiTitle": "Ekspor Anki",
+  "screenTranslate.ankiDesktopHint":
+    "Terhubung ke AnkiConnect lokal (hanya loopback HTTP) saat kamu menekan + Anki pada kartu kata.",
+  "screenTranslate.ankiSetupDesktop":
+    "Cara pakai: buka Anki Desktop, pasang add-on AnkiConnect (Tools -> Add-ons -> Get Add-ons -> 2055492159), lalu buka ulang Anki. Menekan + Anki mengecek duplikat lalu mengirim kata, bacaan, arti, penjelasan, kalimat, dan terjemahan ke deck serta field di bawah (tipe Basic otomatis mengisi Front/Back).",
+  "screenTranslate.ankiAndroidHint":
+    "Android mengekspor melalui Share Intent AnkiDroid (pemetaan deck dan field diatur di halaman berbagi AnkiDroid).",
+  "screenTranslate.ankiSetupAndroid":
+    "Cara pakai: pasang AnkiDroid di perangkat ini dan buat minimal satu deck. Menekan + Anki membuka form berbagi AnkiDroid berisi kata, bacaan, arti, penjelasan, kalimat, dan terjemahan.",
+  "screenTranslate.ankiUrl": "URL AnkiConnect",
+  "screenTranslate.ankiDeck": "Deck",
+  "screenTranslate.ankiModel": "Tipe catatan (Model)",
+  "screenTranslate.ankiFieldExpression": "Field Expression",
+  "screenTranslate.ankiFieldReading": "Field Reading",
+  "screenTranslate.ankiFieldMeaning": "Field Meaning",
+  "screenTranslate.ankiFieldSentence": "Field Sentence",
+  "screenTranslate.ankiFieldTranslation": "Field Translation",
+  "screenTranslate.ankiFieldExplanation": "Field Explanation",
+  "screenTranslate.ankiTest": "Tes koneksi Anki",
+  "screenTranslate.ankiConnected": "Anki dapat dijangkau.",
+  "screenTranslate.ankiDisconnected": "Anki tidak dapat dijangkau.",
+  "screenTranslate.ankiStatusReady":
+    "Terhubung ({{decks}} deck, {{models}} tipe catatan).",
+  "screenTranslate.cropTitle": "Area teks",
+  "screenTranslate.cropHint":
+    "Kotak crop dalam persen jendela. Default mengarah ke kotak dialog bawah. Atur lewat kolom angka atau tombol −/+, lalu simpan; setiap game bisa menyimpan crop sendiri dari overlay.",
+  "screenTranslate.cropLeft": "Kiri",
+  "screenTranslate.cropTop": "Atas",
+  "screenTranslate.cropRight": "Kanan",
+  "screenTranslate.cropBottom": "Bawah",
+  "screenTranslate.cropPreviewLabel": "Pratinjau area teks",
+  "screenTranslate.cropPreviewHint":
+    "Kotak putus-putus menandai area teks yang dibaca OCR. Bagian di luarnya diabaikan.",
+  "screenTranslate.cropDecrease": "Kurangi {{label}} sebesar 1%",
+  "screenTranslate.cropIncrease": "Tambah {{label}} sebesar 1%",
+  "screenTranslate.cropSave": "Simpan pengaturan area teks",
+  "screenTranslate.cropReset": "Kembalikan default",
+  "screenTranslate.displayTitle": "Tampilan overlay",
+  "screenTranslate.showFurigana": "Tampilkan furigana",
+  "screenTranslate.showTranslation": "Tampilkan terjemahan",
+  "screenTranslate.showGrammar": "Tampilkan poin grammar",
+  "screenTranslate.usageTitle": "Token sesi",
+  "screenTranslate.usageSummary": "{{requests}} permintaan · {{total}} token",
+  "screenTranslate.usageUnavailable": "Provider tidak mengembalikan pemakaian token.",
+  "screenTranslate.refresh": "Muat ulang",
+  "screenTranslate.loadError": "Pengaturan Terjemah Layar gagal dimuat.",
+  "screenTranslate.loading": "Memuat pengaturan Terjemah Layar…",
+  "screenTranslate.overlay.tools": "Alat lainnya",
+  "screenTranslate.overlay.analyze": "Analisis",
+  "screenTranslate.overlay.analyzing": "Membaca layar…",
+  "screenTranslate.overlay.furigana": "Furigana",
+  "screenTranslate.overlay.translation": "Terjemahan",
+  "screenTranslate.overlay.grammar": "Grammar",
+  "screenTranslate.overlay.grammarTitle": "Grammar",
+  "screenTranslate.overlay.grammarEmpty": "Tidak ada poin grammar untuk kalimat ini.",
+  "screenTranslate.overlay.history": "Riwayat",
+  "screenTranslate.overlay.crop": "Area teks",
+  "screenTranslate.overlay.debug": "Tes tangkap",
+  "screenTranslate.overlay.emptyTitle": "Siap membaca layar",
+  "screenTranslate.overlay.emptyBody":
+    "Tekan {{hotkey}} saat game sedang fokus, atau pilih Analisis.",
+  "screenTranslate.overlay.emptyNoHotkey":
+    "Pilih Analisis saat game yang dilacak sedang fokus.",
+  "screenTranslate.overlay.translationTitle": "Terjemahan",
+  "screenTranslate.overlay.ocrText": "Teks yang dikenali",
+  "screenTranslate.overlay.latency": "OCR {{ocr}} ms · AI {{ai}} ms",
+  "screenTranslate.overlay.tokens": "{{total}} token sesi ini ({{requests}} permintaan)",
+  "screenTranslate.overlay.noWords": "Tidak ada rincian kata untuk baris ini.",
+  "screenTranslate.overlay.wordHint":
+    "Arahkan atau klik kata di overlay untuk melihat arti kontekstualnya.",
+  "screenTranslate.overlay.meaningEmpty": "Tidak ada arti kontekstual.",
+  "screenTranslate.overlay.offlineBanner": "Mode kamus offline (tanpa terjemahan AI)",
+  "screenTranslate.overlay.pitchLabel": "Pitch accent {{pitch}}",
+  "screenTranslate.overlay.dictPrefix": "Kamus (EN) · {{gloss}}",
+  "screenTranslate.overlay.speakWord": "Ucapkan kata",
+  "screenTranslate.overlay.speakSentence": "Ucapkan kalimat",
+  "screenTranslate.overlay.addAnki": "+ Anki",
+  "screenTranslate.overlay.ankiAdded": "Ditambahkan ke Anki.",
+  "screenTranslate.overlay.ankiAddedDetail": '"{{word}}" ditambahkan ke deck {{deck}}.',
+  "screenTranslate.overlay.autoPause": "Jeda otomatis",
+  "screenTranslate.overlay.autoResume": "Lanjut otomatis",
+  "screenTranslate.overlay.autoBudgetReached": "Batas biaya",
+  "screenTranslate.overlay.historyTitle": "Baris terakhir",
+  "screenTranslate.overlay.historyEmpty": "Belum ada baris sebelumnya di sesi ini.",
+  "screenTranslate.overlay.close": "Tutup",
+  "screenTranslate.overlay.cropTitle": "Area teks untuk {{game}}",
+  "screenTranslate.overlay.cropGameFallback": "game ini",
+  "screenTranslate.overlay.cropSaved": "Area teks disimpan untuk game ini.",
+  "screenTranslate.overlay.cropCleared": "Game ini kembali memakai area teks default.",
+  "screenTranslate.overlay.useDefaultCrop": "Pakai area teks default",
+  "screenTranslate.overlay.cropNeedsGame":
+    "Mulai game yang dilacak untuk menyimpan area teksnya.",
+  "screenTranslate.overlay.saveCrop": "Simpan area teks untuk game ini",
+  "screenTranslate.overlay.debugTitle": "Tes tangkapan mentah",
+  "screenTranslate.overlay.debugMeta":
+    "{{width}}×{{height}} dari {{source}}. Kotak putus-putus menandai area teks.",
+  "screenTranslate.overlay.debugError": "Tes tangkapan gagal.",
+  "screenTranslate.overlay.retry": "Coba lagi",
+  "screenTranslate.overlay.errorTitle": "Terjemah Layar tidak dapat membaca layar",
+  "screenTranslate.overlay.panelTitle": "Terjemah Layar",
+  "screenTranslate.overlay.previewAlt": "Tangkapan mentah layar game",
+  "screenTranslate.error.disabled": "Aktifkan Terjemah Layar di Pengaturan dulu.",
+  "screenTranslate.error.unsupported": "Terjemah Layar belum didukung di platform ini.",
+  "screenTranslate.error.noKey": "Simpan API key provider di Pengaturan dulu.",
+  "screenTranslate.error.noGame":
+    "Mulai game yang dilacak agar Terjemah Layar tahu jendela mana yang dibaca.",
+  "screenTranslate.error.busy": "Terjemah Layar sedang membaca layar.",
+  "screenTranslate.error.noText": "Tidak ada teks Jepang di area teks.",
+  "screenTranslate.error.modelDownloadFailed":
+    "Model OCR gagal diunduh. Periksa koneksi lalu coba lagi.",
+  "screenTranslate.error.modelCorrupt":
+    "Model OCR gagal dimuat. Unduh ulang di Pengaturan.",
+  "screenTranslate.error.secretError":
+    "Penyimpanan kredensial sistem tidak dapat dipakai.",
+  "screenTranslate.error.captureUnavailable": "Jendela game tidak dapat ditangkap.",
+  "screenTranslate.error.captureProtected":
+    "Jendela game dilindungi dari tangkapan layar.",
+  "screenTranslate.error.captureTimeout":
+    "Jendela game tidak menghasilkan frame tepat waktu.",
+  "screenTranslate.error.targetChanged":
+    "Game yang dilacak berubah saat layar ditangkap.",
+  "screenTranslate.error.ocrFailed": "OCR tidak dapat membaca layar yang ditangkap.",
+  "screenTranslate.error.providerNotConfigured":
+    "Tambahkan base URL dan model provider di Pengaturan dulu.",
+  "screenTranslate.error.providerUrlInvalid":
+    "Base URL provider harus https, atau http hanya di localhost.",
+  "screenTranslate.error.providerModelInvalid":
+    "Nama model provider kosong atau terlalu panjang.",
+  "screenTranslate.error.providerKeyRejected": "Provider menolak API key.",
+  "screenTranslate.error.providerRateLimited":
+    "Provider membatasi permintaan. Coba lagi sebentar.",
+  "screenTranslate.error.providerTimeout": "Provider terlalu lama menjawab.",
+  "screenTranslate.error.providerNetwork":
+    "Tidak dapat menjangkau provider. Periksa base URL dan koneksi.",
+  "screenTranslate.error.providerRejected":
+    "Provider menolak permintaan. Periksa nama model.",
+  "screenTranslate.error.providerError":
+    "Provider mengembalikan error. Coba lagi sebentar.",
+  "screenTranslate.error.providerInvalidResponse":
+    "Provider mengembalikan respons yang tidak dapat dibaca Terjemah Layar.",
+  "screenTranslate.error.providerInvalidJson":
+    "Provider tidak mengembalikan JSON yang valid. Coba lagi atau pakai model lain.",
+  "screenTranslate.error.invalidLanguage":
+    "Tulis bahasa target kustom (maks. 48 karakter) atau pilih Inggris atau Indonesia.",
+  "screenTranslate.error.profileInvalid":
+    "Profil provider itu sudah tidak valid. Muat ulang pengaturan lalu coba lagi.",
+  "screenTranslate.error.localDataDownloadFailed":
+    "Kamus offline gagal diunduh. Periksa koneksi lalu coba lagi.",
+  "screenTranslate.error.cropInvalid": "Area teks itu tidak valid.",
+  "screenTranslate.error.androidNotRunning": "Mulai sesi overlay Android dulu.",
+  "screenTranslate.error.androidConsentCancelled":
+    "Persetujuan tangkapan layar dibatalkan.",
+  "screenTranslate.error.androidPermission":
+    "Izin tampilan di atas aplikasi lain diperlukan.",
+  "screenTranslate.error.androidNotifications":
+    "Izinkan notifikasi agar sesi overlay dapat berjalan.",
+  "screenTranslate.error.androidFailed": "Sesi overlay Android gagal dimulai.",
+  "screenTranslate.error.androidNotReady": "Jembatan overlay Android belum siap.",
+  "screenTranslate.error.invalidApiKey": "API key itu tidak dapat dipakai.",
+  "screenTranslate.error.invalidGame": "ID game itu tidak valid.",
+  "screenTranslate.error.clock": "Jam sistem tidak tersedia.",
+  "screenTranslate.error.noKeyOrDict":
+    "Simpan API key provider atau unduh kamus offline di Pengaturan dulu.",
+  "screenTranslate.error.ankiUrlInvalid":
+    "URL AnkiConnect harus memakai http://127.0.0.1 atau http://localhost.",
+  "screenTranslate.error.ankiUnreachable":
+    "AnkiConnect tidak terjangkau. Buka Anki Desktop, pasang add-on 2055492159 (Tools -> Add-ons), lalu buka ulang Anki.",
+  "screenTranslate.error.ankiAndroidMissing":
+    "AnkiDroid belum terpasang. Install AnkiDroid di perangkat ini dulu untuk memakai + Anki.",
+  "screenTranslate.error.ankiError":
+    "Anki menolak kartu. Periksa pengaturan deck dan field.",
+  "screenTranslate.error.ankiDuplicate": "Kata ini sudah ada di deck Anki yang dipilih.",
+  "screenTranslate.error.ankiEmpty": "Ekspresi kosong tidak dapat dikirim ke Anki.",
+  "screenTranslate.error.ankiUnsupported": "Ekspor Anki belum didukung di platform ini.",
+  "screenTranslate.error.ttsEmpty": "Tidak ada teks Jepang untuk dibacakan.",
+  "screenTranslate.error.ttsNoVoice":
+    "Suara TTS Jepang offline belum terpasang. Install data suara bahasa Jepang di Pengaturan Text-to-Speech perangkat.",
+  "screenTranslate.error.ttsUnsupported": "TTS lokal belum didukung di platform ini.",
+  "screenTranslate.error.ttsFailed": "Pemutaran suara lokal gagal.",
 };

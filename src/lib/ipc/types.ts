@@ -1544,3 +1544,275 @@ export const achievementsUnlockedSchema = z.object({
   slugs: z.array(z.string()),
 });
 export type AchievementsUnlocked = z.infer<typeof achievementsUnlockedSchema>;
+
+/** Normalized crop edges as fractions of the captured frame. */
+export const cropRectSchema = z.object({
+  left: z.number(),
+  top: z.number(),
+  right: z.number(),
+  bottom: z.number(),
+});
+export type CropRect = z.infer<typeof cropRectSchema>;
+
+/** Normalized OCR box, relative to the full captured frame. */
+export const normRectSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  width: z.number(),
+  height: z.number(),
+});
+export type NormRect = z.infer<typeof normRectSchema>;
+
+export const ocrCharSchema = z.object({
+  ch: z.string(),
+  bbox: normRectSchema,
+  confidence: z.number(),
+});
+export type OcrChar = z.infer<typeof ocrCharSchema>;
+
+export const ocrLineSchema = z.object({
+  text: z.string(),
+  bbox: normRectSchema,
+  chars: ocrCharSchema.array(),
+  vertical: z.boolean(),
+});
+export type OcrLine = z.infer<typeof ocrLineSchema>;
+
+export const positionedWordSchema = z.object({
+  ruby: z
+    .object({
+      text: z.string(),
+      romaji: z.string().default(""),
+      bbox: normRectSchema,
+    })
+    .optional(),
+  surface: z.string(),
+  reading: z.string(),
+  meaning: z.string(),
+  pitch: z.string().nullable().optional(),
+  explanation: z.string().default(""),
+  dictionary: z.string().default(""),
+  romaji: z.string().default(""),
+  bbox: normRectSchema.nullable(),
+});
+export type PositionedWord = z.infer<typeof positionedWordSchema>;
+
+export const tokenUsageSchema = z.object({
+  promptTokens: z.number(),
+  completionTokens: z.number(),
+  totalTokens: z.number(),
+});
+export type TokenUsage = z.infer<typeof tokenUsageSchema>;
+
+export const furiganaModeSchema = z.enum(["kana", "romaji"]);
+export type FuriganaMode = z.infer<typeof furiganaModeSchema>;
+
+export const translationPositionSchema = z.enum(["auto", "bottom", "top", "nearDialog"]);
+export type TranslationPosition = z.infer<typeof translationPositionSchema>;
+
+export const ankiSettingsSchema = z.object({
+  url: z.string().default("http://127.0.0.1:8765"),
+  deck: z.string().default("VN Asyik"),
+  model: z.string().default("Basic"),
+  fieldExpression: z.string().default("Expression"),
+  fieldReading: z.string().default("Reading"),
+  fieldMeaning: z.string().default("Meaning"),
+  fieldSentence: z.string().default("Sentence"),
+  fieldTranslation: z.string().default("Translation"),
+  fieldExplanation: z.string().default("Explanation"),
+});
+export type AnkiSettings = z.infer<typeof ankiSettingsSchema>;
+
+export const grammarPointSchema = z.object({
+  pattern: z.string(),
+  explanation: z.string(),
+});
+export type GrammarPoint = z.infer<typeof grammarPointSchema>;
+
+export const providerProfileSchema = z.object({
+  id: z.string(),
+  name: z.string().default(""),
+  baseUrl: z.string().default(""),
+  model: z.string().default(""),
+});
+export type ProviderProfile = z.infer<typeof providerProfileSchema>;
+
+export const profileKeyStatusSchema = z.object({
+  profileId: z.string(),
+  hasKey: z.boolean(),
+  keyPreview: z.string().nullable(),
+});
+export type ProfileKeyStatus = z.infer<typeof profileKeyStatusSchema>;
+
+export const screenTranslateSettingsSchema = z.object({
+  enabled: z.boolean(),
+  activeProfileId: z.string(),
+  profiles: providerProfileSchema.array(),
+  targetLanguage: z.string(),
+  contextLines: z.number().default(4),
+  crop: cropRectSchema,
+  showFurigana: z.boolean(),
+  showTranslation: z.boolean(),
+  showGrammar: z.boolean().default(true),
+  furiganaMode: furiganaModeSchema.default("kana"),
+  translationPosition: translationPositionSchema.default("auto"),
+  anki: ankiSettingsSchema.default({
+    url: "http://127.0.0.1:8765",
+    deck: "VN Asyik",
+    model: "Basic",
+    fieldExpression: "Expression",
+    fieldReading: "Reading",
+    fieldMeaning: "Meaning",
+    fieldSentence: "Sentence",
+    fieldTranslation: "Translation",
+    fieldExplanation: "Explanation",
+  }),
+  autoMode: z.boolean().default(false),
+  autoIntervalMs: z.number().default(400),
+  autoSettleMs: z.number().default(700),
+  autoMinCooldownMs: z.number().default(2000),
+  autoMaxRequests: z.number().default(60),
+  autoMaxTokens: z.number().default(50000),
+});
+export type ScreenTranslateSettings = z.infer<typeof screenTranslateSettingsSchema>;
+
+export const screenTranslateResultSchema = z.object({
+  id: z.string(),
+  gameId: z.string(),
+  gameTitle: z.string().nullable(),
+  sourceText: z.string(),
+  lines: ocrLineSchema.array(),
+  words: positionedWordSchema.array(),
+  translation: z.string(),
+  sentenceNote: z.string().default(""),
+  grammar: grammarPointSchema.array().default([]),
+  offlineOnly: z.boolean().default(false),
+  targetLanguage: z.string(),
+  ocrMs: z.number(),
+  analysisMs: z.number(),
+  captureMs: z.number(),
+  usage: tokenUsageSchema.nullable(),
+  createdAtMs: z.number(),
+});
+export type ScreenTranslateResult = z.infer<typeof screenTranslateResultSchema>;
+
+export const screenTranslateHistoryItemSchema = z.object({
+  id: z.string(),
+  gameId: z.string(),
+  gameTitle: z.string().nullable(),
+  sourceText: z.string(),
+  translation: z.string(),
+  ocrMs: z.number(),
+  analysisMs: z.number(),
+  captureMs: z.number(),
+  createdAtMs: z.number(),
+});
+export type ScreenTranslateHistoryItem = z.infer<
+  typeof screenTranslateHistoryItemSchema
+>;
+
+export const sessionUsageSchema = z.object({
+  reported: z.boolean(),
+  requests: z.number(),
+  promptTokens: z.number(),
+  completionTokens: z.number(),
+  totalTokens: z.number(),
+});
+export type SessionUsage = z.infer<typeof sessionUsageSchema>;
+
+export const screenTranslateErrorSchema = z.object({
+  code: z.string(),
+  message: z.string(),
+});
+export type ScreenTranslateError = z.infer<typeof screenTranslateErrorSchema>;
+
+export const androidSessionStatusSchema = z.object({
+  running: z.boolean(),
+  overlayPermission: z.boolean(),
+  notifications: z.boolean(),
+  error: z.string().nullable(),
+});
+export type AndroidSessionStatus = z.infer<typeof androidSessionStatusSchema>;
+
+export const screenTranslateSnapshotSchema = z.object({
+  settings: screenTranslateSettingsSchema,
+  profileKeys: profileKeyStatusSchema.array().default([]),
+  platform: z.string(),
+  supported: z.boolean(),
+  unsupportedReason: z.string().nullable(),
+  hotkey: z.string().nullable(),
+  modelReady: z.boolean(),
+  modelDownloading: z.boolean(),
+  modelBytes: z.number(),
+  modelError: z.string().nullable(),
+  localDataReady: z.boolean().default(false),
+  localDataDownloading: z.boolean().default(false),
+  localDataBytes: z.number().default(0),
+  localDataError: z.string().nullable().default(null),
+  trackedGameId: z.string().nullable(),
+  trackedGameTitle: z.string().nullable(),
+  trackedGameCrop: cropRectSchema.nullable(),
+  lastResult: screenTranslateResultSchema.nullable(),
+  history: screenTranslateHistoryItemSchema.array(),
+  usage: sessionUsageSchema,
+  busy: z.boolean(),
+  autoPaused: z.boolean().default(false),
+  autoBudgetReached: z.boolean().default(false),
+  lastError: screenTranslateErrorSchema.nullable(),
+  android: androidSessionStatusSchema.nullable(),
+});
+export type ScreenTranslateSnapshot = z.infer<typeof screenTranslateSnapshotSchema>;
+
+export const ankiStatusSchema = z.object({
+  available: z.boolean(),
+  version: z.number().nullable(),
+  decks: z.string().array(),
+  models: z.string().array(),
+  androidIntentOnly: z.boolean(),
+  error: z.string().nullable(),
+});
+export type AnkiStatus = z.infer<typeof ankiStatusSchema>;
+
+export interface AnkiCardInput {
+  expression: string;
+  reading: string;
+  meaning: string;
+  sentence: string;
+  translation: string;
+  explanation: string;
+}
+
+export const capturePreviewSchema = z.object({
+  gameId: z.string(),
+  gameTitle: z.string().nullable(),
+  width: z.number(),
+  height: z.number(),
+  source: z.string(),
+  crop: normRectSchema,
+  previewDataUrl: z.string(),
+  overlayScale: z.number().nullable(),
+});
+export type CapturePreview = z.infer<typeof capturePreviewSchema>;
+
+export const providerTestResultSchema = z.object({
+  latencyMs: z.number(),
+});
+export type ProviderTestResult = z.infer<typeof providerTestResultSchema>;
+
+export const providerModelListSchema = z.array(z.string());
+export type ProviderModelList = z.infer<typeof providerModelListSchema>;
+
+export const screenTranslateNoticeSchema = z.object({
+  kind: z.string(),
+  code: z.string(),
+  message: z.string(),
+});
+export type ScreenTranslateNotice = z.infer<typeof screenTranslateNoticeSchema>;
+
+/** One interactive rectangle in overlay physical pixels. */
+export interface HitRegion {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
