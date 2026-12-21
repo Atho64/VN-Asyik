@@ -1,0 +1,11 @@
+{
+  "bundle": {
+    "resources": {
+      "resources/windows/DirectML.dll": "DirectML.dll",
+      "resources/windows/MSVCP140.dll": "MSVCP140.dll",
+      "resources/windows/MSVCP140_1.dll": "MSVCP140_1.dll",
+      "resources/windows/VCRUNTIME140.dll": "VCRUNTIME140.dll",
+      "resources/windows/VCRUNTIME140_1.dll": "VCRUNTIME140_1.dll"
+    }
+  }
+}

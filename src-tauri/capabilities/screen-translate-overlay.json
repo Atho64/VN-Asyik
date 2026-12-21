@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "screen-translate-overlay",
+  "description": "Terjemah Layar overlay listens for native snapshots. Window creation, positioning, click-through and hit regions stay in fixed native commands; no filesystem, dialog, shell or generic window permissions.",
+  "windows": ["screen-translate-overlay"],
+  "platforms": ["windows", "linux", "macOS"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

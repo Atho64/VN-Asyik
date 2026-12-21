@@ -24,6 +24,8 @@ const VNDB_TOKEN_USER: &str = "vndb-api-token";
 const DISCORD_TOKEN_USER: &str = "discord-user-token";
 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
 const IMGBB_KEY_USER: &str = "imgbb-api-key";
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+const SCREEN_TRANSLATE_KEY_USER: &str = "screen-translate-api-key";
 
 #[derive(Debug, Error)]
 pub enum SecretError {
@@ -271,6 +273,148 @@ fn discord_entry() -> Result<keyring::Entry, SecretError> {
         .map_err(|err| SecretError::Store(err.to_string()))
 }
 
+/// Provider API key for Terjemah Layar.
+///
+/// Same handling as the other keys: private inner value, redacted `Debug`, no
+/// `Display`, and it only ever leaves this module to build one request header.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ScreenTranslateApiKey(String);
+
+impl fmt::Debug for ScreenTranslateApiKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ScreenTranslateApiKey(<redacted>)")
+    }
+}
+
+impl ScreenTranslateApiKey {
+    /// Providers use different formats, so only an empty paste, interior
+    /// whitespace, or an implausible length is refused.
+    ///
+    /// # Errors
+    /// Returns a message when the key is unusable.
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Err("key must not be empty".to_owned());
+        }
+        if trimmed.len() > 512 {
+            return Err("key is implausibly long".to_owned());
+        }
+        if trimmed.chars().any(char::is_whitespace) {
+            return Err("key must not contain spaces".to_owned());
+        }
+        Ok(Self(trimmed.to_owned()))
+    }
+
+    /// The raw key, for the one place that builds an Authorization header.
+    #[must_use]
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+
+    /// A form safe to show in the UI.
+    #[must_use]
+    pub fn masked(&self) -> String {
+        let chars: Vec<char> = self.0.chars().collect();
+        if chars.len() <= 8 {
+            return "****".to_owned();
+        }
+        let head: String = chars.iter().take(4).collect();
+        let tail: String = chars.iter().skip(chars.len() - 4).collect();
+        format!("{head}...{tail}")
+    }
+}
+
+/// Profile ids become credential-store entry names (and Android secret file
+/// names), so only a short identifier shape is accepted.
+fn screen_translate_profile_id(profile_id: &str) -> Result<&str, SecretError> {
+    let valid = !profile_id.is_empty()
+        && profile_id.len() <= 64
+        && profile_id
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_');
+    if valid {
+        Ok(profile_id)
+    } else {
+        Err(SecretError::Store("invalid provider profile id".to_owned()))
+    }
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+pub fn store_screen_translate_key(
+    profile_id: &str,
+    key: &ScreenTranslateApiKey,
+) -> Result<(), SecretError> {
+    let entry = screen_translate_entry(profile_id)?;
+    entry
+        .set_password(key.expose())
+        .map_err(|err| SecretError::Store(err.to_string()))
+}
+
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "android"
+)))]
+pub fn store_screen_translate_key(
+    _profile_id: &str,
+    _key: &ScreenTranslateApiKey,
+) -> Result<(), SecretError> {
+    Err(SecretError::Unsupported)
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+pub fn load_screen_translate_key(profile_id: &str) -> Result<ScreenTranslateApiKey, SecretError> {
+    let entry = screen_translate_entry(profile_id)?;
+    match entry.get_password() {
+        Ok(raw) => ScreenTranslateApiKey::parse(&raw).map_err(SecretError::Store),
+        Err(err) => Err(map_store_error(&err)),
+    }
+}
+
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "android"
+)))]
+pub fn load_screen_translate_key(_profile_id: &str) -> Result<ScreenTranslateApiKey, SecretError> {
+    Err(SecretError::Unsupported)
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+pub fn clear_screen_translate_key(profile_id: &str) -> Result<(), SecretError> {
+    let entry = screen_translate_entry(profile_id)?;
+    entry
+        .delete_credential()
+        .map_err(|err| map_store_error(&err))
+}
+
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "android"
+)))]
+pub fn clear_screen_translate_key(_profile_id: &str) -> Result<(), SecretError> {
+    Err(SecretError::Unsupported)
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+fn screen_translate_entry(profile_id: &str) -> Result<keyring::Entry, SecretError> {
+    if keyring::Entry::store_status().is_err() {
+        return Err(SecretError::Unsupported);
+    }
+    let profile_id = screen_translate_profile_id(profile_id)?;
+    let user = if profile_id == "default" {
+        SCREEN_TRANSLATE_KEY_USER.to_owned()
+    } else {
+        format!("{SCREEN_TRANSLATE_KEY_USER}:{profile_id}")
+    };
+    keyring::Entry::new(SERVICE, &user).map_err(|err| SecretError::Store(err.to_string()))
+}
+
 /// An imgbb API key for the presence image host.
 ///
 /// Wrapped like the other secrets so it cannot leak through a log line.
@@ -463,6 +607,37 @@ pub fn clear_imgbb_key() -> Result<(), SecretError> {
     crate::platform::storage::remove_secret("imgbb").map_err(SecretError::Store)
 }
 
+#[cfg(target_os = "android")]
+fn screen_translate_secret_name(profile_id: &str) -> Result<String, SecretError> {
+    let profile_id = screen_translate_profile_id(profile_id)?;
+    Ok(if profile_id == "default" {
+        "screen-translate".to_owned()
+    } else {
+        format!("screen-translate-{profile_id}")
+    })
+}
+
+#[cfg(target_os = "android")]
+pub fn store_screen_translate_key(
+    profile_id: &str,
+    key: &ScreenTranslateApiKey,
+) -> Result<(), SecretError> {
+    let name = screen_translate_secret_name(profile_id)?;
+    crate::platform::storage::write_secret(&name, key.expose()).map_err(SecretError::Store)
+}
+
+#[cfg(target_os = "android")]
+pub fn load_screen_translate_key(profile_id: &str) -> Result<ScreenTranslateApiKey, SecretError> {
+    let name = screen_translate_secret_name(profile_id)?;
+    ScreenTranslateApiKey::parse(&android_secret(&name)?).map_err(SecretError::Store)
+}
+
+#[cfg(target_os = "android")]
+pub fn clear_screen_translate_key(profile_id: &str) -> Result<(), SecretError> {
+    let name = screen_translate_secret_name(profile_id)?;
+    crate::platform::storage::remove_secret(&name).map_err(SecretError::Store)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -561,6 +736,26 @@ mod tests {
         );
         let too_long = "a".repeat(200);
         assert!(DiscordToken::parse(&too_long).is_err());
+    }
+
+    #[test]
+    fn screen_translate_profile_ids_are_bounded_and_path_safe() {
+        assert_eq!(screen_translate_profile_id("default").unwrap(), "default");
+        assert!(screen_translate_profile_id("abc-123_X").is_ok());
+        assert!(screen_translate_profile_id("").is_err());
+        assert!(screen_translate_profile_id("bad/id").is_err());
+        assert!(screen_translate_profile_id(&"a".repeat(65)).is_err());
+    }
+
+    #[test]
+    fn a_screen_translate_key_is_redacted_and_masked() {
+        let key = ScreenTranslateApiKey::parse("sk-test-1234567890").expect("parse");
+        let printed = format!("{key:?}");
+        assert!(printed.contains("redacted"), "got {printed}");
+        assert!(!printed.contains("1234567890"), "got {printed}");
+        assert_eq!(key.masked(), "sk-t...7890");
+        assert!(ScreenTranslateApiKey::parse("has space").is_err());
+        assert!(ScreenTranslateApiKey::parse("   ").is_err());
     }
 
     #[test]

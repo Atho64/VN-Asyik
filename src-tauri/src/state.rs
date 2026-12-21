@@ -17,6 +17,7 @@ pub struct AppState {
     tracker: TrackingService,
     import_drafts: crate::commands::data::ImportDraftStore,
     presence: std::sync::Arc<crate::presence::PresenceService>,
+    screen_translate: std::sync::Arc<crate::screen_translate::ScreenTranslateService>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -79,6 +80,15 @@ impl AppState {
             .unwrap_or_default();
         let presence =
             std::sync::Arc::new(crate::presence::PresenceService::new(presence_settings));
+        let translate_settings =
+            queries::screen_translate::load_screen_translate_settings(db.pool())
+                .await
+                .unwrap_or_default();
+        let screen_translate =
+            std::sync::Arc::new(crate::screen_translate::ScreenTranslateService::new(
+                data_dir.clone(),
+                translate_settings,
+            ));
 
         Ok(Self {
             db,
@@ -88,6 +98,7 @@ impl AppState {
             tracker,
             import_drafts: crate::commands::data::ImportDraftStore::default(),
             presence,
+            screen_translate,
         })
     }
 
@@ -99,6 +110,13 @@ impl AppState {
     #[must_use]
     pub fn presence(&self) -> &std::sync::Arc<crate::presence::PresenceService> {
         &self.presence
+    }
+
+    #[must_use]
+    pub fn screen_translate(
+        &self,
+    ) -> &std::sync::Arc<crate::screen_translate::ScreenTranslateService> {
+        &self.screen_translate
     }
 
     #[must_use]

@@ -28,6 +28,7 @@ use windows::{
                 D3D11_USAGE_STAGING, D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext,
                 ID3D11Texture2D,
             },
+            Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
             Dxgi::{
                 Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC},
                 IDXGIDevice,
@@ -54,6 +55,53 @@ use windows::{
 };
 
 use super::{Captured, ScreenshotError};
+
+/// Physical position and size of the tracked game's top-level window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GameWindowGeometry {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    /// True when the game window currently owns OS foreground focus.
+    pub foreground: bool,
+}
+
+/// Resolve the tracked PID's visible top-level window rectangle for the overlay.
+///
+/// Selecting the same target metadata-only path as capture means the overlay
+/// never chases a helper window or trusts a caption.
+#[must_use]
+pub fn game_window_geometry(pid: u32) -> Option<GameWindowGeometry> {
+    let target = pick_target(pid).ok()?;
+    let hwnd = HWND(target.handle as *mut _);
+    unsafe {
+        let mut rect = RECT::default();
+        // Use visible frame bounds, excluding invisible resize margins.
+        if DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            (&raw mut rect).cast(),
+            u32::try_from(size_of::<RECT>()).ok()?,
+        )
+        .is_err()
+        {
+            GetWindowRect(hwnd, &raw mut rect).ok()?;
+        }
+        let width = u32::try_from(rect.right - rect.left).ok()?;
+        let height = u32::try_from(rect.bottom - rect.top).ok()?;
+        if width == 0 || height == 0 {
+            return None;
+        }
+        Some(GameWindowGeometry {
+            x: rect.left,
+            y: rect.top,
+            width,
+            height,
+            foreground: GetForegroundWindow() == hwnd,
+        })
+    }
+}
 
 const MAX_PIXELS: u64 = 16_777_216;
 const ONCE_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1500);
@@ -105,6 +153,33 @@ pub fn capture_game_window(pid: u32) -> Result<Captured, ScreenshotError> {
             }
         }
     }
+}
+
+/// Capture strictly the selected game's top-level window without falling back to
+/// monitor capture, used by Auto Mode so unrelated windows are never captured.
+pub fn capture_game_window_only(pid: u32) -> Result<Captured, ScreenshotError> {
+    let target = pick_target(pid)?;
+    let pixels = capture_once(target, CaptureMode::Window)?;
+    Ok(Captured {
+        width: pixels.width,
+        height: pixels.height,
+        rgba: pixels.rgba,
+        source: "windows_window",
+    })
+}
+
+/// Poll the tracked game's window for Auto Mode using a persistent WGC session
+/// on a dedicated worker thread, reusing the last frame when no new frame was
+/// presented and falling back to foreground-verified monitor capture only when
+/// the window frame is blank or unavailable in exclusive fullscreen.
+pub fn poll_game_window_auto(pid: u32) -> Result<Captured, ScreenshotError> {
+    auto_worker::poll(pid)
+}
+
+/// Release any persistent Auto Mode WGC capture session immediately so the
+/// capture border closes when Auto Mode is paused, stopped, or unfocused.
+pub fn stop_game_window_auto() {
+    auto_worker::stop();
 }
 
 fn capture_once(target: Target, mode: CaptureMode) -> Result<Pixels, ScreenshotError> {
@@ -299,10 +374,172 @@ impl Drop for Apartment {
     }
 }
 
+#[derive(Clone)]
 struct Pixels {
     width: u32,
     height: u32,
     rgba: Vec<u8>,
+}
+
+mod auto_worker {
+    use std::sync::{OnceLock, mpsc};
+
+    use super::{
+        Capture, CaptureMode, Captured, HWND, ONCE_TIMEOUT, Pixels, ScreenshotError, Target,
+        capture_once, is_blank, is_fullscreen_foreground, pick_target,
+    };
+
+    enum Cmd {
+        Poll {
+            pid: u32,
+            reply: mpsc::Sender<Result<Captured, ScreenshotError>>,
+        },
+        Stop,
+    }
+
+    struct Active {
+        target: Target,
+        capture: Capture,
+        last_frame: Pixels,
+    }
+
+    fn worker_tx() -> &'static mpsc::Sender<Cmd> {
+        static TX: OnceLock<mpsc::Sender<Cmd>> = OnceLock::new();
+        TX.get_or_init(|| {
+            let (tx, rx) = mpsc::channel::<Cmd>();
+            let _ = std::thread::Builder::new()
+                .name("vn-auto-capture".into())
+                .spawn(move || {
+                    let mut active: Option<Active> = None;
+                    for cmd in rx {
+                        match cmd {
+                            Cmd::Stop => {
+                                active = None;
+                            }
+                            Cmd::Poll { pid, reply } => {
+                                let res = handle_poll(&mut active, pid);
+                                let _ = reply.send(res);
+                            }
+                        }
+                    }
+                });
+            tx
+        })
+    }
+
+    fn wait_first_frame(capture: &mut Capture) -> Result<Pixels, ScreenshotError> {
+        let deadline = std::time::Instant::now() + ONCE_TIMEOUT;
+        loop {
+            match capture.next()? {
+                Some(pixels) => return Ok(pixels),
+                None if std::time::Instant::now() >= deadline => {
+                    return Err(ScreenshotError::Timeout);
+                }
+                None => std::thread::sleep(std::time::Duration::from_millis(16)),
+            }
+        }
+    }
+
+    fn to_captured(pixels: Pixels, source: &'static str) -> Captured {
+        Captured {
+            width: pixels.width,
+            height: pixels.height,
+            rgba: pixels.rgba,
+            source,
+        }
+    }
+
+    fn try_fullscreen_fallback(target: &Target) -> Option<Captured> {
+        let hwnd = HWND(target.handle as *mut _);
+        let monitor = is_fullscreen_foreground(hwnd)?;
+        let pixels = capture_once(target.clone(), CaptureMode::Monitor(monitor)).ok()?;
+        if is_blank(&pixels.rgba) {
+            return None;
+        }
+        Some(to_captured(pixels, "windows_fullscreen"))
+    }
+
+    fn handle_poll(active: &mut Option<Active>, pid: u32) -> Result<Captured, ScreenshotError> {
+        let target = match pick_target(pid) {
+            Ok(target) => target,
+            Err(err) => {
+                *active = None;
+                return Err(err);
+            }
+        };
+
+        let same_target = active.as_ref().is_some_and(|session| {
+            session.target.handle == target.handle
+                && session.target.pid == target.pid
+                && session.target.created == target.created
+        });
+        if !same_target {
+            *active = None;
+        }
+
+        if let Some(session) = active.as_mut() {
+            match session.capture.next() {
+                Ok(Some(pixels)) if !is_blank(&pixels.rgba) => {
+                    session.last_frame = pixels.clone();
+                    return Ok(to_captured(pixels, "windows_window"));
+                }
+                Ok(None) if !is_blank(&session.last_frame.rgba) => {
+                    return Ok(to_captured(session.last_frame.clone(), "windows_window"));
+                }
+                Ok(_) | Err(_) => {
+                    *active = None;
+                }
+            }
+        }
+
+        match Capture::start(target.clone(), CaptureMode::Window) {
+            Ok(mut capture) => match wait_first_frame(&mut capture) {
+                Ok(pixels) if !is_blank(&pixels.rgba) => {
+                    *active = Some(Active {
+                        target,
+                        capture,
+                        last_frame: pixels.clone(),
+                    });
+                    Ok(to_captured(pixels, "windows_window"))
+                }
+                other => {
+                    drop(capture);
+                    if let Some(fallback) = try_fullscreen_fallback(&target) {
+                        return Ok(fallback);
+                    }
+                    match other {
+                        Ok(pixels) => Ok(to_captured(pixels, "windows_window")),
+                        Err(err) => Err(err),
+                    }
+                }
+            },
+            Err(ScreenshotError::Protected) => Err(ScreenshotError::Protected),
+            Err(err) => {
+                if let Some(fallback) = try_fullscreen_fallback(&target) {
+                    return Ok(fallback);
+                }
+                Err(err)
+            }
+        }
+    }
+
+    pub(super) fn poll(pid: u32) -> Result<Captured, ScreenshotError> {
+        let (reply_tx, reply_rx) = mpsc::channel();
+        if worker_tx()
+            .send(Cmd::Poll {
+                pid,
+                reply: reply_tx,
+            })
+            .is_err()
+        {
+            return Err(ScreenshotError::Unsupported);
+        }
+        reply_rx.recv().unwrap_or(Err(ScreenshotError::Unsupported))
+    }
+
+    pub(super) fn stop() {
+        let _ = worker_tx().send(Cmd::Stop);
+    }
 }
 
 struct Capture {

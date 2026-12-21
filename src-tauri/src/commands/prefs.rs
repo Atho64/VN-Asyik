@@ -37,6 +37,8 @@ pub async fn set_language(
         ));
     }
     queries::set_pref(state.db().pool(), "language", &value).await?;
+    #[cfg(target_os = "android")]
+    state.screen_translate().sync_android_config(&state).await;
     Ok(queries::load_prefs(state.db().pool()).await?)
 }
 

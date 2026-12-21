@@ -78,3 +78,6 @@ docs/
 !/README.id.md
 # The complete font copyright notice and license now live in README.md.
 src/styles/fonts/OFL-InterTight.txt
+
+# Runtime DLLs copied at build time by src-tauri/build.rs (ort + MSVC)
+src-tauri/resources/windows/*.dll

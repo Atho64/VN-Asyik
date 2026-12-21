@@ -35,5 +35,49 @@ fn main() {
         }
     }
 
+    copy_windows_runtime_dlls();
     tauri_build::build();
+}
+
+/// Stage the Windows runtime DLLs the bundle ships beside the exe.
+///
+/// ort's prebuilt ONNX Runtime needs `DirectML.dll` (its `copy-dylibs`
+/// feature drops it in the profile directory) plus the MSVC runtime. None of
+/// these binaries live in the repo: this copies them into
+/// `resources/windows/` (gitignored) at build time, from the ort package
+/// output and the build machine's System32, so local and CI bundles match.
+/// A missing source is a warning, not a failure: `cargo check` on a machine
+/// without the prebuilt still works, and only bundling would notice.
+fn copy_windows_runtime_dlls() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+    let manifest = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
+    let dest = manifest.join("resources/windows");
+    if std::fs::create_dir_all(&dest).is_err() {
+        return;
+    }
+    // OUT_DIR is target/<profile>/build/<crate>-<hash>/out; the profile
+    // directory three levels up is where ort's copy-dylibs puts DirectML.dll.
+    let out_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let profile_dir = out_dir.ancestors().nth(3).map(std::path::Path::to_path_buf);
+    let system32 = std::env::var("SystemRoot")
+        .map(|root| std::path::PathBuf::from(root).join("System32"))
+        .ok();
+    let sources: [(&str, Option<std::path::PathBuf>); 5] = [
+        ("DirectML.dll", profile_dir),
+        ("MSVCP140.dll", system32.clone()),
+        ("MSVCP140_1.dll", system32.clone()),
+        ("VCRUNTIME140.dll", system32.clone()),
+        ("VCRUNTIME140_1.dll", system32),
+    ];
+    for (name, dir) in sources {
+        let Some(src) = dir.map(|d| d.join(name)).filter(|p| p.exists()) else {
+            println!("cargo:warning=windows runtime DLL not found, bundle may miss {name}");
+            continue;
+        };
+        if let Err(err) = std::fs::copy(&src, dest.join(name)) {
+            println!("cargo:warning=could not stage {name}: {err}");
+        }
+    }
 }

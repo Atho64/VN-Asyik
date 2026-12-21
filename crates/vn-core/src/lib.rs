@@ -22,6 +22,7 @@ pub mod presence;
 pub mod reading;
 pub mod scan_rank;
 pub mod scene;
+pub mod screen_translate;
 pub mod search;
 pub mod stats;
 pub mod sync;
