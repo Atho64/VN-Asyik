@@ -45,10 +45,20 @@ url = "2"
 # Content digest for cached Windows executable icons uploaded to Discord presence image hosts.
 # RustCrypto, actively maintained.
 sha2 = "0.10"
+# Stream the pinned JMdict Common gzip. Maintained 1.1.11, use locked 1.1.x.
+flate2 = "1.1"
 encoding_rs.workspace = true
+# Local ONNX inference for the meikiocr models. Target-scoped because ort's
+# prebuilt runtime only covers Windows and 64-bit Android; the module that uses
+# it is cfg-gated the same way, so 32-bit Android still builds with the honest
+# "unsupported device" gate.
+[target.'cfg(any(target_os = "windows", all(target_os = "android", any(target_arch = "aarch64", target_arch = "x86_64"))))'.dependencies]
+# The crate is actively maintained (rc.15, Rust 1.92+) and ships prebuilt ONNX
+# Runtime binaries for Windows and Android; models themselves ship separately.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "copy-dylibs", "tls-rustls", "api-31", "lax-feature-matching"] }
 
 [target.'cfg(windows)'.dependencies]
-windows.workspace = true
+windows = { workspace = true, features = ["Win32_Graphics_Dwm", "Win32_Media_Speech", "Win32_System_Com"] }
 discord-rich-presence = "1.1.0"
 # Only to turn off WebView2's built-in browser context menu, which Tauri v2 does
 # not expose. Pinned to the same major as tauri-runtime-wry so there is one copy.
@@ -80,6 +90,10 @@ x11rb = { version = "0.14", features = ["screensaver"] }
 # unless JNI and its Maven helper class are initialized. Supplying Mozilla roots
 # via tls_certs_only uses pure-Rust WebPKI verification instead.
 webpki-root-certs = "1"
+
+# Private, never displayed desktop for native overlay hit-test fixtures.
+[target.'cfg(windows)'.dev-dependencies]
+windows = { workspace = true, features = ["Win32_System_StationsAndDesktops", "Win32_Security"] }
 
 [lints]
 workspace = true

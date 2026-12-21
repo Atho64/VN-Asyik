@@ -29,6 +29,7 @@ val hasReleaseKeystore = keystoreProperties.getProperty("storeFile") != null
 
 android {
     compileSdk = 37
+    ndkVersion = "27.3.13750724"
     namespace = "com.atho.vnasyik"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
@@ -112,3 +113,80 @@ dependencies {
 }
 
 apply(from = file("tauri.build.gradle.kts"))
+
+// ort's prebuilt ONNX Runtime links libc++_shared.so, which ships with the
+// NDK, not the repo. Copy it into jniLibs at build time (the directory is
+// gitignored) so CI and local builds both package it; 32-bit ABIs have no
+// ort prebuilt and honestly report Screen Translate as unsupported.
+val copyLibcppShared by tasks.registering {
+    val localProps = Properties().apply {
+        val f = rootProject.file("local.properties")
+        if (f.exists()) f.inputStream().use { load(it) }
+    }
+    val defaultSdk = System.getenv("ANDROID_HOME")
+        ?: System.getenv("ANDROID_SDK_ROOT")
+        ?: localProps.getProperty("sdk.dir")
+    val pinnedNdk = defaultSdk?.let { File(it, "ndk/27.3.13750724") }?.takeIf { it.isDirectory }
+    val ndkDir = File(
+        localProps.getProperty("ndk.dir")
+            ?: System.getenv("NDK_HOME")
+            ?: System.getenv("ANDROID_NDK_HOME")
+            ?: pinnedNdk?.absolutePath
+            ?: error("NDK location unknown: set ndk.dir in local.properties or NDK_HOME")
+    )
+    val hostTag = if (System.getProperty("os.name").lowercase().contains("win")) {
+        "windows-x86_64"
+    } else if (System.getProperty("os.name").lowercase().contains("mac")) {
+        "darwin-x86_64"
+    } else {
+        "linux-x86_64"
+    }
+    val sysrootLib = File(ndkDir, "toolchains/llvm/prebuilt/$hostTag/sysroot/usr/lib")
+    val jniLibsDir = layout.projectDirectory.dir("src/main/jniLibs").asFile
+
+    doLast {
+        val sourceProps = File(ndkDir, "source.properties")
+        val revision = if (sourceProps.isFile) {
+            Properties().apply { sourceProps.inputStream().use { load(it) } }
+                .getProperty("Pkg.Revision")
+                ?: ndkDir.name
+        } else {
+            ndkDir.name
+        }
+        val major = revision.substringBefore('.').toIntOrNull()
+        if (major != null && major >= 30) {
+            throw GradleException(
+                "NDK $revision is incompatible with prebuilt ort libc++_shared.so symbols; use NDK 27 (27.3.13750724)."
+            )
+        }
+        val pairs = listOf(
+            "arm64-v8a" to File(sysrootLib, "aarch64-linux-android/libc++_shared.so"),
+            "x86_64" to File(sysrootLib, "x86_64-linux-android/libc++_shared.so"),
+        )
+        for ((abi, src) in pairs) {
+            if (!src.isFile) {
+                throw GradleException("Missing libc++_shared.so at ${src.absolutePath}")
+            }
+            if (src.length() <= 0L) {
+                throw GradleException("libc++_shared.so is empty (0 bytes) at ${src.absolutePath}")
+            }
+            val magic = ByteArray(4)
+            val read = src.inputStream().use { it.read(magic) }
+            val isElf = read == 4 &&
+                magic[0] == 0x7F.toByte() &&
+                magic[1] == 0x45.toByte() &&
+                magic[2] == 0x4C.toByte() &&
+                magic[3] == 0x46.toByte()
+            if (!isElf) {
+                throw GradleException("libc++_shared.so is not a valid ELF binary at ${src.absolutePath}")
+            }
+            val dst = File(jniLibsDir, "$abi/libc++_shared.so")
+            dst.parentFile.mkdirs()
+            src.copyTo(dst, overwrite = true)
+            if (!dst.isFile || dst.length() != src.length() || dst.length() <= 0L) {
+                throw GradleException("Failed to copy valid libc++_shared.so to ${dst.absolutePath}")
+            }
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(copyLibcppShared) }

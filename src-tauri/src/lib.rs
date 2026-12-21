@@ -7,6 +7,7 @@ pub mod commands;
 pub mod db;
 pub mod platform;
 pub mod presence;
+pub mod screen_translate;
 pub mod screenshots;
 pub mod secrets;
 pub mod startup;
@@ -250,6 +251,27 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         commands::walkthrough::walkthrough_save_manual,
         commands::walkthrough::walkthrough_toggle_item,
         commands::walkthrough::walkthrough_clear_progress,
+        commands::screen_translate::screen_translate_snapshot,
+        commands::screen_translate::screen_translate_save_settings,
+        commands::screen_translate::screen_translate_set_enabled,
+        commands::screen_translate::screen_translate_save_api_key,
+        commands::screen_translate::screen_translate_clear_api_key,
+        commands::screen_translate::screen_translate_save_display,
+        commands::screen_translate::screen_translate_test_provider,
+        commands::screen_translate::screen_translate_list_provider_models,
+        commands::screen_translate::screen_translate_download_models,
+        commands::screen_translate::screen_translate_download_local_data,
+        commands::screen_translate::screen_translate_set_auto_paused,
+        commands::screen_translate::screen_translate_speak,
+        commands::screen_translate::screen_translate_anki_status,
+        commands::screen_translate::screen_translate_anki_add,
+        commands::screen_translate::screen_translate_analyze,
+        commands::screen_translate::screen_translate_capture_preview,
+        commands::screen_translate::screen_translate_set_game_crop,
+        commands::screen_translate::screen_translate_clear_game_crop,
+        commands::screen_translate::screen_translate_set_hit_regions,
+        commands::screen_translate::screen_translate_android_start,
+        commands::screen_translate::screen_translate_android_stop,
         commands::ui::ui_prefs_get,
         commands::ui::ui_prefs_set,
         commands::ui::window_launch_get,
@@ -308,11 +330,14 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_clipboard_manager::init());
     #[cfg(not(any(windows, target_os = "android")))]
     let builder = builder.plugin(screenshot_shortcut_plugin());
+    #[cfg(windows)]
+    let builder = builder.plugin(screen_translate::overlay::shortcut_plugin());
     builder
         .plugin(android_usage_plugin())
         .plugin(platform::storage::init())
         .plugin(platform::android_presence::init())
         .plugin(android_screenshot_plugin())
+        .plugin(screen_translate::android::init())
         .setup(|app| {
             let handle = app.handle().clone();
             let state = tauri::async_runtime::block_on(state::AppState::boot(&handle))?;
@@ -346,6 +371,16 @@ pub fn run() {
             commands::tracking::spawn_loop(handle.clone());
             #[cfg(windows)]
             screenshots::shortcut::spawn(handle.clone());
+            {
+                let enabled = handle
+                    .state::<state::AppState>()
+                    .screen_translate()
+                    .enabled();
+                screen_translate::overlay::sync_hotkey(&handle, enabled);
+            }
+            screen_translate::overlay::spawn_loop(handle.clone());
+            screen_translate::ScreenTranslateService::spawn_auto_loop(handle.clone());
+            screen_translate::android::spawn_trigger_loop(handle.clone());
             tray::setup_tray(&handle)?;
             // Suppress Chromium's default right-click menu on WebView2; the UI draws its own.
             #[cfg(windows)]

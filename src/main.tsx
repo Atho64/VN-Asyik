@@ -1,3 +1,4 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
@@ -10,6 +11,20 @@ import "@/styles/index.css";
 
 /** Split non-home routes lazily while keeping `LibraryScreen` eager so first paint has no blank frame. */
 const router = createBrowserRouter([
+  {
+    path: "/screen-translate-overlay",
+    errorElement: <RouteError />,
+    lazy: async () => {
+      const { ScreenTranslateOverlay, ScreenTranslatePaint } =
+        await import("@/features/screenTranslate/ScreenTranslateOverlay");
+      return {
+        Component:
+          getCurrentWindow().label === "screen-translate-paint"
+            ? ScreenTranslatePaint
+            : ScreenTranslateOverlay,
+      };
+    },
+  },
   {
     path: "/",
     element: <AppShellWithMenu />,
@@ -113,9 +128,14 @@ if (!container) {
   throw new Error("Root element missing from index.html");
 }
 
+const overlayWindow = window.location.pathname === "/screen-translate-overlay";
+if (overlayWindow) {
+  document.documentElement.dataset.window = "screen-translate-overlay";
+}
+
 createRoot(container).render(
   <StrictMode>
-    <AppProvider>
+    <AppProvider overlayMode={overlayWindow}>
       <RouterProvider router={router} />
     </AppProvider>
   </StrictMode>,

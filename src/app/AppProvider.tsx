@@ -46,8 +46,16 @@ async function loadLibrary(os: string | undefined): Promise<GameCard[]> {
   return api.listGames();
 }
 
-export function AppProvider({ children }: { children: ReactNode }) {
+export function AppProvider({
+  children,
+  overlayMode = false,
+}: {
+  children: ReactNode;
+  /** The desktop Terjemah Layar overlay only needs prefs and appearance. */
+  overlayMode?: boolean;
+}) {
   const prefs = useAppStore((state) => state.prefs);
+  const prefsLoaded = useAppStore((state) => state.prefsLoaded);
   const setPrefs = useAppStore((state) => state.setPrefs);
   const setPlatform = useAppStore((state) => state.setPlatform);
   const platform = useAppStore((state) => state.platform);
@@ -80,11 +88,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const t = useMemo(() => createTranslator(locale), [locale]);
 
   // One boot pass: prefs, platform capabilities, then the library itself. The
-  // library is separate so its failure does not blank the whole app.
+  // library is separate so its failure does not blank the whole app. The
+  // transparent overlay window skips library and network work entirely.
   useEffect(() => {
     let cancelled = false;
 
     const boot = async (): Promise<void> => {
+      if (overlayMode) {
+        const loadedPrefs = await api.getPrefs().catch(() => null);
+        if (cancelled) return;
+        if (loadedPrefs) setPrefs(loadedPrefs);
+        else useAppStore.setState({ prefsLoaded: true });
+        return;
+      }
       try {
         const [loadedPrefs, platform, loadedUiPrefs, loadedStartup] = await Promise.all([
           api.getPrefs().catch(() => null),
@@ -131,9 +147,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-    // Boot runs once. `t` is only used for the fallback message.
+    // Boot runs once per window mode. `t` is only used for the fallback message.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [overlayMode]);
 
   useEffect(() => {
     if (platform?.os !== "android") return undefined;
@@ -174,10 +190,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // starts in English. Relabel it as soon as the UI knows the language, and
   // again on every switch: the tray is a user-visible surface like any other.
   useEffect(() => {
+    if (overlayMode) return;
     void api.traySetLabels(t("tray.show"), t("tray.hide"), t("tray.quit")).catch(() => {
       // Platforms without a tray have nothing to relabel.
     });
-  }, [t]);
+  }, [t, overlayMode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -238,6 +255,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
    * so this is one request a day in practice. A failure is silent on purpose: a
    * library screen must not show an error because a release feed was unreachable. */
   useEffect(() => {
+    if (overlayMode) return;
     let cancelled = false;
     void api
       .updateCheck(false)
@@ -248,7 +266,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [setUpdate]);
+  }, [setUpdate, overlayMode]);
 
   useLayoutEffect(() => {
     // The focused card can leave the virtual range while its artwork remains
@@ -259,6 +277,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Reduce effects is suggested, never forced, on platforms that ask for it.
   useEffect(() => {
+    if (overlayMode) return;
     if (prefersReducedTransparency() && !prefs.reduce_effects) {
       void api
         .setReduceEffects(true)
@@ -298,8 +317,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [uiPrefsLoaded, uiPrefs?.library_remember_browse, uiPrefs?.library_saved_browse, setUiPrefs]);
 
   const value = useMemo<AppContextValue>(
-    () => ({ t, locale, ready: libraryLoaded, bootError }),
-    [t, locale, libraryLoaded, bootError],
+    () => ({
+      t,
+      locale,
+      ready: overlayMode ? prefsLoaded : libraryLoaded,
+      bootError,
+    }),
+    [t, locale, libraryLoaded, prefsLoaded, overlayMode, bootError],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

@@ -12,6 +12,7 @@ pub mod library;
 pub mod prefs;
 pub mod presence;
 pub mod reading;
+pub mod screen_translate;
 pub mod screenshots;
 pub mod sync;
 pub mod system;

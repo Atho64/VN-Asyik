@@ -129,6 +129,8 @@ cargo test --test tracking_live -- --ignored --nocapture
 - [Kizzy](https://github.com/dead8309/Kizzy) (GPL-3.0): inspiration for Android Discord presence.
 - [KireiBox](https://github.com/Yukin0a/KireiBox) (GPL-3.0): inspiration for launching
   separately installed Android engines.
+- [meikiocr](https://github.com/rtr46/meikiocr) by rtr46: OCR models for Screen Translate
+  (LGPL-3.0), downloaded separately on first use.
 
 ## License
 

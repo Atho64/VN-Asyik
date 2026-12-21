@@ -14,6 +14,7 @@ use crate::db::pool::DbError;
 
 pub mod for_you;
 pub mod journey;
+pub mod screen_translate;
 pub mod wrapped;
 
 fn corrupt(err: &vn_core::model::ModelError) -> DbError {

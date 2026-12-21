@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Terjemah Layar draws a click-through furigana overlay and a floating
+         trigger while the user reads another app. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Declaring PACKAGE_USAGE_STATS signals intent to read app usage. It is not
          granted by a runtime dialog: the user enables it in system Settings, and
@@ -36,6 +39,11 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="winlator" />
         </intent>
+        <!-- Allow binding offline TextToSpeech engines and detecting AnkiDroid on Android 11+. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <package android:name="com.ichi2.anki" />
     </queries>
 
     <!-- AndroidTV support -->
@@ -71,6 +79,10 @@
         </provider>
         <service
             android:name=".ScreenshotCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+        <service
+            android:name=".ScreenTranslateService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
         <service
