@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 export type IconName =
   | "chat"
+  | "home"
   | "library"
   | "shelf"
   | "stats"
@@ -51,6 +52,13 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <path d="M3 4.5h18v12H10l-5 4v-4H3z" />
       <path d="M7 9h10M7 12h7" />
+    </>
+  ),
+  home: (
+    <>
+      <path d="M3.5 11L12 3.5 20.5 11" />
+      <path d="M5.5 9.5V20h13V9.5" />
+      <path d="M9.8 20v-5.5h4.4V20" />
     </>
   ),
   library: (

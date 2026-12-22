@@ -10,6 +10,7 @@ use sqlx::SqlitePool;
 
 use vn_core::achievements::{AchievementUnlock, merge_unlocks};
 use vn_core::clock::Timestamp;
+use vn_core::collections::{Collection, CollectionItem, dedupe_pairs};
 use vn_core::goals::{ReadingGoal, validate_reading_goal};
 use vn_core::ids::{DeviceId, EntityId};
 use vn_core::migration::SCHEMA_VERSION;
@@ -50,6 +51,12 @@ pub struct SyncPayload {
     /// Achievement unlocks (monotonic merge). Absent in pre-achievement payloads.
     #[serde(default)]
     pub achievement_unlocks: Vec<AchievementUnlock>,
+    /// User-curated collections, including tombstones. Absent in older payloads.
+    #[serde(default)]
+    pub collections: Vec<Collection>,
+    /// Collection membership, including tombstones. Absent in older payloads.
+    #[serde(default)]
+    pub collection_items: Vec<CollectionItem>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -125,6 +132,8 @@ pub async fn collect_local(pool: &SqlitePool, device: &DeviceId) -> Result<SyncP
         global_notes,
         reading_goals,
         achievement_unlocks,
+        collections,
+        collection_items,
     ) = tokio::try_join!(
         queries::list_games_including_deleted(pool),
         queries::list_all_routes_including_deleted(pool),
@@ -135,6 +144,8 @@ pub async fn collect_local(pool: &SqlitePool, device: &DeviceId) -> Result<SyncP
         crate::db::notes::list_all_including_deleted(pool),
         crate::db::goals::list_all_including_deleted(pool),
         crate::db::achievements::list_all_including_deleted(pool),
+        crate::db::collections::list_all_including_deleted(pool),
+        crate::db::collections::list_items_including_deleted(pool),
     )?;
 
     Ok(SyncPayload {
@@ -151,6 +162,8 @@ pub async fn collect_local(pool: &SqlitePool, device: &DeviceId) -> Result<SyncP
         global_notes,
         reading_goals,
         achievement_unlocks,
+        collections,
+        collection_items,
     })
 }
 
@@ -430,6 +443,15 @@ async fn apply_payload(
     merge_global_notes(&mut tx, &payload.global_notes, &mut delta).await?;
     merge_reading_goals(&mut tx, &payload.reading_goals, &mut delta).await?;
     merge_achievement_unlocks(&mut tx, &payload.achievement_unlocks, &mut delta).await?;
+    let known_collections = merge_collections(&mut tx, &payload.collections, &mut delta).await?;
+    merge_collection_items(
+        &mut tx,
+        &payload.collection_items,
+        &known_collections,
+        &game_ids,
+        &mut delta,
+    )
+    .await?;
 
     tx.commit().await.map_err(DbError::from)?;
     outcome.pulled += delta.pulled;
@@ -531,6 +553,65 @@ async fn merge_achievement_unlocks(
             crate::db::achievements::upsert(&mut **tx, unlock).await?;
             delta.pulled += 1;
         }
+    }
+    Ok(())
+}
+
+async fn merge_collections(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    incoming: &[Collection],
+    delta: &mut SyncOutcome,
+) -> Result<HashSet<EntityId>, SyncError> {
+    let local = crate::db::collections::list_all_including_deleted(&mut **tx).await?;
+    let mut normalized = Vec::with_capacity(incoming.len());
+    for collection in incoming {
+        let mut copy = collection.clone();
+        copy.validate().map_err(DbError::Corrupt)?;
+        normalized.push(copy);
+    }
+    let (merged, conflicts) = sync::merge_rows("collections", &local, &normalized);
+    record(delta, conflicts);
+    let local_map = index_by_id(&local);
+    for collection in &merged {
+        if should_write(&local_map, collection) {
+            crate::db::collections::upsert(&mut **tx, collection).await?;
+            delta.pulled += 1;
+        }
+    }
+    Ok(merged.iter().map(|collection| collection.meta.id).collect())
+}
+
+/// Merge membership rows, then resolve duplicate live rows for the same
+/// `(collection_id, game_id)` pair with the pure dedupe pass. Tombstoned rows
+/// are written before live ones so the partial unique index never sees two live
+/// rows for one pair.
+async fn merge_collection_items(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    incoming: &[CollectionItem],
+    known_collections: &HashSet<EntityId>,
+    known_games: &HashSet<EntityId>,
+    delta: &mut SyncOutcome,
+) -> Result<(), SyncError> {
+    let local = crate::db::collections::list_items_including_deleted(&mut **tx).await?;
+    let peer_items: Vec<CollectionItem> = incoming
+        .iter()
+        .filter(|item| {
+            known_collections.contains(&item.collection_id) && known_games.contains(&item.game_id)
+        })
+        .cloned()
+        .collect();
+    let (merged, conflicts) = sync::merge_rows("collection_items", &local, &peer_items);
+    record(delta, conflicts);
+    let deduped = dedupe_pairs(&merged);
+    let local_map = index_by_id(&local);
+    let mut changed: Vec<&CollectionItem> = deduped
+        .iter()
+        .filter(|item| should_write(&local_map, item))
+        .collect();
+    changed.sort_by_key(|item| !item.meta.deleted);
+    for item in changed {
+        crate::db::collections::upsert_item(&mut **tx, item).await?;
+        delta.pulled += 1;
     }
     Ok(())
 }

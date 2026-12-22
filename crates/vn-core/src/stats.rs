@@ -265,6 +265,30 @@ pub fn longest_day_streak(days: &[i64]) -> Option<usize> {
     Some(best)
 }
 
+/// Consecutive reading days ending today or yesterday, over local day indexes.
+///
+/// `days` are day indexes that carry counted time; `today_index` is today's
+/// local day index in the same encoding. Mirrors `src/lib/streak.ts::currentStreak`:
+/// a streak stays alive until today finishes without recorded reading, so when
+/// today has no time the run ends at yesterday instead of dropping to zero.
+#[must_use]
+pub fn current_streak(days: &[i64], today_index: i64) -> usize {
+    let mut read = days.to_vec();
+    read.sort_unstable();
+    read.dedup();
+    let mut cursor = if read.binary_search(&today_index).is_ok() {
+        today_index
+    } else {
+        today_index - 1
+    };
+    let mut streak = 0usize;
+    while read.binary_search(&cursor).is_ok() {
+        streak += 1;
+        cursor -= 1;
+    }
+    streak
+}
+
 /// Longest run of consecutive calendar days that have at least one session.
 ///
 /// Days are UTC. Two sessions that straddle midnight count as two days, which is
@@ -353,6 +377,22 @@ mod tests {
         // A cancelled session must not drag the average down.
         let sessions = [session(0, 6000), session(0, 2000), session(0, 0)];
         assert_eq!(average_session(&sessions), Some(4000));
+    }
+
+    #[test]
+    fn current_streak_counts_back_from_today_or_yesterday() {
+        // Today (day 10) plus the two days before it: three in a row.
+        assert_eq!(current_streak(&[8, 9, 10], 10), 3);
+        // Nothing recorded today yet: yesterday still anchors the live run.
+        assert_eq!(current_streak(&[8, 9], 10), 2);
+        // A gap before yesterday breaks the run.
+        assert_eq!(current_streak(&[5, 6, 9], 10), 1);
+        // No reading today or yesterday: the streak is over.
+        assert_eq!(current_streak(&[7, 8], 10), 0);
+        // Duplicates and unordered input must not inflate or break the count.
+        assert_eq!(current_streak(&[10, 10, 9, 8], 10), 3);
+        // Empty history has no streak.
+        assert_eq!(current_streak(&[], 10), 0);
     }
 
     #[test]

@@ -81,7 +81,8 @@ impl TryFrom<ReadingGoalRow> for ReadingGoal {
     }
 }
 
-fn period_predicate(column: &str, period: GoalPeriod) -> String {
+/// SQL predicate restricting `column` (UTC ms) to the period's local calendar window.
+pub(crate) fn period_predicate(column: &str, period: GoalPeriod) -> String {
     match period {
         GoalPeriod::Daily => {
             format!("date({column} / 1000, 'unixepoch', 'localtime') = date('now', 'localtime')")
@@ -102,7 +103,11 @@ fn period_predicate(column: &str, period: GoalPeriod) -> String {
     }
 }
 
-async fn playtime_minutes_for_period(
+/// Counted playtime in ms for one period.
+///
+/// All-time includes manual corrections per live game (floored at zero), the
+/// same formula the goals screen uses; other periods sum counted sessions only.
+pub(crate) async fn playtime_ms_for_period(
     pool: &SqlitePool,
     period: GoalPeriod,
 ) -> Result<i64, DbError> {
@@ -120,7 +125,7 @@ async fn playtime_minutes_for_period(
         )
         .fetch_one(pool)
         .await?;
-        return Ok(total_ms / 60_000);
+        return Ok(total_ms);
     }
 
     let predicate = period_predicate("ps.started_at", period);
@@ -132,7 +137,14 @@ async fn playtime_minutes_for_period(
     )))
     .fetch_one(pool)
     .await?;
-    Ok(total_ms / 60_000)
+    Ok(total_ms)
+}
+
+async fn playtime_minutes_for_period(
+    pool: &SqlitePool,
+    period: GoalPeriod,
+) -> Result<i64, DbError> {
+    Ok(playtime_ms_for_period(pool, period).await? / 60_000)
 }
 
 async fn completed_vns_for_period(pool: &SqlitePool, period: GoalPeriod) -> Result<i64, DbError> {

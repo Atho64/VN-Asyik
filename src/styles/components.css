@@ -1420,6 +1420,65 @@ select optgroup {
   color: var(--text-muted);
 }
 
+/* Local tag search: filter the cached tag catalogue and apply one tag filter. */
+.foryou__tagsearch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.foryou__tagsearch-field {
+  gap: var(--space-1);
+}
+
+.foryou__taghint {
+  margin: 0;
+}
+
+.foryou__taglist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.foryou__tagitem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-1);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.foryou__tagitem[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+
+.foryou__tagitem:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.foryou__tagitem-name {
+  font-weight: 500;
+}
+
+.foryou__tagactive {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  align-self: flex-start;
+  cursor: pointer;
+}
+
 /* Results sit in a responsive grid with generous horizontal room so titles and
  * reasons stay compact instead of wrapping into tall narrow columns. */
 .foryou__list {
@@ -1430,6 +1489,13 @@ select optgroup {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* While a filter/tag change is loading, old results stay in place but read as
+ * stale instead of looking like the new filtered set. */
+.foryou__list--busy {
+  opacity: 0.55;
+  pointer-events: none;
 }
 
 .foryou-card {

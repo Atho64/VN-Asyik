@@ -78,4 +78,8 @@
     <string name="screen_translate_preview_retry">Tangkap ulang</string>
     <string name="screen_translate_preview_failed">Tangkapan gagal. Coba lagi.</string>
     <string name="screen_translate_recognized_text">Teks dikenali</string>
+    <string name="screen_translate_auto_badge">AUTO</string>
+    <string name="screen_translate_auto_toggle_desc">Aktifkan atau matikan terjemah layar otomatis</string>
+    <string name="screen_translate_auto_on">Terjemah otomatis AKTIF</string>
+    <string name="screen_translate_auto_off">Terjemah otomatis NONAKTIF</string>
 </resources>

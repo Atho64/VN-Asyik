@@ -136,6 +136,12 @@ export const CoverCard = memo(function CoverCard({ card, size = "grid" }: CoverC
             },
           },
           {
+            label: t("menu.addToCollection"),
+            onSelect: () => {
+              useAppStore.getState().openCollectionPicker(game.meta.id);
+            },
+          },
+          {
             label: t("menu.copyTitle"),
             onSelect: () => {
               void navigator.clipboard.writeText(game.title);
@@ -217,8 +223,14 @@ export const CoverCard = memo(function CoverCard({ card, size = "grid" }: CoverC
   );
 });
 
-/** Dense row used by the list view. Same data, one line. */
-export const GameRow = memo(function GameRow({ card }: { card: GameCard }) {
+/** Dense row used by the list view and Home. Same data, one compact line, with an optional extra detail line. */
+export const GameRow = memo(function GameRow({
+  card,
+  detail,
+}: {
+  card: GameCard;
+  detail?: string;
+}) {
   const { t, locale } = useI18n();
   const { game, total_ms: totalMs } = card;
   const awayMs = card.afk_ms + card.unfocused_ms;
@@ -270,6 +282,7 @@ export const GameRow = memo(function GameRow({ card }: { card: GameCard }) {
             ? ` · ${t("game.afk", { time: formatDuration(awayMs, locale) })}`
             : ""}
         </div>
+        {detail ? <div className="row__detail">{detail}</div> : null}
         {concealed ? (
           <div className="row__reveal">
             <span>{t("game.explicitHidden")}</span>

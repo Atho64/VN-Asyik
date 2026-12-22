@@ -1049,6 +1049,9 @@ export const importSummarySchema = z.object({
   reading_entries: z.number().optional(),
   global_notes: z.number().optional(),
   reading_goals: z.number().optional(),
+  achievement_unlocks: z.number().optional(),
+  collections: z.number().optional(),
+  collection_items: z.number().optional(),
   games: z.number(),
   chapters: z.number(),
   sessions: z.number(),
@@ -1062,6 +1065,8 @@ export const dataImportPreviewSchema = z.object({
   readingEntries: z.number().int().nonnegative().optional(),
   globalNotes: z.number().int().nonnegative().optional(),
   readingGoals: z.number().int().nonnegative().optional(),
+  collections: z.number().int().nonnegative().optional(),
+  collectionItems: z.number().int().nonnegative().optional(),
   id: z.string(),
   kind: z.enum(["library", "backup", "transfer"]),
   createdAtMs: z.number(),
@@ -1095,6 +1100,8 @@ export const forYouProfileSchema = z.object({
   staff: z.array(forYouSignalSchema),
   voices: z.array(forYouSignalSchema),
   topGames: z.array(z.string()),
+  /** Local tag catalogue from cached VNDB details, for the tag search filter. */
+  availableTags: z.array(forYouSignalSchema).default([]),
 });
 export type ForYouProfile = z.infer<typeof forYouProfileSchema>;
 
@@ -1146,6 +1153,8 @@ export interface ForYouRequest {
   releasedAfter?: string;
   language?: string;
   sort?: ForYouSort;
+  /** Optional VNDB tag id narrowing every result to VNs carrying that tag. */
+  tagId?: string;
   page?: number;
 }
 
@@ -1802,6 +1811,24 @@ export type ProviderTestResult = z.infer<typeof providerTestResultSchema>;
 export const providerModelListSchema = z.array(z.string());
 export type ProviderModelList = z.infer<typeof providerModelListSchema>;
 
+export const screenTranslateGlossaryEntrySchema = z.object({
+  source: z.string(),
+  target: z.string(),
+  reading: z.string().default(""),
+});
+export type ScreenTranslateGlossaryEntry = z.infer<
+  typeof screenTranslateGlossaryEntrySchema
+>;
+
+export const screenTranslateGlossaryImportSchema = z.object({
+  entries: screenTranslateGlossaryEntrySchema.array(),
+  added: z.number(),
+  skipped: z.number(),
+});
+export type ScreenTranslateGlossaryImport = z.infer<
+  typeof screenTranslateGlossaryImportSchema
+>;
+
 export const screenTranslateNoticeSchema = z.object({
   kind: z.string(),
   code: z.string(),
@@ -1816,3 +1843,69 @@ export interface HitRegion {
   width: number;
   height: number;
 }
+
+/** Reading goal kind. Shared by the goals screen and the Home summary. */
+export const goalKindSchema = z.enum(["playtime_minutes", "vns_completed", "manual"]);
+export type GoalKind = z.infer<typeof goalKindSchema>;
+
+/** Reading goal period. */
+export const goalPeriodSchema = z.enum(["daily", "weekly", "monthly", "yearly", "all_time"]);
+export type GoalPeriod = z.infer<typeof goalPeriodSchema>;
+
+export const readingGoalSchema = z.object({
+  meta: z.object({
+    id: z.string(),
+    updated_at: z.number(),
+    device_id_device: z.string(),
+    deleted: z.boolean(),
+  }),
+  title: z.string(),
+  kind: goalKindSchema,
+  period: goalPeriodSchema,
+  target_value: z.number(),
+  manual_progress: z.number().default(0),
+  unit: z.string().nullable().default(null),
+  pinned: z.boolean().default(false),
+  created_at: z.number(),
+});
+export type ReadingGoal = z.infer<typeof readingGoalSchema>;
+
+export const readingGoalViewSchema = z.object({
+  goal: readingGoalSchema,
+  currentValue: z.number(),
+});
+export type ReadingGoalView = z.infer<typeof readingGoalViewSchema>;
+
+/** One recently played game with its latest counted session. */
+export const homeContinueItemSchema = z.object({
+  card: gameCardSchema,
+  /** Start of the latest counted session, UTC ms. */
+  lastPlayedAt: z.number(),
+  /** Counted time of that session, ms. */
+  lastSessionMs: z.number(),
+});
+export type HomeContinueItem = z.infer<typeof homeContinueItemSchema>;
+
+export const homeStatsSchema = z.object({
+  totalMs: z.number(),
+  weekMs: z.number(),
+  currentStreakDays: z.number(),
+  statuses: statusBreakdownSchema,
+});
+export type HomeStats = z.infer<typeof homeStatsSchema>;
+
+export const recentAchievementSchema = z.object({
+  slug: z.string(),
+  unlockedAt: z.number(),
+});
+export type RecentAchievement = z.infer<typeof recentAchievementSchema>;
+
+/** Everything the Home screen renders in one bounded call. */
+export const homeSummarySchema = z.object({
+  continueReading: homeContinueItemSchema.array(),
+  todayGoals: readingGoalViewSchema.array(),
+  stats: homeStatsSchema,
+  recentAchievements: recentAchievementSchema.array(),
+  nextUp: gameCardSchema.array(),
+});
+export type HomeSummary = z.infer<typeof homeSummarySchema>;

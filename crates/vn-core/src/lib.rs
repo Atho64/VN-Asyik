@@ -9,6 +9,7 @@ pub mod adapter;
 pub mod afk;
 pub mod chapter;
 pub mod clock;
+pub mod collections;
 pub mod emulator;
 pub mod for_you;
 pub mod goals;

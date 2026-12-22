@@ -428,6 +428,60 @@ fn seed_game(game: &ProfiledGame, tallies: &mut SeedTallies) -> Option<SeedGame>
     })
 }
 
+/// Maximum number of locally known tags offered for the tag search filter.
+pub const MAX_AVAILABLE_TAGS: usize = 500;
+
+/// Every non-spoiler tag carried by the library's cached VNDB details.
+///
+/// Used by the Discover tag search: deterministic, offline, and counted per
+/// distinct work (duplicate entries for one work collapse like taste seeds).
+/// Sorted by how many library games carry the tag, then by name.
+#[must_use]
+pub fn available_tags(games: &[ProfiledGame]) -> Vec<SeedSignal> {
+    let mut seen_works = std::collections::HashSet::new();
+    let mut entries: Tally = Vec::new();
+    for game in games {
+        if let Some(work) = &game.work_id
+            && !seen_works.insert(work.clone())
+        {
+            continue;
+        }
+        let mut seen_here: Vec<&str> = Vec::new();
+        for tag in &game.tags {
+            if tag.spoiler != 0 || tag.name.trim().is_empty() {
+                continue;
+            }
+            let Some(id) = tag.id.as_deref() else {
+                continue;
+            };
+            if seen_here.contains(&id) {
+                continue;
+            }
+            seen_here.push(id);
+            tally(&mut entries, id, &tag.name, 0.0, &game.title);
+        }
+    }
+    let mut signals: Vec<SeedSignal> = entries
+        .into_iter()
+        .map(|(id, name, weight, count, examples)| SeedSignal {
+            id,
+            name,
+            weight,
+            count,
+            examples,
+            vn_count: None,
+        })
+        .collect();
+    signals.sort_by(|a, b| {
+        b.count
+            .cmp(&a.count)
+            .then_with(|| a.name.cmp(&b.name))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    signals.truncate(MAX_AVAILABLE_TAGS);
+    signals
+}
+
 /// Inverse-document-frequency tag discount: `ln(total / carried)`.
 /// (e.g. Cherry Blossom 85 -> 6.7, Nakige 410 -> 5.1, Romance 20,367 -> 1.2, ADV 36,329 -> 0.6;
 /// missing count falls back to `UNKNOWN_TAG_COUNT`).
@@ -1441,5 +1495,39 @@ mod tests {
         };
         let ranked = rank_candidates(&seed_set, &[low_rated, high_rated], RankScope::Studios);
         assert_eq!(ranked[0].id, "v999");
+    }
+
+    #[test]
+    fn available_tags_counts_distinct_works_and_excludes_spoilers() {
+        let mut a = game(
+            "1",
+            "First",
+            vec![
+                tag("g1", "Nakige", 1.0),
+                tag("g1", "Nakige", 1.0),
+                spoiler_tag("g9", "Secret"),
+                tag("g2", "Island", 1.0),
+            ],
+        );
+        a.work_id = Some("v1".to_owned());
+        let mut duplicate_work = game("2", "First duplicate", vec![tag("g1", "Nakige", 1.0)]);
+        duplicate_work.work_id = Some("v1".to_owned());
+        let b = game("3", "Second", vec![tag("g1", "Nakige", 1.0)]);
+        let mut missing_id = game("4", "No id", vec![tag("g1", "Nakige", 1.0)]);
+        missing_id.tags[0].id = None;
+
+        let tags = available_tags(&[a, duplicate_work, b, missing_id]);
+        let ids: Vec<&str> = tags.iter().map(|tag| tag.id.as_str()).collect();
+        assert_eq!(ids, vec!["g1", "g2"], "count desc, name asc, spoilers out");
+        assert_eq!(
+            tags[0].count, 2,
+            "duplicate work and duplicate row count once"
+        );
+        assert_eq!(tags[0].name, "Nakige");
+        assert!(tags.iter().all(|tag| tag.id != "g9"));
+        assert_eq!(tags[1].count, 1);
+        // Available tags carry display examples but no seed weight.
+        assert!(tags[0].weight.abs() < f32::EPSILON);
+        assert_eq!(tags[0].examples.len(), 2);
     }
 }

@@ -248,17 +248,21 @@
     gap: var(--space-half);
     min-width: 0;
     min-height: var(--touch-target);
-    padding: var(--space-half);
+    padding: var(--space-half) 0;
     border-radius: var(--radius-m);
     color: var(--text-muted);
     text-decoration: none;
-    font-size: var(--text-nav);
+    /* Scale down slightly on narrow phones so "Perpustakaan" stays on one line. */
+    font-size: clamp(10px, 2.9vw, var(--text-nav));
+    letter-spacing: -0.01em;
     line-height: var(--leading-tight);
   }
 
   .bottomnav__label {
     max-width: 100%;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     text-align: center;
   }
 

@@ -6,6 +6,7 @@ import {
   resolveInitialLibraryBrowse,
   type LibraryBrowse,
 } from "@/lib/library";
+import type { CollectionView } from "@/lib/ipc/collections";
 import type {
   AppearanceView,
   DetailPayload,
@@ -54,6 +55,12 @@ interface AppState {
   libraryError: string | null;
   /** Stored in app state because the screen unmounts on navigation. */
   libraryBrowse: LibraryBrowse;
+  /** Live collections with live member ids; loaded lazily by collection UI. */
+  collections: CollectionView[];
+  collectionsLoaded: boolean;
+  collectionsError: string | null;
+  /** Game id whose "Add to collection" sheet is open, if any. */
+  collectionPickerGameId: string | null;
   /** Stored in app state so Timeline search survives route changes. */
   timelineQuery: string;
   /** Stored in app state so the active Timeline tab survives route changes. */
@@ -75,6 +82,12 @@ interface AppState {
   setLibraryError: (message: string | null) => void;
   /** Merge a change into the library browsing state. */
   updateLibraryBrowse: (patch: Partial<LibraryBrowse>) => void;
+  setCollections: (collections: CollectionView[]) => void;
+  setCollectionsError: (message: string | null) => void;
+  upsertCollection: (view: CollectionView) => void;
+  removeCollection: (id: string) => void;
+  openCollectionPicker: (gameId: string) => void;
+  closeCollectionPicker: () => void;
   setTimelineQuery: (query: string) => void;
   upsertCard: (card: GameCard) => void;
   removeCard: (id: string) => void;
@@ -146,6 +159,10 @@ export const useAppStore = create<AppState>((set) => ({
   libraryLoaded: false,
   libraryError: null,
   libraryBrowse: initialLibraryBrowse,
+  collections: [],
+  collectionsLoaded: false,
+  collectionsError: null,
+  collectionPickerGameId: null,
   timelineQuery: "",
   timelineTab: "journey",
   achievementsBrowse: initialAchievementsBrowse,
@@ -201,6 +218,26 @@ export const useAppStore = create<AppState>((set) => ({
   setLibraryError: (libraryError) => set({ libraryError, libraryLoaded: true }),
   updateLibraryBrowse: (patch) =>
     set((state) => ({ libraryBrowse: { ...state.libraryBrowse, ...patch } })),
+  setCollections: (collections) =>
+    set({ collections, collectionsLoaded: true, collectionsError: null }),
+  setCollectionsError: (collectionsError) =>
+    set({ collectionsError, collectionsLoaded: true }),
+  upsertCollection: (view) =>
+    set((state) => {
+      const index = state.collections.findIndex(
+        (entry) => entry.collection.meta.id === view.collection.meta.id,
+      );
+      if (index === -1) return { collections: [...state.collections, view] };
+      const next = [...state.collections];
+      next[index] = view;
+      return { collections: next };
+    }),
+  removeCollection: (id) =>
+    set((state) => ({
+      collections: state.collections.filter((entry) => entry.collection.meta.id !== id),
+    })),
+  openCollectionPicker: (collectionPickerGameId) => set({ collectionPickerGameId }),
+  closeCollectionPicker: () => set({ collectionPickerGameId: null }),
   setTimelineQuery: (timelineQuery) => set({ timelineQuery }),
   setTimelineTab: (timelineTab) => set({ timelineTab }),
   updateAchievementsBrowse: (patch) =>

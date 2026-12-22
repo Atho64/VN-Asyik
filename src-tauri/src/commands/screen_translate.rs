@@ -3,7 +3,10 @@
 
 use serde::Serialize;
 use tauri::{AppHandle, State};
-use vn_core::screen_translate::CropRect;
+use vn_core::screen_translate::{
+    CropRect, GlossaryEntry, GlossaryError, VndbCharacterName, glossary_from_vndb_cast,
+    merge_glossary_entries, validate_glossary,
+};
 
 use super::{CommandError, CommandResult};
 use crate::db::queries;
@@ -16,6 +19,24 @@ use crate::state::AppState;
 #[serde(rename_all = "camelCase")]
 pub struct ProviderTestResult {
     pub latency_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GlossaryImportResult {
+    pub entries: Vec<GlossaryEntry>,
+    pub added: usize,
+    pub skipped: usize,
+}
+
+fn glossary_error(err: GlossaryError) -> CommandError {
+    let code = match err {
+        GlossaryError::TooManyEntries => "screen_translate_glossary_limit",
+        GlossaryError::EmptyField | GlossaryError::InvalidText => {
+            "screen_translate_glossary_invalid"
+        }
+    };
+    CommandError::new(code, err.to_string())
 }
 
 fn validate_game_id(game_id: &str) -> CommandResult<String> {
@@ -410,4 +431,126 @@ pub async fn screen_translate_android_stop(
     state.screen_translate().clear_session();
     state.screen_translate().emit_snapshot(&app).await;
     Ok(state.screen_translate().snapshot(&state).await)
+}
+
+/// Load the per-game character name glossary.
+#[tauri::command]
+pub async fn screen_translate_get_glossary(
+    state: State<'_, AppState>,
+    game_id: String,
+) -> CommandResult<Vec<GlossaryEntry>> {
+    let game_id = validate_game_id(&game_id)?;
+    let entries =
+        queries::screen_translate::load_screen_translate_glossary(state.db().pool(), &game_id)
+            .await?;
+    Ok(entries)
+}
+
+/// Validate and save the per-game character name glossary.
+#[tauri::command]
+pub async fn screen_translate_save_glossary(
+    state: State<'_, AppState>,
+    game_id: String,
+    entries: Vec<GlossaryEntry>,
+) -> CommandResult<Vec<GlossaryEntry>> {
+    let game_id = validate_game_id(&game_id)?;
+    let validated = validate_glossary(entries).map_err(glossary_error)?;
+    queries::screen_translate::save_screen_translate_glossary(
+        state.db().pool(),
+        &game_id,
+        &validated,
+    )
+    .await?;
+    Ok(validated)
+}
+
+/// Import character names for a VNDB-linked game from cached cast metadata,
+/// fetching the cast from VNDB only when not yet cached locally.
+#[tauri::command]
+pub async fn screen_translate_import_vndb_glossary(
+    state: State<'_, AppState>,
+    game_id: String,
+) -> CommandResult<GlossaryImportResult> {
+    let game_id = validate_game_id(&game_id)?;
+    let pool = state.db().pool();
+
+    let vndb_id: Option<String> = sqlx::query_scalar::<_, Option<String>>(
+        "SELECT vndb_id FROM games WHERE id = ? AND deleted = 0",
+    )
+    .bind(&game_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|err| CommandError::new("db", err.to_string()))?
+    .flatten()
+    .map(|id| id.trim().to_owned())
+    .filter(|id| !id.is_empty());
+
+    let Some(vn_id) = vndb_id else {
+        return Err(CommandError::new(
+            "screen_translate_glossary_no_vndb",
+            "Link this game to VNDB first to import character names.",
+        ));
+    };
+
+    let cached_json: Option<String> = sqlx::query_scalar::<_, Option<String>>(
+        "SELECT characters_json FROM vndb_details WHERE vn_id = ?",
+    )
+    .bind(&vn_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|err| CommandError::new("db", err.to_string()))?
+    .flatten();
+
+    let mut cast: Vec<crate::vndb::dto::Character> = cached_json
+        .as_deref()
+        .and_then(|json| serde_json::from_str(json).ok())
+        .unwrap_or_default();
+
+    if cast.is_empty() {
+        cast = state.vndb().get_vn_cast(&vn_id, &[]).await.map_err(|err| {
+            CommandError::new("screen_translate_glossary_vndb_failed", err.to_string())
+        })?;
+        if !cast.is_empty()
+            && let Ok(serialized) = serde_json::to_string(&cast)
+        {
+            let _ = sqlx::query("UPDATE vndb_details SET characters_json = ? WHERE vn_id = ?")
+                .bind(serialized)
+                .bind(&vn_id)
+                .execute(pool)
+                .await;
+        }
+    }
+
+    let names: Vec<VndbCharacterName> = cast
+        .into_iter()
+        .filter_map(|character| {
+            let original = character.original?.trim().to_owned();
+            let name = character.name?.trim().to_owned();
+            if original.is_empty() || name.is_empty() {
+                return None;
+            }
+            Some(VndbCharacterName {
+                original,
+                name,
+                spoiler: character.spoiler,
+            })
+        })
+        .collect();
+
+    let existing =
+        queries::screen_translate::load_screen_translate_glossary(pool, &game_id).await?;
+    let imported = glossary_from_vndb_cast(&names, false);
+    let (merged, added, skipped) = merge_glossary_entries(&existing, &imported);
+    let validated = validate_glossary(merged).map_err(glossary_error)?;
+
+    if added > 0 {
+        queries::screen_translate::save_screen_translate_glossary(pool, &game_id, &validated)
+            .await?;
+    }
+
+    Ok(GlossaryImportResult {
+        entries: validated,
+        added,
+        skipped,
+    })
 }

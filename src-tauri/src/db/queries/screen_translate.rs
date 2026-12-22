@@ -1,7 +1,7 @@
 //! Device-local settings and per-game crop overrides for Terjemah Layar.
 
 use sqlx::SqlitePool;
-use vn_core::screen_translate::CropRect;
+use vn_core::screen_translate::{CropRect, GlossaryEntry};
 
 use crate::db::DbError;
 use crate::db::queries::set_pref;
@@ -9,6 +9,7 @@ use crate::screen_translate::Settings;
 
 const SETTINGS_KEY: &str = "screen_translate_settings";
 const CROP_PREFIX: &str = "screen_translate_crop:";
+const GLOSSARY_PREFIX: &str = "screen_translate_glossary:";
 
 /// Load the saved Terjemah Layar settings, falling back to defaults for a
 /// missing or unreadable row.
@@ -81,6 +82,45 @@ pub async fn clear_screen_translate_crop(pool: &SqlitePool, game_id: &str) -> Re
         .execute(pool)
         .await?;
     Ok(())
+}
+
+/// Read the saved per-game name glossary, defaulting to empty if unset or corrupt.
+///
+/// # Errors
+/// Returns database failures.
+pub async fn load_screen_translate_glossary(
+    pool: &SqlitePool,
+    game_id: &str,
+) -> Result<Vec<GlossaryEntry>, DbError> {
+    let key = format!("{GLOSSARY_PREFIX}{game_id}");
+    let row: Option<(String,)> = sqlx::query_as("SELECT value FROM local_prefs WHERE key = ?")
+        .bind(&key)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row
+        .and_then(|(json,)| serde_json::from_str::<Vec<GlossaryEntry>>(&json).ok())
+        .unwrap_or_default())
+}
+
+/// Save a per-game name glossary in `local_prefs`, clearing the row when empty.
+///
+/// # Errors
+/// Returns database or serialization failures.
+pub async fn save_screen_translate_glossary(
+    pool: &SqlitePool,
+    game_id: &str,
+    entries: &[GlossaryEntry],
+) -> Result<(), DbError> {
+    let key = format!("{GLOSSARY_PREFIX}{game_id}");
+    if entries.is_empty() {
+        sqlx::query("DELETE FROM local_prefs WHERE key = ?")
+            .bind(&key)
+            .execute(pool)
+            .await?;
+        return Ok(());
+    }
+    let json = serde_json::to_string(entries).map_err(|err| DbError::Corrupt(err.to_string()))?;
+    set_pref(pool, &key, &json).await
 }
 
 #[cfg(test)]
@@ -176,6 +216,53 @@ mod tests {
                 .await
                 .unwrap()
                 .is_none()
+        );
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn glossaries_are_per_game_and_clear_when_empty() {
+        let dir = std::env::temp_dir().join(format!(
+            "vn-asyik-screen-translate-glossary-{}",
+            uuid::Uuid::new_v4()
+        ));
+        let db = Db::open(&dir.join("test.sqlite")).await.expect("open");
+        let pool = db.pool();
+        assert!(
+            load_screen_translate_glossary(pool, "g1")
+                .await
+                .unwrap()
+                .is_empty()
+        );
+
+        let entries = vec![GlossaryEntry {
+            source: "神戸小鳥".into(),
+            target: "Kanbe Kotori".into(),
+            reading: "かんべことり".into(),
+        }];
+        save_screen_translate_glossary(pool, "g1", &entries)
+            .await
+            .unwrap();
+        assert_eq!(
+            load_screen_translate_glossary(pool, "g1").await.unwrap(),
+            entries
+        );
+        assert!(
+            load_screen_translate_glossary(pool, "g2")
+                .await
+                .unwrap()
+                .is_empty()
+        );
+
+        save_screen_translate_glossary(pool, "g1", &[])
+            .await
+            .unwrap();
+        assert!(
+            load_screen_translate_glossary(pool, "g1")
+                .await
+                .unwrap()
+                .is_empty()
         );
         drop(db);
         let _ = std::fs::remove_dir_all(&dir);

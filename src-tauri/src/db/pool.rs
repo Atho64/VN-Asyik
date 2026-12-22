@@ -126,6 +126,8 @@ mod tests {
             "achievement_unlocks",
             "adapter_profiles",
             "chapters",
+            "collection_items",
+            "collections",
             "endings",
             "games",
             "image_cache",
@@ -153,6 +155,59 @@ mod tests {
             applied.0,
             i64::from(vn_core::migration::SCHEMA_VERSION),
             "applied migration count must match the declared schema version"
+        );
+    }
+
+    #[tokio::test]
+    async fn collections_migration_enforces_one_live_pair_and_keeps_tombstones() {
+        let db = Db::open_memory().await.expect("open");
+        let pool = db.pool();
+        sqlx::query(
+            "INSERT INTO games (id, title, status, updated_at, device_id) \
+             VALUES ('g1','A','playing',1,'dev')",
+        )
+        .execute(pool)
+        .await
+        .expect("game");
+        sqlx::query(
+            "INSERT INTO collections (id, name, created_at, updated_at, device_id) \
+             VALUES ('c1','Favorites',1,1,'dev')",
+        )
+        .execute(pool)
+        .await
+        .expect("collection");
+
+        let insert_item = |id: &'static str, deleted: i64| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query(
+                    "INSERT INTO collection_items \
+                     (id, collection_id, game_id, created_at, updated_at, device_id, deleted) \
+                     VALUES (?, 'c1', 'g1', 1, 1, 'dev', ?)",
+                )
+                .bind(id)
+                .bind(deleted)
+                .execute(&pool)
+                .await
+            }
+        };
+        insert_item("i1", 0).await.expect("first live membership");
+        assert!(
+            insert_item("i2", 0).await.is_err(),
+            "a second live membership for the same pair must be rejected"
+        );
+        insert_item("i2", 1)
+            .await
+            .expect("a tombstoned duplicate is allowed beside a live row");
+
+        let violations: Vec<(String, String, String, i64)> =
+            sqlx::query_as("PRAGMA foreign_key_check")
+                .fetch_all(pool)
+                .await
+                .expect("fk check");
+        assert!(
+            violations.is_empty(),
+            "foreign keys stay clean: {violations:?}"
         );
     }
 

@@ -3,9 +3,11 @@
 pub mod achievements;
 pub mod appearance;
 pub mod backup;
+pub mod collections;
 pub mod data;
 pub mod for_you;
 pub mod goals;
+pub mod home;
 pub mod journey;
 pub mod launch;
 pub mod library;

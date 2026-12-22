@@ -180,9 +180,12 @@ class ScreenTranslatePlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun consumeTrigger(invoke: Invoke) {
-        val triggered = ScreenTranslateService.consumeTrigger()
+        val trigger = ScreenTranslateService.consumeTrigger()
         val cropUpdate = ScreenTranslateService.consumePendingCrop()
-        val reply = JSObject().put("triggered", triggered)
+        val autoModeUpdate = ScreenTranslateService.consumePendingAutoMode()
+        val reply = JSObject()
+            .put("triggered", trigger != TRIGGER_NONE)
+            .put("auto", trigger == TRIGGER_AUTO)
         if (cropUpdate != null) {
             val crop = JSObject()
                 .put("left", cropUpdate.crop.left.toDouble())
@@ -197,6 +200,11 @@ class ScreenTranslatePlugin(private val activity: Activity) : Plugin(activity) {
             )
         } else {
             reply.put("cropUpdate", JSONObject.NULL)
+        }
+        if (autoModeUpdate != null) {
+            reply.put("autoModeUpdate", autoModeUpdate)
+        } else {
+            reply.put("autoModeUpdate", JSONObject.NULL)
         }
         invoke.resolve(reply)
     }

@@ -435,11 +435,38 @@ impl LocalDictionary {
     /// Segment OCR text offline without an AI provider.
     #[must_use]
     pub fn analyze_offline(&self, source_text: &str) -> Vec<AnalysisWord> {
+        self.analyze_offline_with_glossary(source_text, &[])
+    }
+
+    /// Segment OCR text offline while giving per-game glossary names priority
+    /// over general dictionary splits.
+    #[must_use]
+    pub fn analyze_offline_with_glossary(
+        &self,
+        source_text: &str,
+        glossary: &[vn_core::screen_translate::GlossaryEntry],
+    ) -> Vec<AnalysisWord> {
         let compact: String = source_text
             .chars()
             .filter(|&c| c != '\n' && c != '\r')
             .collect();
+        let glossary_map: HashMap<String, &vn_core::screen_translate::GlossaryEntry> = glossary
+            .iter()
+            .filter_map(|entry| {
+                let key = vn_core::screen_translate::normalize_glossary_key(&entry.source);
+                (!key.is_empty()).then_some((key, entry))
+            })
+            .collect();
         let mut words = segment_offline_line(&compact, |cand| {
+            if !glossary_map.is_empty()
+                && !cand.starts_with(char::is_whitespace)
+                && !cand.ends_with(char::is_whitespace)
+            {
+                let key = vn_core::screen_translate::normalize_glossary_key(cand);
+                if let Some(entry) = glossary_map.get(&key) {
+                    return Some((entry.reading.clone(), entry.target.clone()));
+                }
+            }
             self.jmdict
                 .get(cand)
                 .and_then(|list| list.first())
@@ -556,6 +583,20 @@ mod tests {
         assert!(!words.is_empty());
         assert_eq!(words[0].surface, "分からない");
         assert_eq!(words[0].dictionary, "to understand");
+    }
+
+    #[test]
+    fn offline_analysis_prioritizes_per_game_glossary_names() {
+        let dict = sample_dict();
+        let glossary = vec![vn_core::screen_translate::GlossaryEntry {
+            source: "神戸小鳥".into(),
+            target: "Kanbe Kotori".into(),
+            reading: "かんべことり".into(),
+        }];
+        let words = dict.analyze_offline_with_glossary("神戸小鳥を食べる", &glossary);
+        assert_eq!(words[0].surface, "神戸小鳥");
+        assert_eq!(words[0].reading, "かんべことり");
+        assert_eq!(words[0].meaning, "Kanbe Kotori");
     }
 
     #[test]

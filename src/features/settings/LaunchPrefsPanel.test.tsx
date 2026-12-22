@@ -64,6 +64,7 @@ describe("LaunchPrefsPanel", () => {
         ratedOnly: true,
         view: "list",
         sort: "rating",
+        collectionId: null,
       },
     });
   });

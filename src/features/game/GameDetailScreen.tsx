@@ -14,6 +14,7 @@ import { CastCard } from "@/features/game/CastCard";
 import { VndbFacts } from "@/features/game/VndbFacts";
 import { vndbVnUrl } from "@/features/game/vndbMetadata";
 import { Card, CardHeader } from "@/components/Card";
+import { useCollections } from "@/features/collections/useCollections";
 import { RoutesCard } from "@/features/game/RoutesCard";
 import { WalkthroughCard } from "@/features/game/WalkthroughCard";
 import { ReadingCard } from "@/features/game/ReadingCard";
@@ -95,6 +96,8 @@ export function GameDetailScreen() {
   const pushToast = useAppStore((state) => state.pushToast);
   const upsertCard = useAppStore((state) => state.upsertCard);
   const removeCard = useAppStore((state) => state.removeCard);
+  const openCollectionPicker = useAppStore((state) => state.openCollectionPicker);
+  const { collections } = useCollections();
   const isAndroid = useAppStore((state) => state.platform?.os === "android");
   // Library cards stay preloaded in store so returning here skips a loading skeleton.
   const cachedCard = useAppStore((state) =>
@@ -348,7 +351,7 @@ export function GameDetailScreen() {
         title={t("detail.notFound")}
         body={t("library.emptyBody")}
         action={
-          <Link className="btn btn--secondary" to="/">
+          <Link className="btn btn--secondary" to="/library">
             <Icon name="chevronLeft" />
             {t("detail.back")}
           </Link>
@@ -454,7 +457,7 @@ export function GameDetailScreen() {
   return (
     <>
       <Link
-        to="/"
+        to="/library"
         className="btn btn--ghost"
         style={{ marginBottom: "var(--space-2)", paddingInline: 0 }}
       >
@@ -608,6 +611,21 @@ export function GameDetailScreen() {
                 {t("detail.away")}: {formatDurationLong(awayMs, locale)}
               </span>
             ) : null}
+            <button
+              type="button"
+              className="chip chip--link"
+              onClick={() => openCollectionPicker(game.meta.id)}
+            >
+              <Icon name="library" size={12} />
+              {t("collections.addTo")}
+            </button>
+            {collections
+              .filter((entry) => entry.gameIds.includes(game.meta.id))
+              .map((entry) => (
+                <span key={entry.collection.meta.id} className="chip">
+                  {entry.collection.name}
+                </span>
+              ))}
           </div>
 
           {otherTitles.length > 0 ? (

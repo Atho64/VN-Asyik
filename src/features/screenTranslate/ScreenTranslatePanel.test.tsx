@@ -80,6 +80,7 @@ const snapshot: ScreenTranslateSnapshot = {
 
 vi.mock("@/lib/ipc/client", () => ({
   api: {
+    listGames: vi.fn(),
     screenTranslateSnapshot: vi.fn(),
     screenTranslateSaveSettings: vi.fn(),
     screenTranslateSetEnabled: vi.fn(),
@@ -94,6 +95,9 @@ vi.mock("@/lib/ipc/client", () => ({
     screenTranslateAnkiStatus: vi.fn(),
     screenTranslateAndroidStart: vi.fn(),
     screenTranslateAndroidStop: vi.fn(),
+    screenTranslateGetGlossary: vi.fn(),
+    screenTranslateSaveGlossary: vi.fn(),
+    screenTranslateImportVndbGlossary: vi.fn(),
   },
   IpcError: class IpcError extends Error {
     readonly code: string;
@@ -111,6 +115,16 @@ beforeEach(() => {
 
 async function renderPanel() {
   const client = await import("@/lib/ipc/client");
+  vi.mocked(client.api.listGames).mockResolvedValue([]);
+  vi.mocked(client.api.screenTranslateGetGlossary).mockResolvedValue([]);
+  vi.mocked(client.api.screenTranslateSaveGlossary).mockImplementation(
+    async (_gameId, entries) => entries,
+  );
+  vi.mocked(client.api.screenTranslateImportVndbGlossary).mockResolvedValue({
+    entries: [],
+    added: 0,
+    skipped: 0,
+  });
   vi.mocked(client.api.screenTranslateSnapshot).mockResolvedValue(snapshot);
   vi.mocked(client.api.screenTranslateSaveSettings).mockImplementation(
     async (settings) => ({ ...snapshot, settings }),

@@ -81,6 +81,8 @@ async fn populated() -> (Db, BackupFile) {
         global_notes: Vec::new(),
         reading_goals: Vec::new(),
         achievement_unlocks: Vec::new(),
+        collections: Vec::new(),
+        collection_items: Vec::new(),
         prefs: PrefsSnapshot {
             theme: "light".to_owned(),
             language: "en".to_owned(),

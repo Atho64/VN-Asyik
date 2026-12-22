@@ -80,4 +80,8 @@
     <string name="screen_translate_preview_retry">Capture again</string>
     <string name="screen_translate_preview_failed">Capture failed. Try again.</string>
     <string name="screen_translate_recognized_text">Recognized text</string>
+    <string name="screen_translate_auto_badge">AUTO</string>
+    <string name="screen_translate_auto_toggle_desc">Toggle automatic screen translation</string>
+    <string name="screen_translate_auto_on">Auto translate ON</string>
+    <string name="screen_translate_auto_off">Auto translate OFF</string>
 </resources>

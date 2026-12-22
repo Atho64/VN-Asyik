@@ -34,31 +34,42 @@ fn now() -> CommandResult<Timestamp> {
     Timestamp::now().map_err(Into::into)
 }
 
+/// Playtime totals keyed by game id: `(tracked_ms, afk_ms, unfocused_ms)`.
+pub(crate) type PlaytimeTotalsMap = std::collections::HashMap<EntityId, (i64, i64, i64)>;
+
+/// Index the rows from [`queries::playtime_totals`] by game id.
+pub(crate) fn totals_map(totals: Vec<(EntityId, i64, i64, i64)>) -> PlaytimeTotalsMap {
+    totals
+        .into_iter()
+        .map(|(id, active, afk, unfocused)| (id, (active, afk, unfocused)))
+        .collect()
+}
+
+/// Join one game with its totals, or zeroes when it has no sessions.
+pub(crate) fn card_from_parts(game: Game, totals: Option<(i64, i64, i64)>) -> GameCard {
+    let (tracked_ms, afk_ms, unfocused_ms) = totals.unwrap_or((0, 0, 0));
+    let total_ms = game.total_playtime_ms(tracked_ms);
+    GameCard {
+        game,
+        tracked_ms,
+        afk_ms,
+        unfocused_ms,
+        total_ms,
+    }
+}
+
 /// List every live game with its playtime totals.
 #[tauri::command]
 pub async fn list_games(state: State<'_, AppState>) -> CommandResult<Vec<GameCard>> {
     let pool = state.db().pool();
     let (games, totals) =
         tokio::try_join!(queries::list_games(pool), queries::playtime_totals(pool))?;
-    let totals_by_game: std::collections::HashMap<EntityId, (i64, i64, i64)> = totals
-        .into_iter()
-        .map(|(id, active, afk, unfocused)| (id, (active, afk, unfocused)))
-        .collect();
+    let totals_by_game = totals_map(totals);
     Ok(games
         .into_iter()
         .map(|game| {
-            let (tracked_ms, afk_ms, unfocused_ms) = totals_by_game
-                .get(&game.meta.id)
-                .copied()
-                .unwrap_or((0, 0, 0));
-            let total_ms = game.total_playtime_ms(tracked_ms);
-            GameCard {
-                game,
-                tracked_ms,
-                afk_ms,
-                unfocused_ms,
-                total_ms,
-            }
+            let totals = totals_by_game.get(&game.meta.id).copied();
+            card_from_parts(game, totals)
         })
         .collect())
 }

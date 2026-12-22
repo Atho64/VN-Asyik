@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 use vn_core::clock::Timestamp;
-use vn_core::ids::DeviceId;
+use vn_core::ids::{DeviceId, EntityId};
 use vn_core::migration::{BACKUP_FORMAT, BackupHeader, SCHEMA_VERSION};
 use vn_core::model::{Chapter, Ending, Game, GameStatus, PlaySession, SessionSource};
 use vn_tracker_lib::commands::appearance::Stored;
@@ -59,6 +59,8 @@ fn fixture() -> BackupFile {
         global_notes: vec![],
         reading_goals: vec![],
         achievement_unlocks: vec![],
+        collections: vec![],
+        collection_items: vec![],
         prefs: PrefsSnapshot {
             theme: "light".to_owned(),
             language: "id".to_owned(),
@@ -84,6 +86,8 @@ fn transfer(file: &BackupFile, device: &str) -> SyncPayload {
         global_notes: file.global_notes.clone(),
         reading_goals: file.reading_goals.clone(),
         achievement_unlocks: file.achievement_unlocks.clone(),
+        collections: file.collections.clone(),
+        collection_items: file.collection_items.clone(),
     }
 }
 
@@ -827,4 +831,81 @@ async fn achievement_unlocks_are_counted_and_unknown_or_duplicate_slugs_rejected
         0,
         "nothing may be written on refusal"
     );
+}
+
+#[tokio::test]
+async fn library_export_carries_collections_and_rejects_orphan_memberships() {
+    use vn_core::collections::{Collection, CollectionItem};
+    use vn_core::model::SyncMeta;
+    use vn_tracker_lib::db::collections as db_collections;
+
+    let (db, device) = target().await;
+    let mut file = fixture();
+    let game_id = file.games[0].meta.id;
+    let collection = Collection {
+        meta: SyncMeta::new(&device, Timestamp::from_millis(5_000)),
+        name: "Favorites".to_owned(),
+        description: "Keep close".to_owned(),
+        pinned: true,
+        position: 0,
+        created_at: Timestamp::from_millis(5_000),
+    };
+    let item = CollectionItem {
+        meta: SyncMeta::new(&device, Timestamp::from_millis(5_000)),
+        collection_id: collection.meta.id,
+        game_id,
+        position: 0,
+        created_at: Timestamp::from_millis(5_000),
+    };
+    file.collections = vec![collection.clone()];
+    file.collection_items = vec![item.clone()];
+
+    let store = ImportDraftStore::default();
+    let draft = preview(&store, &db, &device, &file).await;
+    assert_eq!(draft.collections, 1);
+    assert_eq!(draft.collection_items, 1);
+    apply_import(&store, db.pool(), &device, data_dir(), &draft.id)
+        .await
+        .unwrap();
+    let views = db_collections::list(db.pool()).await.unwrap();
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0].collection.name, "Favorites");
+    assert!(views[0].collection.pinned);
+    assert_eq!(views[0].game_ids, vec![game_id.to_string()]);
+
+    // The library export carries both lists and imports cleanly elsewhere.
+    let exported = collect_library_file(db.pool(), &device, data_dir())
+        .await
+        .unwrap();
+    assert_eq!(exported.payload.collections.len(), 1);
+    assert_eq!(exported.payload.collection_items.len(), 1);
+    let (other, other_device) = target().await;
+    let second = preview(&store, &other, &other_device, &exported).await;
+    assert_eq!(second.collections, 1);
+    assert_eq!(second.collection_items, 1);
+    apply_import(&store, other.pool(), &other_device, data_dir(), &second.id)
+        .await
+        .unwrap();
+    assert_eq!(
+        db_collections::list(other.pool()).await.unwrap()[0].game_ids,
+        vec![game_id.to_string()]
+    );
+
+    // A membership naming a collection the file and database do not know is
+    // refused at preview time, before any write.
+    let mut bad = fixture();
+    bad.collections = vec![collection];
+    let mut orphan = item;
+    orphan.collection_id = EntityId::new();
+    bad.collection_items = vec![orphan];
+    let id = store.begin_open().unwrap();
+    let rejected = prepare_import(
+        &store,
+        &id,
+        db.pool(),
+        &device,
+        &serde_json::to_string(&bad).unwrap(),
+    )
+    .await;
+    assert!(rejected.is_err(), "orphan membership must be rejected");
 }

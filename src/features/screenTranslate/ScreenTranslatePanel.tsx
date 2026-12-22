@@ -17,6 +17,7 @@ import type {
 import type { Translator } from "@/i18n";
 import { screenTranslateErrorText } from "./errors";
 import { DEFAULT_CROP } from "./geometry";
+import { NameGlossarySection } from "./NameGlossarySection";
 import { TextAreaCropEditor } from "./TextAreaCropEditor";
 
 const MODEL_TOTAL_BYTES = 45_970_040;
@@ -830,6 +831,8 @@ export function ScreenTranslatePanel() {
               </Button>
             </div>
           </section>
+
+          <NameGlossarySection trackedGameId={snapshot.trackedGameId} />
 
           <section className="settings__group">
             <h2 className="settings__group-title">{t("screenTranslate.modelTitle")}</h2>

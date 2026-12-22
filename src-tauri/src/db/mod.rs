@@ -4,7 +4,9 @@
 //! `SQLite` directly (AGENTS.md §3), so tracking and sync rules cannot be bypassed.
 
 pub mod achievements;
+pub mod collections;
 pub mod goals;
+pub mod home;
 pub mod models;
 pub mod notes;
 pub mod pool;
