@@ -868,34 +868,6 @@ export const id: Messages = {
   "detail.platformNameVita": "PlayStation Vita",
   "detail.platformNameMr": "Mixed reality",
 
-  "catalog.title": "Juga layak dibaca",
-  "catalog.intro":
-    "Diurutkan terhadap 49.953 novel berdeskripsi di VNDB. Sebagian besar belum kamu miliki.",
-  "catalog.owned": "Sudah di perpustakaanmu",
-  "catalog.none": "Tidak ada yang cukup mirip",
-  "catalog.noneBody": "Tidak ada entri katalog yang cukup mirip untuk disarankan.",
-  "catalog.missingBody":
-    "Katalog VNDB belum diunduh, jadi game ini hanya bisa dibandingkan dengan perpustakaanmu sendiri.",
-  "catalog.missingHow":
-    "Ukurannya 198 MB, dibuat dari dump publik VNDB. Letakkan vndb-catalog.sqlite di folder data aplikasi untuk mengaktifkannya.",
-  "similar.title": "Mirip di perpustakaanmu",
-  "similar.intro":
-    "Mengurutkan game milikmu berdasarkan kemiripan isinya. Semuanya berjalan di perangkat ini.",
-  "similar.because": "Berbagi {{tags}}",
-  "similar.noSharedTags": "Mirip dari kata-katanya, tanpa tag yang sama",
-  "similar.placeholder":
-    "Versi ini memakai pembanding sementara yang mengabaikan makna, jadi anggap hasilnya hanya sebagai uji sambungan.",
-  "similar.notIndexed": "Belum dibandingkan",
-  "similar.notIndexedBody":
-    "Game ini belum disiapkan untuk perbandingan. Prosesnya sebentar dan tetap di perangkatmu.",
-  "similar.index": "Siapkan perbandingan",
-  "similar.none": "Tidak ada yang cukup mirip",
-  "similar.noneBody": "Tidak ada game di perpustakaanmu yang cukup mirip untuk disarankan.",
-  "similar.modelTitle": "Model pembanding",
-  "similar.modelMissing":
-    "Model pembanding belum diunduh, jadi belum ada yang bisa dibandingkan. Ukurannya sekitar 330 MB dan berjalan offline.",
-  "similar.modelDownload": "Unduh model",
-  "similar.modelReady": "Model pembanding sudah terpasang.",
   "stats.title": "Statistik",
   "stats.tabs": "Tampilan statistik",
   "stats.tabOverview": "Ringkasan",

@@ -1,7 +1,7 @@
 {
   "dist": {
-    "maxTotalBytes": 2050000,
-    "maxSingleFileBytes": 620000
+    "maxTotalBytes": 1520000,
+    "maxSingleFileBytes": 420000
   },
   "artifacts": {
     "windowsNsisBytes": 16000000,

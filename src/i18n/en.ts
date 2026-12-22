@@ -865,34 +865,6 @@ export const en = {
   "detail.platformNameVita": "PlayStation Vita",
   "detail.platformNameMr": "Mixed reality",
 
-  "catalog.title": "Also worth reading",
-  "catalog.intro":
-    "Ranked against all 49,953 described novels on VNDB. Most you will not own.",
-  "catalog.owned": "In your library",
-  "catalog.none": "Nothing close enough",
-  "catalog.noneBody": "No catalogue entry reads similarly enough to suggest.",
-  "catalog.missingBody":
-    "The VNDB catalogue is not downloaded, so this game can only be compared against your own library.",
-  "catalog.missingHow":
-    "It is a 198 MB file built from the public VNDB dump. Put vndb-catalog.sqlite in the app data folder to enable it.",
-  "similar.title": "Similar in your library",
-  "similar.intro":
-    "Ranks your own games by how alike they read. Everything runs on this device.",
-  "similar.because": "Shares {{tags}}",
-  "similar.noSharedTags": "Close in wording, no tags in common",
-  "similar.placeholder":
-    "This build uses a stand-in comparison that ignores meaning, so treat these results as a wiring test only.",
-  "similar.notIndexed": "Not compared yet",
-  "similar.notIndexedBody":
-    "This game has not been prepared for comparison. Preparing takes a moment and stays on your device.",
-  "similar.index": "Prepare comparisons",
-  "similar.none": "Nothing close enough",
-  "similar.noneBody": "No game in your library reads similarly enough to suggest.",
-  "similar.modelTitle": "Comparison model",
-  "similar.modelMissing":
-    "The comparison model is not downloaded, so nothing can be compared yet. It is about 330 MB and runs offline.",
-  "similar.modelDownload": "Download model",
-  "similar.modelReady": "The comparison model is installed.",
   "stats.title": "Stats",
   "stats.tabs": "Stats views",
   "stats.tabOverview": "Overview",
