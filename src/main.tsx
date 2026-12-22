@@ -5,11 +5,12 @@ import { createBrowserRouter, RouterProvider } from "react-router";
 
 import { AppProvider } from "@/app/AppProvider";
 import { AppShellWithMenu } from "@/app/AppShell";
+import { HomeScreen } from "@/features/home/HomeScreen";
 import { LibraryScreen } from "@/features/library/LibraryScreen";
 import { RouteError } from "@/app/RouteError";
 import "@/styles/index.css";
 
-/** Split non-home routes lazily while keeping `LibraryScreen` eager so first paint has no blank frame. */
+/** Split other routes lazily while keeping Home and Library eager so first paint has no blank frame. */
 const router = createBrowserRouter([
   {
     path: "/screen-translate-overlay",
@@ -30,7 +31,8 @@ const router = createBrowserRouter([
     element: <AppShellWithMenu />,
     errorElement: <RouteError />,
     children: [
-      { index: true, element: <LibraryScreen /> },
+      { index: true, element: <HomeScreen /> },
+      { path: "library", element: <LibraryScreen /> },
       {
         path: "game/:id",
         lazy: async () => {

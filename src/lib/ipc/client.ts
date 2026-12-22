@@ -57,6 +57,7 @@ import {
   launchOutcomeSchema,
   titleConfigSchema,
   statsPayloadSchema,
+  homeSummarySchema,
   patternTestSchema,
   bulkImportSchema,
   refreshAllSchema,
@@ -108,6 +109,7 @@ import {
   type LaunchOutcome,
   type TitleConfig,
   type StatsPayload,
+  type HomeSummary,
   type PatternTest,
   type BulkImportOutcome,
   type MissingEntry,
@@ -170,6 +172,8 @@ import {
   type CaptureStatus,
   screenTranslateSnapshotSchema,
   screenTranslateResultSchema,
+  screenTranslateGlossaryEntrySchema,
+  screenTranslateGlossaryImportSchema,
   capturePreviewSchema,
   providerTestResultSchema,
   providerModelListSchema,
@@ -177,6 +181,8 @@ import {
   type ScreenTranslateSnapshot,
   type ScreenTranslateSettings,
   type ScreenTranslateResult,
+  type ScreenTranslateGlossaryEntry,
+  type ScreenTranslateGlossaryImport,
   type CapturePreview,
   type ProviderTestResult,
   type AnkiStatus,
@@ -317,6 +323,8 @@ export interface Api {
   deleteEnding(endingId: string): Promise<void>;
   addManualSession(input: ManualSessionInput): Promise<PlaySession>;
   statusBreakdown(): Promise<StatusBreakdown>;
+  /** One bounded payload for the Home landing screen. */
+  homeSummary(): Promise<HomeSummary>;
   playtimeTotals(): Promise<[number, number]>;
   playtimeByDay(): Promise<Array<[number, number]>>;
   /** Local-day buckets of finished games, for the heatmap's finished marks. */
@@ -582,6 +590,14 @@ export interface Api {
   screenTranslateSetHitRegions(regions: HitRegion[]): Promise<void>;
   screenTranslateAndroidStart(): Promise<ScreenTranslateSnapshot>;
   screenTranslateAndroidStop(): Promise<ScreenTranslateSnapshot>;
+  screenTranslateGetGlossary(gameId: string): Promise<ScreenTranslateGlossaryEntry[]>;
+  screenTranslateSaveGlossary(
+    gameId: string,
+    entries: ScreenTranslateGlossaryEntry[],
+  ): Promise<ScreenTranslateGlossaryEntry[]>;
+  screenTranslateImportVndbGlossary(
+    gameId: string,
+  ): Promise<ScreenTranslateGlossaryImport>;
 }
 
 /** `void` commands still resolve to `null` over IPC. */
@@ -683,6 +699,7 @@ export const api: Api = {
       },
     }),
   statusBreakdown: () => call("status_breakdown", statusBreakdownSchema),
+  homeSummary: () => call("home_summary", homeSummarySchema),
   /** Moments from earlier years that share today's month and day. */
   onThisDay: () => call("on_this_day", memoryEventSchema.array()),
   /** Write one game's journal as a readable Markdown or HTML document. */
@@ -1005,6 +1022,19 @@ export const api: Api = {
     call("screen_translate_android_start", screenTranslateSnapshotSchema),
   screenTranslateAndroidStop: () =>
     call("screen_translate_android_stop", screenTranslateSnapshotSchema),
+  screenTranslateGetGlossary: (gameId) =>
+    call("screen_translate_get_glossary", screenTranslateGlossaryEntrySchema.array(), {
+      gameId,
+    }),
+  screenTranslateSaveGlossary: (gameId, entries) =>
+    call("screen_translate_save_glossary", screenTranslateGlossaryEntrySchema.array(), {
+      gameId,
+      entries,
+    }),
+  screenTranslateImportVndbGlossary: (gameId) =>
+    call("screen_translate_import_vndb_glossary", screenTranslateGlossaryImportSchema, {
+      gameId,
+    }),
 };
 
 /** True when running inside the Tauri shell. */

@@ -94,6 +94,7 @@ beforeEach(() => {
       ratedOnly: false,
       view: "grid",
       sort: "recent",
+      collectionId: null,
     },
     prefs: {
       theme: "dark",
@@ -262,6 +263,7 @@ describe("UI startup preferences hydration", () => {
       ratedOnly: true,
       view: "list",
       sort: "rating",
+      collectionId: null,
     });
   });
 
@@ -289,6 +291,7 @@ describe("UI startup preferences hydration", () => {
       ratedOnly: false,
       view: "grid",
       sort: "title",
+      collectionId: null,
     });
   });
 });

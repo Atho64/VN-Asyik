@@ -462,6 +462,12 @@ export function DeviceSyncScreen() {
               ))}
             </dl>
             <p className="caption">{t("reading.history")}: {preview.readingEntries ?? 0}</p>
+            {preview.collections !== undefined ? (
+              <p className="caption">
+                {t("data.count.collections")}: {preview.collections} ·{" "}
+                {t("data.count.collectionItems")}: {preview.collectionItems ?? 0}
+              </p>
+            ) : null}
             <p className="data-preview-hint">
               {t(restore ? "data.importBehavior.backup" : "data.importBehavior.transfer")}
             </p>

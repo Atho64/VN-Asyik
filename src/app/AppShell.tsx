@@ -14,6 +14,7 @@ import { ContextMenuProvider } from "@/app/ContextMenuProvider";
 import { NowPlayingBar } from "@/features/tracking/NowPlayingBar";
 import { CommandPalette } from "@/features/palette/CommandPalette";
 import { AddGameSheet } from "@/features/library/AddGameSheet";
+import { AddToCollectionSheet } from "@/features/collections/AddToCollectionSheet";
 import { Button } from "@/components/Button";
 import { Sheet } from "@/components/Sheet";
 import { api } from "@/lib/ipc/client";
@@ -24,12 +25,13 @@ import {
 } from "@/features/achievements/events";
 
 /**
- * Top-level navigation: Library, Stats, Timeline, Discover, Achievements,
+ * Top-level navigation: Home, Library, Stats, Timeline, Discover, Achievements,
  * Presence, and Settings. Tracking, VNDB Sync and Device Data Transfer live
  * inside Settings to keep the main navigation uncluttered.
  */
 const navEntries: NavEntry[] = [
-  { to: "/", labelKey: "nav.library", icon: "library" },
+  { to: "/", labelKey: "nav.home", icon: "home" },
+  { to: "/library", labelKey: "nav.library", icon: "library" },
   { to: "/stats", labelKey: "nav.stats", icon: "stats" },
   { to: "/timeline", labelKey: "nav.timeline", icon: "clock" },
   { to: "/recommend", labelKey: "nav.recommend", icon: "spark" },
@@ -38,7 +40,7 @@ const navEntries: NavEntry[] = [
   { to: "/settings", labelKey: "nav.settings", icon: "settings" },
 ];
 
-const mobilePaths = new Set(["/", "/stats", "/settings"]);
+const mobilePaths = new Set(["/", "/library", "/stats", "/settings"]);
 const mobileEntries = navEntries.filter((entry) => mobilePaths.has(entry.to));
 const moreEntries = navEntries.filter((entry) => !mobilePaths.has(entry.to));
 
@@ -113,8 +115,8 @@ export function AppShell() {
     // The library restores its own scroll position when returning from a
     // VN page; scrolling to top here would stomp that (parent effects run
     // after child effects).
-    if (pathname !== "/") mainRef.current?.scrollTo?.({ top: 0 });
-    if (pathname !== "/" && !pathname.startsWith("/game/")) {
+    if (pathname !== "/library") mainRef.current?.scrollTo?.({ top: 0 });
+    if (pathname !== "/library" && !pathname.startsWith("/game/")) {
       // Clearing the tint, not the accent: `removeProperty` also deleted the
       // reader's own accent, which then stayed gone until the next restart.
       updateAppearance({ tint: null });
@@ -260,6 +262,7 @@ export function AppShell() {
 
       {paletteOpen ? <CommandPalette onAddGame={() => setAddOpen(true)} /> : null}
       {addOpen ? <AddGameSheet open onClose={() => setAddOpen(false)} /> : null}
+      <AddToCollectionSheet />
       <Toasts />
     </div>
   );

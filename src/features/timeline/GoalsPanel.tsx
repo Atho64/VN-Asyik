@@ -87,7 +87,8 @@ function kindLabelKey(kind: GoalKind) {
   }
 }
 
-function formatGoalAmount(
+/** Format a goal's value in its own unit; shared with the Home goal card. */
+export function formatGoalAmount(
   kind: GoalKind,
   value: number,
   unit: string | null,

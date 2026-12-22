@@ -29,6 +29,8 @@ export const emptyFilter: LibraryFilter = {
 export interface LibraryBrowse extends LibraryFilter {
   view: LibraryView;
   sort: SortKey;
+  /** Selected collection filter; session-only, never persisted across launches. */
+  collectionId: string | null;
 }
 
 /** The library as it opens: no filter, grid, newest first. */
@@ -38,6 +40,7 @@ export const initialLibraryBrowse: LibraryBrowse = {
   ratedOnly: false,
   view: "grid",
   sort: "recent",
+  collectionId: null,
 };
 
 export const statusOrder: GameStatus[] = [
@@ -319,6 +322,7 @@ export function resolveInitialLibraryBrowse(uiPrefs: {
       ratedOnly: uiPrefs.library_saved_browse.rated_only,
       view: uiPrefs.library_saved_browse.view,
       sort: uiPrefs.library_saved_browse.sort,
+      collectionId: null,
     };
   }
   return {

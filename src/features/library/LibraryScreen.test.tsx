@@ -6,6 +6,7 @@ import { LibraryScreen } from "./LibraryScreen";
 import { useAppStore } from "@/app/store";
 import { createTranslator } from "@/i18n";
 import { initialLibraryBrowse } from "@/lib/library";
+import type { CollectionView } from "@/lib/ipc/collections";
 import type { GameCard, GameStatus } from "@/lib/ipc/types";
 
 // The collection itself is covered by VirtualLibrary.test.tsx. Here it is a plain
@@ -83,12 +84,31 @@ function titles(): string[] {
   );
 }
 
+function collectionView(id: string, name: string, gameIds: string[]): CollectionView {
+  return {
+    collection: {
+      meta: { id, updated_at: 1, device_id_device: "test", deleted: false },
+      name,
+      description: "",
+      pinned: false,
+      position: 0,
+      created_at: 1,
+    },
+    itemCount: gameIds.length,
+    gameIds,
+  };
+}
+
 beforeEach(() => {
   useAppStore.setState({
     cards,
     libraryLoaded: true,
     libraryError: null,
     libraryBrowse: initialLibraryBrowse,
+    collections: [],
+    collectionsLoaded: true,
+    collectionsError: null,
+    collectionPickerGameId: null,
   });
 });
 
@@ -146,5 +166,29 @@ describe("LibraryScreen browsing state", () => {
     );
     expect(screen.getByTestId("collection")).toHaveAttribute("data-view", "shelf");
     expect(titles()).toHaveLength(3);
+  });
+
+  it("filters by a collection chip in its manual order and returns to All", () => {
+    useAppStore.setState({
+      collections: [collectionView("c1", "Favorites", ["g2", "g1"])],
+    });
+    renderScreen();
+    const group = screen.getByRole("group", { name: "Collections" });
+    expect(group).toHaveClass("library__collections");
+
+    fireEvent.click(screen.getByRole("button", { name: /Favorites/ }));
+    expect(titles()).toEqual(["Steins;Gate", "Fate/stay night"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
+    expect(titles()).toHaveLength(3);
+  });
+
+  it("shows the collection empty state when the selected collection has no games", () => {
+    useAppStore.setState({
+      collections: [collectionView("c1", "Empty shelf", [])],
+      libraryBrowse: { ...initialLibraryBrowse, collectionId: "c1" },
+    });
+    renderScreen();
+    expect(screen.getByText("This collection is empty")).toBeInTheDocument();
   });
 });

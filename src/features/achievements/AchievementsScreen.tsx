@@ -162,7 +162,7 @@ export function AchievementsScreen() {
           title={t("achievements.emptyTitle")}
           body={t("achievements.emptyBody")}
           action={
-            <Link className="btn btn--secondary" to="/">
+            <Link className="btn btn--secondary" to="/library">
               {t("achievements.emptyAction")}
             </Link>
           }

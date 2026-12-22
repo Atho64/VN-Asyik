@@ -137,6 +137,8 @@ vi.mock("@tauri-apps/api/core", () => ({
         };
       case "game_routes":
         return [];
+      case "collections_list":
+        return [];
       case "tracking_manual_status":
         return {
           active: false,
@@ -304,7 +306,8 @@ describe("GameDetailScreen perf baseline", () => {
     const revisitTotal = invokeCalls.length;
     revisit.unmount();
 
-    expect(initialTotal).toBeLessThanOrEqual(12);
+    // 13 includes the lazy collections_list call for the collection chips.
+    expect(initialTotal).toBeLessThanOrEqual(13);
     expect(rendersFor5Chars).toBeLessThanOrEqual(10);
     expect(revisitTotal).toBeLessThanOrEqual(9);
     expect(revisitArtCalls).toBe(0);

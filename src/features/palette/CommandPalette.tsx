@@ -36,10 +36,18 @@ export function CommandPalette({ onAddGame }: { onAddGame: () => void }) {
   const actions = useMemo<PaletteAction[]>(() => {
     const entries: PaletteAction[] = [
       {
+        id: "nav-home",
+        label: t("palette.goHome"),
+        run: () => {
+          void navigate("/");
+          close();
+        },
+      },
+      {
         id: "nav-library",
         label: t("palette.goLibrary"),
         run: () => {
-          void navigate("/");
+          void navigate("/library");
           close();
         },
       },

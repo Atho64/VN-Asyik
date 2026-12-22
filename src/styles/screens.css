@@ -403,6 +403,16 @@
   white-space: nowrap;
 }
 
+/* Optional extra line for compact Home rows (last played / last session). */
+.row__detail {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
 /* shelf */
 
 .shelf {

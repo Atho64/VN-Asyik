@@ -7,6 +7,9 @@ import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
+import { CollectionsSheet } from "@/features/collections/CollectionsSheet";
+import { ReorderCollectionSheet } from "@/features/collections/ReorderCollectionSheet";
+import { useCollections } from "@/features/collections/useCollections";
 import { UpdateBanner } from "@/features/update/UpdatePanel";
 import { api } from "@/lib/ipc/client";
 import { filterCards, sortCards, statusOrder, type SortKey } from "@/lib/library";
@@ -25,25 +28,41 @@ export function LibraryScreen() {
   const setLibraryError = useAppStore((state) => state.setLibraryError);
 
   // Persisted in app store because the router unmounts this screen on navigation.
-  const { query, statuses, ratedOnly, view, sort } = useAppStore(
+  const { query, statuses, ratedOnly, view, sort, collectionId } = useAppStore(
     (state) => state.libraryBrowse,
   );
   const updateLibraryBrowse = useAppStore((state) => state.updateLibraryBrowse);
   const [addOpen, setAddOpen] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
+  const [orderOpen, setOrderOpen] = useState(false);
+  const { collections, loaded: collectionsLoaded } = useCollections();
+  const activeCollection =
+    collectionId === null
+      ? null
+      : (collections.find((entry) => entry.collection.meta.id === collectionId) ?? null);
   // Reset scrolling for browse changes, not status-array reference churn.
-  const collectionKey = `${view}|${query}|${statuses.join(",")}|${ratedOnly ? 1 : 0}|${sort}`;
+  const collectionKey = `${view}|${query}|${statuses.join(",")}|${ratedOnly ? 1 : 0}|${sort}|${activeCollection?.collection.meta.id ?? ""}`;
 
   // Reuse `lib/library` normalization so card ordering matches tested sort/filter behavior.
-  const filtered = useMemo(
-    () =>
+  const filtered = useMemo(() => {
+    const base = filterCards(cards, { query, statuses, ratedOnly });
+    if (!activeCollection) {
       // Title reads A→Z; the numeric keys read highest-first.
-      sortCards(
-        filterCards(cards, { query, statuses, ratedOnly }),
-        sort,
-        sort !== "title",
-      ),
-    [cards, query, statuses, ratedOnly, sort],
-  );
+      return sortCards(base, sort, sort !== "title");
+    }
+    const memberIds = new Set(activeCollection.gameIds);
+    const members = base.filter((card) => memberIds.has(card.game.meta.id));
+    if (sort === "recent") {
+      // Default order inside a collection is the user's manual order.
+      const order = new Map(activeCollection.gameIds.map((id, index) => [id, index]));
+      return [...members].sort(
+        (a, b) =>
+          (order.get(a.game.meta.id) ?? Number.MAX_SAFE_INTEGER) -
+          (order.get(b.game.meta.id) ?? Number.MAX_SAFE_INTEGER),
+      );
+    }
+    return sortCards(members, sort, sort !== "title");
+  }, [cards, query, statuses, ratedOnly, sort, activeCollection]);
 
   const toggleStatus = (status: GameStatus): void => {
     updateLibraryBrowse({
@@ -54,7 +73,7 @@ export function LibraryScreen() {
   };
 
   const clearFilters = (): void =>
-    updateLibraryBrowse({ query: "", statuses: [], ratedOnly: false });
+    updateLibraryBrowse({ query: "", statuses: [], ratedOnly: false, collectionId: null });
 
   const reload = async (): Promise<void> => {
     try {
@@ -111,7 +130,8 @@ export function LibraryScreen() {
     );
   }
 
-  const filtersActive = query.trim() !== "" || statuses.length > 0 || ratedOnly;
+  const filtersActive =
+    query.trim() !== "" || statuses.length > 0 || ratedOnly || activeCollection !== null;
 
   return (
     <>
@@ -188,6 +208,39 @@ export function LibraryScreen() {
         </Button>
       </div>
 
+      <div className="library__collections" role="group" aria-label={t("collections.title")}>
+        <Chip
+          selected={activeCollection === null}
+          onClick={() => updateLibraryBrowse({ collectionId: null })}
+        >
+          {t("collections.all")}
+        </Chip>
+        {collections.map((entry) => {
+          const id = entry.collection.meta.id;
+          return (
+            <Chip
+              key={id}
+              selected={activeCollection?.collection.meta.id === id}
+              onClick={() => updateLibraryBrowse({ collectionId: id })}
+            >
+              {entry.collection.name}
+              <span className="library__collection-count tnum">{entry.itemCount}</span>
+            </Chip>
+          );
+        })}
+        <Button variant="ghost" onClick={() => setManageOpen(true)}>
+          {t("collections.manage")}
+        </Button>
+        {activeCollection && activeCollection.itemCount > 1 ? (
+          <Button variant="ghost" onClick={() => setOrderOpen(true)}>
+            {t("collections.reorder")}
+          </Button>
+        ) : null}
+        {!collectionsLoaded ? (
+          <span className="caption">{t("common.loading")}</span>
+        ) : null}
+      </div>
+
       <div className="library__filters">
         {statusOrder.map((status) => (
           <Chip
@@ -210,15 +263,33 @@ export function LibraryScreen() {
       </div>
 
       {filtered.length === 0 ? (
-        <EmptyState
-          title={t("library.noMatchTitle")}
-          body={t("library.noMatchBody")}
-          action={
-            <Button variant="secondary" onClick={clearFilters}>
-              {t("library.noMatchCta")}
-            </Button>
-          }
-        />
+        activeCollection &&
+        query.trim() === "" &&
+        statuses.length === 0 &&
+        !ratedOnly ? (
+          <EmptyState
+            title={t("collections.emptyCollection")}
+            body={t("collections.emptyCollectionBody")}
+            action={
+              <Button
+                variant="secondary"
+                onClick={() => updateLibraryBrowse({ collectionId: null })}
+              >
+                {t("collections.all")}
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState
+            title={t("library.noMatchTitle")}
+            body={t("library.noMatchBody")}
+            action={
+              <Button variant="secondary" onClick={clearFilters}>
+                {t("library.noMatchCta")}
+              </Button>
+            }
+          />
+        )
       ) : (
         <VirtualLibrary
           key={view}
@@ -237,6 +308,11 @@ export function LibraryScreen() {
       ) : null}
 
       <AddGameSheet open={addOpen} onClose={() => setAddOpen(false)} />
+      <CollectionsSheet open={manageOpen} onClose={() => setManageOpen(false)} />
+      <ReorderCollectionSheet
+        view={orderOpen ? activeCollection : null}
+        onClose={() => setOrderOpen(false)}
+      />
     </>
   );
 }

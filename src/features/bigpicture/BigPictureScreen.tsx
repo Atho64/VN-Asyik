@@ -65,7 +65,7 @@ export function BigPictureScreen() {
   const leave = useCallback(() => {
     // A fullscreen surface that leaves the window fullscreen traps the next screen.
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-    navigate("/");
+    navigate("/library");
   }, [navigate]);
 
   const launch = useCallback(

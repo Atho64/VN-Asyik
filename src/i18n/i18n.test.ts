@@ -149,7 +149,7 @@ describe("translator", () => {
   it("binds the locale", async () => {
     await ensureLocaleLoaded("id");
     const t = createTranslator("id");
-    expect(t("nav.library")).toBe("Koleksi");
+    expect(t("nav.library")).toBe("Perpustakaan");
   });
 });
 

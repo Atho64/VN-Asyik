@@ -365,6 +365,7 @@ describe("library startup browse preferences", () => {
       ratedOnly: false,
       view: "grid",
       sort: "playtime",
+      collectionId: null,
     });
   });
 
@@ -385,6 +386,7 @@ describe("library startup browse preferences", () => {
       ratedOnly: true,
       view: "shelf",
       sort: "rating",
+      collectionId: null,
     });
   });
 

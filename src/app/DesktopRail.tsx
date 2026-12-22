@@ -11,6 +11,7 @@ import appIcon from "@/assets/vn-asyik.svg";
 export interface NavEntry {
   to: string;
   labelKey:
+    | "nav.home"
     | "nav.library"
     | "nav.stats"
     | "nav.timeline"

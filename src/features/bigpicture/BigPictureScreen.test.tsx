@@ -100,7 +100,7 @@ function renderScreen() {
       <MemoryRouter initialEntries={["/big-picture"]}>
         <Routes>
           <Route path="/big-picture" element={<BigPictureScreen />} />
-          <Route path="/" element={<p>library</p>} />
+          <Route path="/library" element={<p>library</p>} />
           <Route path="/game/:id" element={<p>details</p>} />
         </Routes>
       </MemoryRouter>

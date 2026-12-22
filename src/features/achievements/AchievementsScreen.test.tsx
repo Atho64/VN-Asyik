@@ -176,7 +176,7 @@ describe("achievements screen", () => {
     renderScreen();
     expect(await screen.findByText("No achievements yet")).toBeInTheDocument();
     const action = screen.getByRole("link", { name: "Go to library" });
-    expect(action).toHaveAttribute("href", "/");
+    expect(action).toHaveAttribute("href", "/library");
   });
 
   it("shows a loading skeleton while the catalog is fetched", () => {

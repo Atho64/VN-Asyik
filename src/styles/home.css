@@ -1,0 +1,139 @@
+/* Home landing screen: bounded sections built from existing cards and rows. */
+
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.home__sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+@media (min-width: 900px) {
+  .home__sections {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .home__continue {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Compact rows: a small thumbnail sits left of the title/time details so one
+ * item never fills a phone screen. Desktop lays up to three rows side by side. */
+.home__continue-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.home__continue-skeleton {
+  height: calc(var(--touch-target) + var(--space-5) + var(--space-1));
+  border-radius: var(--radius-m);
+}
+
+@media (min-width: 900px) {
+  .home__continue-list {
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  }
+}
+
+.home__goals,
+.home__achievement-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home__goal-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.home__goal-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home__goal-title {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home__stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.home__stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.home__stat dt {
+  color: var(--text-muted);
+}
+
+.home__stat dd {
+  margin: 0;
+}
+
+.home__stat-value {
+  font-size: var(--text-l);
+  font-weight: 600;
+}
+
+.home__achievement {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.home__achievement-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  color: var(--accent);
+}
+
+.home__achievement-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.home__achievement-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home__achievement-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home__next-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
