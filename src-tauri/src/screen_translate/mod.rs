@@ -749,7 +749,7 @@ impl ScreenTranslateService {
         let paths = ModelPaths::from_dir(&models::models_dir(&self.data_dir));
         let ready = cached || paths.all_sized();
         let bytes = if cached {
-            models::TOTAL_MODEL_BYTES
+            models::TOTAL_REQUIRED_BYTES
         } else {
             paths.present_bytes()
         };

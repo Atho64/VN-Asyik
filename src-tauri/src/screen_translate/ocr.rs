@@ -204,7 +204,40 @@ impl BgrImage {
 
 static ORT_ENV: OnceLock<Result<ort::environment::Environment, String>> = OnceLock::new();
 
-fn environment() -> Result<&'static ort::environment::Environment, OcrError> {
+#[cfg(target_os = "windows")]
+fn environment(
+    runtime_dll: Option<&Path>,
+) -> Result<&'static ort::environment::Environment, OcrError> {
+    if let Some(cell) = ORT_ENV.get() {
+        return cell.as_ref().map_err(|err| OcrError::Runtime(err.clone()));
+    }
+    let Some(dll_path) = runtime_dll else {
+        return Err(OcrError::Runtime(
+            "ONNX Runtime library path is missing; download Screen Translate models first"
+                .to_owned(),
+        ));
+    };
+    if !dll_path.exists() {
+        return Err(OcrError::Runtime(format!(
+            "ONNX Runtime library is missing at {}; download Screen Translate models first",
+            dll_path.display()
+        )));
+    }
+    let cell = ORT_ENV.get_or_init(|| {
+        ort::init_from(dll_path)
+            .map_err(|err| err.to_string())?
+            .with_name("vn-asyik-screen-translate")
+            .with_telemetry(false)
+            .build()
+            .map_err(|err| err.to_string())
+    });
+    cell.as_ref().map_err(|err| OcrError::Runtime(err.clone()))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn environment(
+    _runtime_dll: Option<&Path>,
+) -> Result<&'static ort::environment::Environment, OcrError> {
     let cell = ORT_ENV.get_or_init(|| {
         ort::init()
             .with_name("vn-asyik-screen-translate")
@@ -215,8 +248,12 @@ fn environment() -> Result<&'static ort::environment::Environment, OcrError> {
     cell.as_ref().map_err(|err| OcrError::Runtime(err.clone()))
 }
 
-fn build_session(path: &Path, threads: usize) -> Result<Session, OcrError> {
-    let env = environment()?;
+fn build_session(
+    path: &Path,
+    threads: usize,
+    runtime_dll: Option<&Path>,
+) -> Result<Session, OcrError> {
+    let env = environment(runtime_dll)?;
     let builder = Session::builder(env).map_err(ort_error)?;
     let builder = builder
         .with_optimization_level(GraphOptimizationLevel::All)
@@ -265,9 +302,10 @@ impl OcrEngine {
     /// Returns [`OcrError`] when ONNX Runtime or a model fails to load.
     pub fn load(paths: &ModelPaths) -> Result<Self, OcrError> {
         let threads = worker_threads();
+        let runtime_dll = paths.runtime_dll.as_deref();
         Ok(Self {
-            detector: build_session(&paths.detector, threads)?,
-            recognizer: build_session(&paths.recognizer, threads)?,
+            detector: build_session(&paths.detector, threads, runtime_dll)?,
+            recognizer: build_session(&paths.recognizer, threads, runtime_dll)?,
             vertical: None,
             vertical_path: paths.vertical_recognizer.clone(),
         })
@@ -343,7 +381,7 @@ impl OcrEngine {
         }
         if !vertical.is_empty() {
             if self.vertical.is_none() {
-                self.vertical = Some(build_session(&self.vertical_path, worker_threads())?);
+                self.vertical = Some(build_session(&self.vertical_path, worker_threads(), None)?);
             }
             let Some(session) = self.vertical.as_mut() else {
                 return Err(OcrError::Model("vertical recognizer is unavailable".into()));

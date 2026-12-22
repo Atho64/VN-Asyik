@@ -4,8 +4,8 @@
     "maxSingleFileBytes": 420000
   },
   "artifacts": {
-    "windowsNsisBytes": 16000000,
-    "windowsMsiBytes": 22500000,
+    "windowsNsisBytes": 9000000,
+    "windowsMsiBytes": 12000000,
     "linuxAppImageBytes": 96000000,
     "linuxDebBytes": 25000000,
     "androidArm64ApkBytes": 18500000
