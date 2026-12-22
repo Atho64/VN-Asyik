@@ -5,13 +5,15 @@
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 var(--border-hairline);
 }
 
 .glass-strong {
-  background: color-mix(in srgb, var(--surface-solid) 72%, transparent);
+  background: color-mix(in srgb, var(--surface-solid) 78%, transparent);
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   border: 1px solid var(--border-strong);
+  box-shadow: inset 0 1px 0 var(--border-hairline);
 }
 
 /* Reduce effects: solid surfaces. Also what a low-end Android device gets. */

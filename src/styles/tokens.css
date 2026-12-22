@@ -3,32 +3,30 @@
 :root {
   color-scheme: dark;
 
-  /* base surfaces (dark default) */
-  --bg: #101719;
-  --bg-elevated: #182225;
-  --surface-1: rgb(255 255 255 / 0.05);
-  /* Form fields sit above artwork. A white tint lifts them; a dark one reads as
-     a slab, which is what "black bar" described. */
-  --field-bg: rgb(255 255 255 / 0.08);
-  --surface-2: rgb(255 255 255 / 0.08);
-  --surface-3: rgb(255 255 255 / 0.12);
-  --surface-solid: #202d30;
-  --border: rgb(255 255 255 / 0.1);
-  --border-strong: rgb(255 255 255 / 0.18);
+  /* base surfaces (dark obsidian default) */
+  --bg: #0c0e11;
+  --bg-elevated: #14171c;
+  --surface-1: rgb(255 255 255 / 0.04);
+  /* Form fields sit above artwork. A light tint lifts them cleanly without reading as a heavy slab. */
+  --field-bg: rgb(255 255 255 / 0.07);
+  --surface-2: rgb(255 255 255 / 0.07);
+  --surface-3: rgb(255 255 255 / 0.11);
+  --surface-solid: #1b1f26;
+  --border: rgb(255 255 255 / 0.09);
+  --border-strong: rgb(255 255 255 / 0.17);
+  --border-hairline: rgb(255 255 255 / 0.06);
 
   /* text */
-  --text: #edf7f4;
-  --text-muted: #b6c9c4;
-  --text-faint: #91aaa4;
+  --text: #f1f3f5;
+  --text-muted: #9da5b0;
+  --text-faint: #7a8390;
 
   /* accents: overwritten per game from the extracted palette */
-  --accent: #65d8c5;
-  /* Text on an accent-filled control. The dark theme's accent is light, so the
-     label is dark; the light theme's accent is dark, so it inverts. */
-  --accent-contrast: #102125;
-  --accent-soft: rgb(101 216 197 / 0.15);
-  --accent-strong: #8ce6d7;
-  --on-accent: #102125;
+  --accent: #4fd1c5;
+  --accent-contrast: #0b191c;
+  --accent-soft: rgb(79 209 197 / 0.14);
+  --accent-strong: #76e3d8;
+  --on-accent: #0b191c;
 
   /* semantic */
   --danger: #ff6b6b;
@@ -44,30 +42,32 @@
      which fails; these values are the measured fix, not a guess. */
   /* Light at the top edge so the artwork reaches the window frame, deepening
      only where body text sits. A uniform wash reads as a bar across the top. */
-  --scrim-top: rgb(16 23 25 / 0.3);
-  --scrim-mid: rgb(16 23 25 / 0.7);
-  --scrim-bottom: rgb(16 23 25 / 0.94);
-  --badge-scrim-bg: rgb(10 11 15 / 0.86);
-  --badge-scrim-text: #edf7f4;
-  --text-shadow-over-art: 0 1px 2px rgb(0 0 0 / 0.55), 0 2px 12px rgb(0 0 0 / 0.35);
+  --scrim-top: rgb(12 14 17 / 0.3);
+  --scrim-mid: rgb(12 14 17 / 0.72);
+  --scrim-bottom: rgb(12 14 17 / 0.95);
+  --badge-scrim-bg: rgb(10 12 16 / 0.88);
+  --badge-scrim-text: #f1f3f5;
+  --text-shadow-over-art: 0 1px 2px rgb(0 0 0 / 0.58), 0 2px 12px rgb(0 0 0 / 0.36);
 
-  /* shape */
-  --radius-xs: 6px;
-  --radius-s: 8px;
-  --radius-m: 14px;
-  --radius-l: 22px;
-  --radius-xl: 28px;
+  /* shape: crisp editorial scale */
+  --radius-xs: 4px;
+  --radius-s: 6px;
+  --radius-m: 10px;
+  --radius-l: 14px;
+  --radius-xl: 18px;
   --radius-pill: 999px;
+  --radius-full: 999px;
 
   /* elevation */
-  --shadow-1: 0 2px 8px rgb(0 0 0 / 0.25);
-  --shadow-2: 0 12px 40px rgb(0 0 0 / 0.45);
-  --shadow-glow: 0 0 0 1px var(--accent-soft), 0 8px 32px var(--accent-soft);
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.32), 0 4px 12px rgb(0 0 0 / 0.2);
+  --shadow-2: 0 8px 28px rgb(0 0 0 / 0.48), 0 2px 6px rgb(0 0 0 / 0.3);
+  --shadow-card-hover: 0 10px 26px rgb(0 0 0 / 0.42), 0 0 0 1px var(--border-strong);
+  --shadow-glow: 0 0 0 1px var(--accent-soft), 0 8px 28px var(--accent-soft);
 
-  /* glass */
-  --glass-blur: 24px;
-  --glass-saturate: 1.4;
-  --glass-bg: rgb(255 255 255 / 0.06);
+  /* glass: restrained dose (max 2 concurrent translucent layers) */
+  --glass-blur: 18px;
+  --glass-saturate: 1.35;
+  --glass-bg: rgb(20 23 28 / 0.72);
 
   /* spacing scale: 4,8,12,16,24,32,48,64 */
   --space-1: 4px;
@@ -109,10 +109,11 @@
 
   /* motion */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur-fast: 120ms;
-  --dur: 220ms;
-  --dur-slow: 400ms;
-  --dur-backdrop: 360ms;
+  --dur: 200ms;
+  --dur-slow: 360ms;
+  --dur-backdrop: 340ms;
 
   /* layout */
   --rail-width: 248px;
@@ -136,48 +137,48 @@
   --bp-action-width: 160px;
 }
 
-/* Light theme: same token names, mirrored values. Not a tint of the dark theme. */
+/* Light theme (alabaster): crisp neutral surfaces paired with deep teal accent. */
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --bg: #f2f7f5;
+  --bg: #f6f7f9;
   --bg-elevated: #ffffff;
-  --surface-1: rgb(16 18 28 / 0.04);
-  /* Light theme inverts the direction: the backdrop is bright, so the field is
-     lifted with white rather than tinted grey. */
-  --field-bg: rgb(255 255 255 / 0.72);
-  --surface-2: rgb(16 18 28 / 0.07);
-  --surface-3: rgb(16 18 28 / 0.11);
+  --surface-1: rgb(15 23 42 / 0.035);
+  --field-bg: rgb(255 255 255 / 0.86);
+  --surface-2: rgb(15 23 42 / 0.06);
+  --surface-3: rgb(15 23 42 / 0.1);
   --surface-solid: #ffffff;
-  --border: rgb(16 18 28 / 0.12);
-  --border-strong: rgb(16 18 28 / 0.2);
+  --border: rgb(15 23 42 / 0.1);
+  --border-strong: rgb(15 23 42 / 0.19);
+  --border-hairline: rgb(15 23 42 / 0.06);
 
-  --text: #172c28;
-  --text-muted: #475f59;
-  --text-faint: #5c756d;
+  --text: #11151c;
+  --text-muted: #4b5563;
+  --text-faint: #64748b;
 
-  --accent: #147363;
+  --accent: #0f766e;
   --accent-contrast: #ffffff;
-  --accent-soft: rgb(20 115 99 / 0.12);
-  --accent-strong: #0d6455;
+  --accent-soft: rgb(15 118 110 / 0.11);
+  --accent-strong: #0d5e58;
   --on-accent: #ffffff;
 
   --danger: #c92a2a;
   --danger-soft: rgb(201 42 42 / 0.12);
-  --success: #177f4a;
-  --success-soft: rgb(23 127 74 / 0.12);
+  --success: #15803d;
+  --success-soft: rgb(21 128 61 / 0.12);
   --warning: #8a5a00;
   --warning-soft: rgb(138 90 0 / 0.12);
 
-  --scrim-top: rgb(242 247 245 / 0.3);
-  --scrim-mid: rgb(242 247 245 / 0.7);
-  --scrim-bottom: rgb(242 247 245 / 0.94);
+  --scrim-top: rgb(246 247 249 / 0.32);
+  --scrim-mid: rgb(246 247 249 / 0.72);
+  --scrim-bottom: rgb(246 247 249 / 0.95);
   --text-shadow-over-art:
-    0 1px 2px rgb(255 255 255 / 0.6), 0 2px 12px rgb(255 255 255 / 0.4);
+    0 1px 2px rgb(255 255 255 / 0.65), 0 2px 12px rgb(255 255 255 / 0.42);
 
-  --shadow-1: 0 2px 8px rgb(16 18 28 / 0.08);
-  --shadow-2: 0 12px 40px rgb(16 18 28 / 0.14);
-  --glass-bg: rgb(255 255 255 / 0.55);
+  --shadow-1: 0 1px 2px rgb(15 23 42 / 0.06), 0 4px 10px rgb(15 23 42 / 0.05);
+  --shadow-2: 0 10px 30px rgb(15 23 42 / 0.12), 0 2px 6px rgb(15 23 42 / 0.06);
+  --shadow-card-hover: 0 10px 24px rgb(15 23 42 / 0.1), 0 0 0 1px var(--border-strong);
+  --glass-bg: rgb(255 255 255 / 0.74);
 }
 
 /* Reduce effects: swap glass for solid surfaces. Also the Android low-end path. */

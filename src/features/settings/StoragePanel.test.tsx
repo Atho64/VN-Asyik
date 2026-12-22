@@ -28,9 +28,8 @@ function renderPanel() {
       value={{
         t: createTranslator("en"),
         locale: "en",
-        refreshGames: vi.fn().mockResolvedValue(undefined),
-        refreshPrefs: vi.fn().mockResolvedValue(undefined),
-        refreshAppearance: vi.fn().mockResolvedValue(undefined),
+        ready: true,
+        bootError: null,
       }}
     >
       <StoragePanel />
