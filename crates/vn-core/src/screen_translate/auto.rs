@@ -797,7 +797,7 @@ mod tests {
 
     fn solid_frame(width: u32, height: u32, value: u8) -> Vec<u8> {
         let mut rgba = vec![255_u8; (width * height * 4) as usize];
-        for chunk in rgba.chunks_exact_mut(4) {
+        for chunk in rgba.as_chunks_mut::<4>().0 {
             chunk[0] = value;
             chunk[1] = value;
             chunk[2] = value;
