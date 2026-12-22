@@ -103,8 +103,8 @@ fn copy_windows_runtime_dlls() {
                 // copy-dylibs symlinks them into the profile directory;
                 // search the cache directly in case the symlink is not
                 // there yet when this script runs.
-                let cache = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
-                    .join("ort.pyke.io");
+                let cache =
+                    std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("ort.pyke.io");
                 find_in_tree(&cache, name, 5)
             });
         let Some(src) = found else {
