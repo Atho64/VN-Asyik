@@ -71,13 +71,30 @@ fn copy_windows_runtime_dlls() {
         ("VCRUNTIME140.dll", system32.clone()),
         ("VCRUNTIME140_1.dll", system32),
     ];
+    // A production (custom-protocol) build must never bundle the empty
+    // placeholder: v1.0.3 shipped one and Windows refused to start the app
+    // with "Bad Image" 0xc0000020. Fail the build instead.
+    let production = std::env::var("CARGO_FEATURE_CUSTOM_PROTOCOL").is_ok_and(|v| v == "1");
     for (name, dir) in sources {
-        let Some(src) = dir.map(|d| d.join(name)).filter(|p| p.exists()) else {
+        let found = dir
+            .as_ref()
+            .map(|d| d.join(name))
+            .filter(|p| p.metadata().is_ok_and(|m| m.len() > 0))
+            .or_else(|| {
+                // ort copy-dylibs may drop the DLL in deps/ instead of the
+                // profile root depending on the build layout.
+                dir.as_ref()
+                    .map(|d| d.join("deps").join(name))
+                    .filter(|p| p.metadata().is_ok_and(|m| m.len() > 0))
+            });
+        let Some(src) = found else {
+            if production {
+                panic!("windows runtime DLL {name} not found; refusing to bundle a placeholder");
+            }
             println!("cargo:warning=windows runtime DLL not found, bundle may miss {name}");
             // tauri-build validates that bundle resources exist even for
             // `cargo clippy`/`cargo check`, where ort may not have produced
-            // DirectML.dll yet. Stage an empty placeholder so those pass;
-            // a real bundle build overwrites it with the actual DLL.
+            // DirectML.dll yet. Stage an empty placeholder so those pass.
             let placeholder = dest.join(name);
             if !placeholder.exists() {
                 let _ = std::fs::write(&placeholder, []);
