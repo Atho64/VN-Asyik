@@ -88,9 +88,10 @@ fn copy_windows_runtime_dlls() {
                     .filter(|p| p.metadata().is_ok_and(|m| m.len() > 0))
             });
         let Some(src) = found else {
-            if production {
-                panic!("windows runtime DLL {name} not found; refusing to bundle a placeholder");
-            }
+            assert!(
+                !production,
+                "windows runtime DLL {name} not found; refusing to bundle a placeholder"
+            );
             println!("cargo:warning=windows runtime DLL not found, bundle may miss {name}");
             // tauri-build validates that bundle resources exist even for
             // `cargo clippy`/`cargo check`, where ort may not have produced
