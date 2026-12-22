@@ -32,7 +32,10 @@ Get the latest release from [GitHub Releases](https://github.com/Atho64/VN-Asyik
 ## Features
 
 - Import games from VNDB with covers, tags, ratings and screenshots.
+- The app opens on **Home**: continue reading, today's daily goal, a few summary figures, recent achievements and wishlist picks, all loaded in one bounded local call.
 - Browse VNDB recommendations in **Discover**, matched against games you have played and rated — by tags, studios, writers, artists and voice actors. It fetches directly from VNDB, no AI model or API key.
+  - Search the tags cached from your library's VNDB details and narrow the recommendations to one tag; the filter combines with every existing filter and sort.
+- Group games into your own **Collections** (favorites, rereads, a studio you love). Create, rename, pin, reorder and delete collections from the library, a game card's menu or the game page without touching the games themselves. Collections and their memberships sync with folder sync and travel in backups and library exports.
 - Launch games and record reading time, with breaks counted separately.
   - Closing the window hides it in the system tray on desktop, so tracking keeps going.
   - On Windows, **Choose a window** links the program behind an open game window (the file chooser still works).

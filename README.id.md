@@ -34,7 +34,10 @@ Ambil rilis terbaru di [GitHub Releases](https://github.com/Atho64/VN-Asyik/rele
 ## Fitur
 
 - Impor game dari VNDB beserta kover, tag, rating, dan screenshot.
+- Aplikasi terbuka di **Beranda**: lanjutkan membaca, target harian, beberapa angka ringkasan, pencapaian terbaru, dan pilihan daftar keinginan, semuanya dimuat dalam satu panggilan lokal yang terbatas.
 - Telusuri rekomendasi VNDB di **Jelajahi**, yang dicocokkan dengan game yang kamu mainkan dan beri nilai — berdasarkan tag, studio, penulis, ilustrator, dan pengisi suaranya. Data diambil langsung dari VNDB, tanpa model AI atau kunci API.
+  - Cari tag yang tersimpan dari detail VNDB di perpustakaanmu dan persempit rekomendasi ke satu tag; filternya digabung dengan semua filter dan urutan yang sudah ada.
+- Kelompokkan game ke **Koleksi** buatanmu sendiri (favorit, baca ulang, studio favorit). Buat, ganti nama, sematkan, urutkan, dan hapus koleksi dari perpustakaan, menu kartu game, atau halaman game tanpa mengubah gamenya. Koleksi dan keanggotaannya ikut sinkronisasi folder serta backup dan ekspor perpustakaan.
 - Jalankan game dan catat waktu baca, dengan waktu istirahat dihitung terpisah.
   - Menutup jendela menyembunyikannya ke system tray di desktop, agar pelacakan tetap jalan.
 - Simpan catatan sesi, pengingat save slot, rute, dan ending agar ingat terakhir sampai mana.
