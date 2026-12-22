@@ -47,6 +47,27 @@ pub async fn get_any(pool: &SqlitePool, key: &str) -> Result<Option<String>, DbE
     Ok(row.map(|(payload,)| payload))
 }
 
+/// Remove expired `vndb_cache` rows older than `grace_ms` past their expiry,
+/// bounded to `limit` rows per call so startup stays fast.
+pub async fn prune_expired(
+    pool: &SqlitePool,
+    now: Timestamp,
+    grace_ms: i64,
+    limit: i64,
+) -> Result<u64, DbError> {
+    let cutoff = now.as_millis().saturating_sub(grace_ms);
+    let res = sqlx::query(
+        "DELETE FROM vndb_cache WHERE cache_key IN (\
+            SELECT cache_key FROM vndb_cache WHERE expires_at < ? LIMIT ?\
+        )",
+    )
+    .bind(cutoff)
+    .bind(limit)
+    .execute(pool)
+    .await?;
+    Ok(res.rows_affected())
+}
+
 /// Store a payload with a TTL.
 pub async fn put(
     pool: &SqlitePool,

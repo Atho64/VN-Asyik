@@ -321,4 +321,32 @@ class AndroidStoragePlugin(private val activity: Activity) : Plugin(activity) {
             invoke.reject("The system share sheet could not be opened")
         }
     }
+
+    /**
+     * Clear temporary picker/transfer files and WebView HTTP cache on Android.
+     * Never touches app filesDir (database, user screenshots, custom covers).
+     */
+    @Command
+    fun clearWebViewCache(invoke: Invoke) = io.execute {
+        try {
+            var freed = 0L
+            for (name in listOf("picked", "transfers")) {
+                val dir = File(activity.cacheDir, name)
+                if (dir.exists()) {
+                    freed += dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+                    dir.deleteRecursively()
+                }
+            }
+            activity.runOnUiThread {
+                try {
+                    android.webkit.WebView(activity).clearCache(true)
+                } catch (_: Exception) {
+                    // Best-effort: WebView cache clear is advisory.
+                }
+                invoke.resolve(JSObject().put("freedBytes", freed))
+            }
+        } catch (_: Exception) {
+            invoke.reject("Could not clear Android temporary cache")
+        }
+    }
 }

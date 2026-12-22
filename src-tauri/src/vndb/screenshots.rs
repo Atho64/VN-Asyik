@@ -48,6 +48,16 @@ pub const SCREENSHOT_BLUR_FULL_WIDTH: u32 = 1280;
 /// changing, and change [`needs_rebuild`] to match.
 ///
 /// 3 = tile 640, full up to 1920, tile blur 640, lightbox blur 1280.
+/// Maximum bytes retained for cached VNDB gallery screenshots before LRU eviction.
+/// Keeps Android tighter because `app_data_dir()` maps to `filesDir` (excluded from OS Clear Cache).
+#[cfg(target_os = "android")]
+pub const SCREENSHOT_CACHE_MAX_BYTES: u64 = 50 * 1024 * 1024;
+/// Maximum bytes retained for cached VNDB gallery screenshots before LRU eviction.
+#[cfg(not(target_os = "android"))]
+pub const SCREENSHOT_CACHE_MAX_BYTES: u64 = 100 * 1024 * 1024;
+
+const JPEG_QUALITY: u8 = 80;
+
 /// How many screenshots are cached per VN.
 ///
 /// VNDB caps a VN's screenshot list at around 30 entries; this is a guard against a
@@ -194,7 +204,53 @@ pub async fn cache_all(
             Err(err) => return Err(err),
         }
     }
+    let evict_store = store.clone();
+    let _ =
+        tokio::task::spawn_blocking(move || evict_lru(&evict_store, SCREENSHOT_CACHE_MAX_BYTES))
+            .await;
     Ok(cached)
+}
+
+/// Evict the oldest cached VNDB gallery files in `screenshots/` when total size
+/// exceeds `max_bytes`.
+///
+/// Only top-level files directly inside `store.root` are considered. Subdirectories
+/// (such as `<game_uuid>/` holding user-captured game screenshots) are never touched.
+#[must_use]
+pub fn evict_lru(store: &ScreenshotStore, max_bytes: u64) -> u64 {
+    let Ok(entries) = std::fs::read_dir(&store.root) else {
+        return 0;
+    };
+    let mut files: Vec<(PathBuf, u64, std::time::SystemTime)> = Vec::new();
+    let mut total: u64 = 0;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        let len = meta.len();
+        let modified = meta.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+        total = total.saturating_add(len);
+        files.push((path, len, modified));
+    }
+    if total <= max_bytes {
+        return 0;
+    }
+    files.sort_by_key(|(_, _, modified)| *modified);
+    let mut freed: u64 = 0;
+    for (path, len, _) in files {
+        if total <= max_bytes {
+            break;
+        }
+        if std::fs::remove_file(&path).is_ok() {
+            total = total.saturating_sub(len);
+            freed = freed.saturating_add(len);
+        }
+    }
+    freed
 }
 
 /// Derive a stable cache id from a screenshot URL.
@@ -413,10 +469,14 @@ async fn cache_one(
     }))
 }
 
-/// Save an image as JPEG.
+/// Save an image as JPEG at quality 80 to keep the gallery cache compact.
 fn write_jpeg(source: &image::DynamicImage, path: &Path) -> Result<(), ScreenshotError> {
-    source
-        .save_with_format(path, image::ImageFormat::Jpeg)
+    let rgb = source.to_rgb8();
+    let file = std::fs::File::create(path).map_err(|err| ScreenshotError::Io(err.to_string()))?;
+    let mut writer = std::io::BufWriter::new(file);
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, JPEG_QUALITY);
+    encoder
+        .encode_image(&rgb)
         .map_err(|err| ScreenshotError::Io(err.to_string()))
 }
 

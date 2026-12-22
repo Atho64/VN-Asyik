@@ -58,6 +58,10 @@ import {
   titleConfigSchema,
   statsPayloadSchema,
   homeSummarySchema,
+  storageCleanupResultSchema,
+  storageUsageSummarySchema,
+  type StorageCleanupResult,
+  type StorageUsageSummary,
   patternTestSchema,
   bulkImportSchema,
   refreshAllSchema,
@@ -598,6 +602,12 @@ export interface Api {
   screenTranslateImportVndbGlossary(
     gameId: string,
   ): Promise<ScreenTranslateGlossaryImport>;
+  storageUsageSummary(): Promise<StorageUsageSummary>;
+  storageClearVndbCache(): Promise<StorageCleanupResult>;
+  storageClearScreenTranslate(): Promise<StorageCleanupResult>;
+  storageClearLegacyAi(): Promise<StorageCleanupResult>;
+  storageVacuumDatabase(): Promise<StorageCleanupResult>;
+  storageClearTempCache(): Promise<StorageCleanupResult>;
 }
 
 /** `void` commands still resolve to `null` over IPC. */
@@ -1035,6 +1045,17 @@ export const api: Api = {
     call("screen_translate_import_vndb_glossary", screenTranslateGlossaryImportSchema, {
       gameId,
     }),
+  storageUsageSummary: () => call("storage_usage_summary", storageUsageSummarySchema),
+  storageClearVndbCache: () =>
+    call("storage_clear_vndb_cache", storageCleanupResultSchema),
+  storageClearScreenTranslate: () =>
+    call("storage_clear_screen_translate", storageCleanupResultSchema),
+  storageClearLegacyAi: () =>
+    call("storage_clear_legacy_ai", storageCleanupResultSchema),
+  storageVacuumDatabase: () =>
+    call("storage_vacuum_database", storageCleanupResultSchema),
+  storageClearTempCache: () =>
+    call("storage_clear_temp_cache", storageCleanupResultSchema),
 };
 
 /** True when running inside the Tauri shell. */
