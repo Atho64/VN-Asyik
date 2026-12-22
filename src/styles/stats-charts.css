@@ -63,8 +63,10 @@
 .donut__value {
   max-width: 100%;
   font-family: var(--font-display);
-  font-size: 0.925rem;
-  font-weight: 700;
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
   line-height: 1.15;
   color: var(--text);
   white-space: nowrap;
@@ -138,11 +140,13 @@
 
 .donut__legend-val {
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .donut__legend-pct {
   color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
   text-align: end;
 }
 
@@ -219,11 +223,11 @@
 
 .monthly-chart__bar {
   width: 100%;
-  border-radius: 5px 5px 0 0;
+  border-radius: 4px 4px 0 0;
   background: color-mix(in srgb, var(--accent) 58%, transparent);
   transition:
     background var(--dur-fast) var(--ease),
-    height var(--dur-normal) var(--ease);
+    height var(--dur) var(--ease);
 }
 
 .monthly-chart__bar[data-empty="true"] {
@@ -289,6 +293,7 @@
   font-size: 11px;
   line-height: 1;
   min-height: 11px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
 
@@ -305,15 +310,15 @@
 
 .col-chart__fill {
   width: 100%;
-  border-radius: var(--radius-s) var(--radius-s) 0 0;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
   background: color-mix(in srgb, var(--accent) 62%, transparent);
   transition:
     background var(--dur-fast) var(--ease),
-    height var(--dur-normal) var(--ease);
+    height var(--dur) var(--ease);
 }
 
 .col-chart__fill--rating {
-  background: color-mix(in srgb, #7aa2f7 70%, transparent);
+  background: color-mix(in srgb, var(--accent-strong) 70%, transparent);
 }
 
 .col-chart__item[data-peak="true"] .col-chart__fill,
@@ -324,7 +329,7 @@
 
 .col-chart__item[data-active="true"] .col-chart__fill--rating,
 .col-chart__item:hover .col-chart__fill--rating {
-  background: #7aa2f7;
+  background: var(--accent-strong);
 }
 
 .col-chart__label {

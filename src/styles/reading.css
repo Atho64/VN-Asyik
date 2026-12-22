@@ -47,8 +47,10 @@
   min-height: var(--touch-target);
   padding: var(--space-3) var(--space-2);
   text-align: start;
+  border-radius: var(--radius-s);
   border-bottom: 1px solid var(--border);
   overflow-wrap: anywhere;
+  transition: background var(--dur-fast) var(--ease);
 }
 .session-history__session:hover {
   background: var(--surface-1);
@@ -57,6 +59,7 @@
   display: grid;
   gap: var(--space-1);
   text-align: end;
+  font-variant-numeric: tabular-nums;
 }
 .session-history__arrow {
   color: var(--text-muted);
@@ -141,8 +144,11 @@
 }
 
 .reading__date {
+  font-family: var(--font-display);
   font-size: var(--text-l);
   font-weight: 600;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
   margin-block: var(--space-2);
 }
 
@@ -169,7 +175,7 @@
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-m);
   border: 1px solid var(--border);
-  background: var(--bg);
+  background: var(--surface-1);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.65;
