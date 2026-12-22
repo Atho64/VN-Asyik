@@ -26,11 +26,16 @@ pub struct OverlayCropUpdate {
     pub crop: Option<CropRect>,
 }
 
-/// One trigger poll result: an optional OCR trigger plus an optional crop save.
+/// One trigger poll result: an optional OCR trigger plus optional crop or
+/// auto-mode edits staged by the Android overlay.
 #[derive(Debug, Default)]
 pub struct TriggerEvent {
     pub triggered: bool,
+    /// True for an Auto Mode visual-settle trigger; false for a manual
+    /// bubble/panel tap, which always runs one full analysis.
+    pub auto: bool,
     pub crop_update: Option<OverlayCropUpdate>,
+    pub auto_mode_update: Option<bool>,
 }
 
 #[cfg(target_os = "android")]
@@ -219,7 +224,9 @@ mod platform_impl {
     #[serde(rename_all = "camelCase", default)]
     struct TriggerReply {
         triggered: bool,
+        auto: bool,
         crop_update: Option<CropUpdateReply>,
+        auto_mode_update: Option<bool>,
     }
 
     pub fn consume_trigger() -> TriggerEvent {
@@ -234,10 +241,12 @@ mod platform_impl {
         };
         TriggerEvent {
             triggered: reply.triggered,
+            auto: reply.auto,
             crop_update: reply.crop_update.map(|update| OverlayCropUpdate {
                 game_id: update.game_id,
                 crop: update.crop,
             }),
+            auto_mode_update: reply.auto_mode_update,
         }
     }
 
@@ -370,16 +379,44 @@ mod platform_impl {
                         service.emit_snapshot(&app).await;
                     }
                 }
+                if let Some(enabled) = event.auto_mode_update {
+                    let mut next = service.settings();
+                    if next.auto_mode != enabled {
+                        next.auto_mode = enabled;
+                        if queries::screen_translate::save_screen_translate_settings(
+                            state.db().pool(),
+                            &next,
+                        )
+                        .await
+                        .is_ok()
+                        {
+                            service.replace_settings(next);
+                        }
+                    }
+                    if enabled && service.auto_paused() {
+                        service.set_auto_paused(false);
+                    }
+                    service.sync_android_config(&state).await;
+                    service.emit_snapshot(&app).await;
+                }
                 if !event.triggered {
                     continue;
                 }
+                let auto = event.auto;
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
                     let Some(state) = app.try_state::<crate::state::AppState>() else {
                         return;
                     };
                     let service = state.screen_translate().clone();
-                    if let Err(error) = service.analyze(app.clone(), &state).await {
+                    // Manual taps always read once and show errors/results even
+                    // for text Auto Mode already saw; auto triggers dedupe.
+                    let outcome = if auto {
+                        service.auto_analyze_android(app.clone(), &state).await
+                    } else {
+                        service.analyze(app.clone(), &state).await.map(|_result| ())
+                    };
+                    if let Err(error) = outcome {
                         let _ = app.emit_to(
                             "main",
                             super::super::EVENT_NOTICE,

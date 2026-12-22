@@ -16,6 +16,10 @@ const ALIASES: Record<string, string> = {
   tts_no_voice: "ttsNoVoice",
   tts_unsupported: "ttsUnsupported",
   tts_failed: "ttsFailed",
+  glossary_invalid: "glossaryInvalid",
+  glossary_limit: "glossaryLimit",
+  glossary_no_vndb: "glossaryNoVndb",
+  glossary_vndb_failed: "glossaryVndbFailed",
 };
 
 /**

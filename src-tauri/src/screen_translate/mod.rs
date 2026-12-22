@@ -36,13 +36,15 @@ use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Mutex as AsyncMutex;
+#[cfg(any(windows, target_os = "android"))]
+use vn_core::screen_translate::OcrDecision;
 use vn_core::screen_translate::{
     AnalysisContent, AutoGuard, AutoPolicy, CropRect, FuriganaMode, GrammarPoint, NormRect,
-    OcrLine, PositionedWord, TokenUsage, TranslationPosition, normalize_target_language,
-    position_words,
+    OcrLine, PositionedWord, TokenUsage, TranslationPosition, apply_glossary_to_words,
+    matching_glossary_entries, normalize_target_language, position_words,
 };
 #[cfg(windows)]
-use vn_core::screen_translate::{FrameCheck, OcrDecision, sample_crop_luma};
+use vn_core::screen_translate::{FrameCheck, sample_crop_luma};
 
 use self::anki::AnkiSettings;
 use self::dictionary::{LocalDataPaths, LocalDictionary};
@@ -1306,10 +1308,22 @@ impl ScreenTranslateService {
         ai_auth: Option<(&ai::Endpoint, &crate::secrets::ScreenTranslateApiKey)>,
         dict: Option<&LocalDictionary>,
     ) -> CommandResult<TranslateResult> {
+        let glossary = queries::screen_translate::load_screen_translate_glossary(
+            state.db().pool(),
+            &target.game_id,
+        )
+        .await
+        .unwrap_or_default();
         let (content, usage, analysis_ms, offline_only) = if let Some((endpoint, key)) = ai_auth {
             let client = self.http_client()?;
             let previous_lines =
                 self.context_lines_for_game(&target.game_id, &source_text, settings.context_lines);
+            let context_sources: Vec<&str> = previous_lines
+                .iter()
+                .map(|line| line.source_text.as_str())
+                .collect();
+            let matched_glossary =
+                matching_glossary_entries(&source_text, &context_sources, &glossary);
             let started = Instant::now();
             match ai::analyze_text_with_usage(
                 &client,
@@ -1318,6 +1332,7 @@ impl ScreenTranslateService {
                 &source_text,
                 &settings.target_language,
                 &previous_lines,
+                &matched_glossary,
             )
             .await
             {
@@ -1332,7 +1347,7 @@ impl ScreenTranslateService {
             }
         } else if let Some(dictionary) = dict {
             let started = Instant::now();
-            let words = dictionary.analyze_offline(&source_text);
+            let words = dictionary.analyze_offline_with_glossary(&source_text, &glossary);
             let content = AnalysisContent {
                 sentence_note: String::new(),
                 translation: String::new(),
@@ -1352,6 +1367,7 @@ impl ScreenTranslateService {
         self.verify_target(state, target).await?;
 
         let mut analysis_words = content.words;
+        apply_glossary_to_words(&mut analysis_words, &glossary);
         if let Some(dictionary) = dict {
             dictionary.enrich_words(&mut analysis_words);
         }
@@ -1589,6 +1605,138 @@ impl ScreenTranslateService {
                 service.emit_snapshot(app).await;
             }
         }
+    }
+
+    /// Auto-mode analysis for Android's MediaProjection trigger loop.
+    ///
+    /// The Kotlin service already confirmed a settled visual change, so this
+    /// captures the latest frame, runs local OCR, and only pays for provider
+    /// analysis when the recognised text is new for this game/language/mode.
+    #[cfg(target_os = "android")]
+    pub(super) async fn auto_analyze_android(
+        self: &Arc<Self>,
+        app: AppHandle,
+        state: &AppState,
+    ) -> CommandResult<()> {
+        let busy = BusyGuard::acquire(&self.busy).ok_or_else(|| {
+            command_error(
+                "screen_translate_busy",
+                "Screen Translate is already reading the screen.",
+            )
+        })?;
+        let _serial = self.analysis_lock.lock().await;
+        let settings = self.settings();
+        if !settings.enabled || !settings.auto_mode || self.auto_paused() || !self.android_active()
+        {
+            return Ok(());
+        }
+        let outcome = self.android_auto_outcome(&app, state, &settings).await;
+        drop(busy);
+        match outcome {
+            Ok(()) => Ok(()),
+            Err(err) => {
+                self.record_error(&err);
+                let _ = android::show_error(&err.code, &err.message).await;
+                self.emit_snapshot(&app).await;
+                Err(err)
+            }
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    async fn android_auto_outcome(
+        self: &Arc<Self>,
+        app: &AppHandle,
+        state: &AppState,
+        settings: &Settings,
+    ) -> CommandResult<()> {
+        let target = self.resolve_target(state).await?;
+        let _paths = self.ensure_models().await.map_err(CommandError::from)?;
+        let raw = self.capture_frame(state, &target).await?;
+        self.verify_target(state, &target).await?;
+        let crop = self
+            .effective_crop(state, &target.game_id, settings.crop)
+            .await;
+        let (lines, ocr_ms) = self.run_ocr(&raw, crop).await?;
+        let source_text = join_ocr_lines(&lines);
+        if source_text.trim().is_empty() {
+            return Ok(());
+        }
+        let active_profile = settings.active_profile();
+        let endpoint = ai::Endpoint {
+            base_url: active_profile
+                .map(|profile| profile.base_url.clone())
+                .unwrap_or_default(),
+            model: active_profile
+                .map(|profile| profile.model.clone())
+                .unwrap_or_default(),
+        };
+        let key_opt = active_profile
+            .and_then(|profile| crate::secrets::load_screen_translate_key(&profile.id).ok())
+            .filter(|_| !endpoint.base_url.is_empty() && !endpoint.model.is_empty());
+        let dict = self.load_dictionary_if_ready().await;
+        let use_ai = key_opt.is_some();
+        if !use_ai && dict.is_none() {
+            return Ok(());
+        }
+        let mut policy = settings.auto_policy();
+        // Kotlin's AutoLumaGate already waited for a settled visual change, so
+        // this single capture confirms on its first OCR read. Dedupe still
+        // normalises whitespace so OCR jitter cannot re-buy the same line.
+        policy.required_ocr_matches = 1;
+        policy.min_cooldown_ms = 0;
+        policy.max_requests = 0;
+        policy.max_tokens = 0;
+        let now_ms = vn_core::clock::Timestamp::now()
+            .map_err(|_| {
+                command_error("screen_translate_clock", "The system clock is unavailable.")
+            })?
+            .as_millis();
+        let decision = self.auto_guard.lock().await.observe_ocr(
+            &target.game_id,
+            &source_text,
+            &settings.target_language,
+            use_ai,
+            now_ms,
+            0,
+            0,
+            policy,
+        );
+        if decision != OcrDecision::Trigger {
+            return Ok(());
+        }
+        let _ = android::set_busy(true).await;
+        let result = self
+            .complete_analysis(
+                state,
+                &target,
+                settings,
+                lines,
+                source_text,
+                ocr_ms,
+                0,
+                key_opt.as_ref().map(|key| (&endpoint, key)),
+                dict.as_deref(),
+            )
+            .await;
+        let _ = android::set_busy(false).await;
+        let result = result?;
+        self.record_success(&result);
+        if let Ok(done_ts) = vn_core::clock::Timestamp::now() {
+            self.auto_guard.lock().await.record_dispatched(
+                &result.game_id,
+                &result.source_text,
+                &result.target_language,
+                !result.offline_only,
+                done_ts.as_millis(),
+            );
+        }
+        let payload = self.android_payload(state, &result).await;
+        if let Ok(json) = serde_json::to_string(&payload) {
+            let _ = android::show_result(&json).await;
+        }
+        self.emit_snapshot(app).await;
+        Ok(())
     }
 
     /// Query `AnkiConnect` (desktop) or `AnkiDroid` availability (Android).

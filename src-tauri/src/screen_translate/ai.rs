@@ -8,7 +8,8 @@ use std::time::Duration;
 use reqwest::header::RETRY_AFTER;
 use serde_json::{Value, json};
 use vn_core::screen_translate::{
-    AnalysisContent, AnalysisParseError, TokenUsage, parse_analysis_content, target_language_name,
+    AnalysisContent, AnalysisParseError, GlossaryEntry, TokenUsage, parse_analysis_content,
+    target_language_name,
 };
 
 use crate::secrets::ScreenTranslateApiKey;
@@ -231,6 +232,7 @@ fn system_prompt(target_language: &str) -> String {
          - \"grammar\" lists up to 4 notable grammar patterns (including split patterns like 〜ほどじゃない or 〜という) and key particle usages in the sentence, each with a concise 1-sentence nuance/usage explanation in {language} (use [] if none apply).\n\
          - \"translation\" is a natural {language} translation of the full line.\n\
          - If a \"Previous dialogue context\" section is present, use it ONLY to resolve pronouns, omitted subjects, speaker intent, and continuity. Analyze, segment into \"words\", and translate ONLY \"Current OCR text to analyze\", never including context lines in translation or words.\n\
+         - If a \"Name glossary\" section is present, use those exact character names in translation, meaning, and sentenceNote, keep each matching kanji name intact as its own surface segment, and use its given hiragana reading when provided.\n\
          - Reply in {language} for meaning, explanation, grammar, and translation. Never output markdown or commentary."
     )
 }
@@ -239,7 +241,7 @@ fn flatten_context_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn user_prompt(source_text: &str, context: &[ContextLine]) -> String {
+fn user_prompt(source_text: &str, context: &[ContextLine], glossary: &[&GlossaryEntry]) -> String {
     let entries: Vec<(String, String)> = context
         .iter()
         .filter_map(|item| {
@@ -247,22 +249,45 @@ fn user_prompt(source_text: &str, context: &[ContextLine]) -> String {
             (!source.is_empty()).then(|| (source, flatten_context_line(&item.translation)))
         })
         .collect();
-    if entries.is_empty() {
+    if entries.is_empty() && glossary.is_empty() {
         return format!("Current OCR text to analyze:\n\"\"\"\n{source_text}\n\"\"\"");
     }
-    let mut out = String::from(
-        "Previous dialogue context (reference only — DO NOT translate or segment these lines):\n",
-    );
-    for (index, (source, translation)) in entries.iter().enumerate() {
-        let _ = writeln!(out, "{}. JP: {source}", index + 1);
-        if !translation.is_empty() {
-            let _ = writeln!(out, "   TL: {translation}");
+    let mut out = String::new();
+    if !glossary.is_empty() {
+        out.push_str(
+            "Name glossary (use these exact character names and readings when they appear):\n",
+        );
+        for item in glossary {
+            if item.reading.is_empty() {
+                let _ = writeln!(out, "- {} => {}", item.source, item.target);
+            } else {
+                let _ = writeln!(
+                    out,
+                    "- {} => {} (reading: {})",
+                    item.source, item.target, item.reading
+                );
+            }
         }
+        out.push('\n');
     }
-    let _ = write!(
-        out,
-        "\nCurrent OCR text to analyze (analyze and translate ONLY this block):\n\"\"\"\n{source_text}\n\"\"\""
-    );
+    if !entries.is_empty() {
+        out.push_str(
+            "Previous dialogue context (reference only — DO NOT translate or segment these lines):\n",
+        );
+        for (index, (source, translation)) in entries.iter().enumerate() {
+            let _ = writeln!(out, "{}. JP: {source}", index + 1);
+            if !translation.is_empty() {
+                let _ = writeln!(out, "   TL: {translation}");
+            }
+        }
+        out.push('\n');
+    }
+    let header = if entries.is_empty() {
+        "Current OCR text to analyze:"
+    } else {
+        "Current OCR text to analyze (analyze and translate ONLY this block):"
+    };
+    let _ = write!(out, "{header}\n\"\"\"\n{source_text}\n\"\"\"");
     out
 }
 
@@ -398,12 +423,13 @@ pub async fn analyze_text_with_usage(
     source_text: &str,
     target_language: &str,
     context: &[ContextLine],
+    glossary: &[&GlossaryEntry],
 ) -> Result<(AnalysisContent, Option<TokenUsage>), AiFailure> {
     let url = endpoint_url(endpoint).map_err(|error| AiFailure { error, usage: None })?;
     let body = request_body(
         endpoint,
         &system_prompt(target_language),
-        &user_prompt(source_text, context),
+        &user_prompt(source_text, context, glossary),
         2800,
     );
     let response = send_with_retry(|| client.post(&url).bearer_auth(key.expose()).json(&body))
@@ -442,9 +468,17 @@ pub async fn analyze_text(
     source_text: &str,
     target_language: &str,
 ) -> Result<(AnalysisContent, Option<TokenUsage>), AiError> {
-    analyze_text_with_usage(client, endpoint, key, source_text, target_language, &[])
-        .await
-        .map_err(|failure| failure.error)
+    analyze_text_with_usage(
+        client,
+        endpoint,
+        key,
+        source_text,
+        target_language,
+        &[],
+        &[],
+    )
+    .await
+    .map_err(|failure| failure.error)
 }
 
 /// Make a tiny completion to check the URL, key, and model.
@@ -737,7 +771,7 @@ mod tests {
             base_url,
             model: "test-model".into(),
         };
-        let failure = analyze_text_with_usage(&client(), &endpoint, &key(), "test", "id", &[])
+        let failure = analyze_text_with_usage(&client(), &endpoint, &key(), "test", "id", &[], &[])
             .await
             .expect_err("bad json");
         assert_eq!(failure.error, AiError::InvalidJson);
@@ -778,7 +812,7 @@ mod tests {
             model: "test-model".into(),
         };
         let (analysis, _) =
-            analyze_text_with_usage(&client(), &endpoint, &key(), "気になって", "id", &[])
+            analyze_text_with_usage(&client(), &endpoint, &key(), "気になって", "id", &[], &[])
                 .await
                 .expect("analysis");
         assert_eq!(
@@ -919,8 +953,9 @@ mod tests {
 
     #[test]
     fn user_prompt_formats_empty_and_marked_context_lines() {
-        let plain = user_prompt("本当？", &[]);
+        let plain = user_prompt("本当？", &[], &[]);
         assert!(!plain.contains("Previous dialogue context"));
+        assert!(!plain.contains("Name glossary"));
         assert!(plain.contains("Current OCR text to analyze:\n\"\"\"\n本当？\n\"\"\""));
 
         let context = vec![
@@ -933,7 +968,7 @@ mod tests {
                 translation: String::new(),
             },
         ];
-        let rich = user_prompt("信じてるよ。", &context);
+        let rich = user_prompt("信じてるよ。", &context, &[]);
         assert!(rich.contains("Previous dialogue context (reference only"));
         assert!(rich.contains("1. JP: 昨日 約束したよね。 忘れないで。"));
         assert!(rich.contains("   TL: Kemarin kita sudah janji, kan? Jangan lupa."));
@@ -942,6 +977,24 @@ mod tests {
         assert!(rich.contains(
             "Current OCR text to analyze (analyze and translate ONLY this block):\n\"\"\"\n信じてるよ。\n\"\"\""
         ));
+
+        let g1 = GlossaryEntry {
+            source: "神戸小鳥".into(),
+            target: "Kanbe Kotori".into(),
+            reading: "かんべことり".into(),
+        };
+        let g2 = GlossaryEntry {
+            source: "小鳥".into(),
+            target: "Kotori".into(),
+            reading: String::new(),
+        };
+        let with_glossary = user_prompt("神戸小鳥だ。", &[], &[&g1, &g2]);
+        assert!(with_glossary.contains("Name glossary"));
+        assert!(with_glossary.contains("- 神戸小鳥 => Kanbe Kotori (reading: かんべことり)"));
+        assert!(with_glossary.contains("- 小鳥 => Kotori\n"));
+        assert!(
+            with_glossary.contains("Current OCR text to analyze:\n\"\"\"\n神戸小鳥だ。\n\"\"\"")
+        );
     }
 
     #[tokio::test]
@@ -961,7 +1014,7 @@ mod tests {
             translation: "Misaki keluar dari kamar.".into(),
         }];
         let (analysis, _) =
-            analyze_text_with_usage(&client(), &endpoint, &key(), "まだ", "id", &context)
+            analyze_text_with_usage(&client(), &endpoint, &key(), "まだ", "id", &context, &[])
                 .await
                 .expect("analysis with context");
         assert_eq!(analysis.translation, "Dia masih memikirkan hal itu.");

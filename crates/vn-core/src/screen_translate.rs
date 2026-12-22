@@ -3,12 +3,19 @@
 
 mod auto;
 mod deinflect;
+mod glossary;
 mod kana;
 pub use auto::{
     AutoGuard, AutoPolicy, DEFAULT_VISUAL_DIFF_THRESHOLD, FrameCheck, OcrDecision, luma_diff,
     sample_crop_luma,
 };
 pub use deinflect::{deinflect_candidates, segment_offline_line};
+pub use glossary::{
+    GlossaryEntry, GlossaryError, MAX_GLOSSARY_ENTRIES, MAX_GLOSSARY_READING_CHARS,
+    MAX_GLOSSARY_SOURCE_CHARS, MAX_GLOSSARY_TARGET_CHARS, MAX_PROMPT_GLOSSARY_ENTRIES,
+    VndbCharacterName, apply_glossary_to_words, glossary_from_vndb_cast, matching_glossary_entries,
+    merge_glossary_entries, normalize_glossary_key, validate_glossary,
+};
 pub use kana::{PitchContour, hiragana, morae, pitch_contour, romaji};
 use serde::{Deserialize, Serialize};
 

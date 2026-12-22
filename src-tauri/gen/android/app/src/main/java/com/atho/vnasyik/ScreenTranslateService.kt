@@ -44,6 +44,7 @@ import android.text.TextUtils
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.ForegroundColorSpan
 import android.util.Base64
+import android.util.Log
 import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
@@ -86,11 +87,15 @@ class ScreenTranslateService : Service() {
         private const val PREF_X = "floating_x"
         private const val PREF_Y = "floating_y"
         private const val CAPTURE_DELAY_MS = 180L
+        private const val OVERLAY_SETTLE_DELAY_MS = 350L
+        private const val TAG = "ScreenTranslate"
         private const val ANKI_DROID_PACKAGE = "com.ichi2.anki"
 
         @Volatile private var running = false
         @Volatile private var starting = false
-        @Volatile private var triggerPending = false
+        // Manual taps (bubble / panel) and Auto Mode settle triggers are kept
+        // apart: manual always runs one full analysis, auto dedupes by text.
+        private val triggers = TriggerQueue()
         @Volatile private var busy = false
         @Volatile private var instance: ScreenTranslateService? = null
         @Volatile private var cropLeft = 0.05f
@@ -100,6 +105,7 @@ class ScreenTranslateService : Service() {
         @Volatile private var currentGameId: String? = null
         @Volatile private var currentGameTitle: String? = null
         @Volatile private var pendingCropUpdate: PendingCropUpdate? = null
+        @Volatile private var pendingAutoModeUpdate: Boolean? = null
         @Volatile private var furiganaMode = "kana"
         @Volatile private var translationPosition = "auto"
         @Volatile private var showGrammarDefault = true
@@ -135,8 +141,9 @@ class ScreenTranslateService : Service() {
         @Synchronized fun markStopped() {
             running = false
             starting = false
-            triggerPending = false
+            triggers.clear()
             pendingCropUpdate = null
+            pendingAutoModeUpdate = null
             startCallback?.invoke("cancelled")
             startCallback = null
         }
@@ -151,11 +158,12 @@ class ScreenTranslateService : Service() {
             }
         }
 
-        fun consumeTrigger(): Boolean {
-            if (busy) return false
-            val hit = triggerPending
-            triggerPending = false
-            return hit
+        fun consumeTrigger(): Int {
+            val result = triggers.consume(busy)
+            if (result != TRIGGER_NONE) {
+                Log.i(TAG, if (result == TRIGGER_AUTO) "trigger auto" else "trigger manual")
+            }
+            return result
         }
 
         @Synchronized internal fun stageCropUpdate(update: PendingCropUpdate) {
@@ -165,6 +173,16 @@ class ScreenTranslateService : Service() {
         @Synchronized internal fun consumePendingCrop(): PendingCropUpdate? {
             val update = pendingCropUpdate
             pendingCropUpdate = null
+            return update
+        }
+
+        @Synchronized internal fun stageAutoModeUpdate(enabled: Boolean) {
+            pendingAutoModeUpdate = enabled
+        }
+
+        @Synchronized internal fun consumePendingAutoMode(): Boolean? {
+            val update = pendingAutoModeUpdate
+            pendingAutoModeUpdate = null
             return update
         }
 
@@ -207,6 +225,9 @@ class ScreenTranslateService : Service() {
             gameTitle: String = "",
         ) {
             val crop = normalizeOverlayCrop(OverlayCrop(cropLeft, cropTop, cropRight, cropBottom))
+            val prevCrop = OverlayCrop(this.cropLeft, this.cropTop, this.cropRight, this.cropBottom)
+            val prevAutoActive = this.autoMode && !this.autoPaused
+            val prevGameId = this.currentGameId
             this.cropLeft = crop.left
             this.cropTop = crop.top
             this.cropRight = crop.right
@@ -220,10 +241,17 @@ class ScreenTranslateService : Service() {
             this.autoPaused = autoPaused
             this.autoIntervalMs = autoIntervalMs
             this.autoSettleMs = autoSettleMs
+            val nextAutoActive = this.autoMode && !this.autoPaused
+            val shouldResetAuto = (nextAutoActive && !prevAutoActive) ||
+                (nextAutoActive && (crop != prevCrop || this.currentGameId != prevGameId))
             val nextLanguage = normalizeOverlayLanguage(language)
             val languageChanged = nextLanguage != appLanguage
             appLanguage = nextLanguage
-            instance?.onConfigUpdated(languageChanged)
+            Log.i(
+                TAG,
+                "config auto=$autoMode paused=$autoPaused interval=$autoIntervalMs settle=$autoSettleMs crop=${crop.left},${crop.top},${crop.right},${crop.bottom}",
+            )
+            instance?.onConfigUpdated(languageChanged, shouldResetAuto)
         }
 
         fun isAnkiInstalled(context: Context): Boolean {
@@ -394,7 +422,9 @@ class ScreenTranslateService : Service() {
     private var captionIsError = false
     private var panelView: ScrollView? = null
     private var panelParams: WindowManager.LayoutParams? = null
+    private var fabContainer: LinearLayout? = null
     private var fabView: TextView? = null
+    private var autoToggleView: TextView? = null
     private var fabParams: WindowManager.LayoutParams? = null
     private val wordHitViews = mutableListOf<View>()
     private var wordPopupView: LinearLayout? = null
@@ -450,10 +480,10 @@ class ScreenTranslateService : Service() {
     private var captureBusy = false
     private var pendingCapture: ((String?, String?) -> Unit)? = null
 
-    private var lastAutoInspectMs = 0L
-    private var lastAutoLuma: IntArray? = null
-    private var autoChangedAtMs = 0L
-    private var autoTriggeredForChange = false
+    @Volatile private var lastAutoInspectMs = 0L
+    @Volatile private var autoRebaselineUntilMs = 0L
+    private val autoLumaGate = AutoLumaGate()
+    private val rebaselineSnapshotTask = Runnable { snapshotLatestAsBaseline() }
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {
@@ -496,21 +526,21 @@ class ScreenTranslateService : Service() {
             val bounds = boundedCaptureSize(sw, sh)
             if (captureWidth != bounds.first || captureHeight != bounds.second) {
                 resizeCapture(sw, sh)
-                lastAutoLuma = null
-                autoChangedAtMs = 0L
-                autoTriggeredForChange = false
+                autoLumaGate.rebaseline()
+                autoRebaselineUntilMs = SystemClock.uptimeMillis() + OVERLAY_SETTLE_DELAY_MS
+                lastAutoInspectMs = 0L
             }
         }
         main.post {
             if (ending || !overlayInstalled) return@post
             val (sw, sh) = screenSize()
-            fabView?.let { fab ->
+            fabContainer?.let { container ->
                 fabParams?.let { fp ->
                     val maxX = max(0, sw - fp.width)
                     val maxY = max(0, sh - fp.height)
                     fp.x = fp.x.coerceIn(0, maxX)
                     fp.y = fp.y.coerceIn(0, maxY)
-                    runCatching { windowManager.updateViewLayout(fab, fp) }
+                    runCatching { windowManager.updateViewLayout(container, fp) }
                 }
             }
             updatePanelLayoutSize(sw, sh)
@@ -649,11 +679,16 @@ class ScreenTranslateService : Service() {
                     null
                 }
                 if (image != null && contentVisible) {
+                    var keep = true
                     if (autoMode && !autoPaused && !busy && !captureBusy) {
-                        inspectAutoModeLuma(image)
+                        keep = inspectAutoModeLuma(image)
                     }
-                    latest?.close()
-                    latest = image
+                    if (keep) {
+                        latest?.close()
+                        latest = image
+                    } else {
+                        image.close()
+                    }
                 } else {
                     image?.close()
                 }
@@ -697,7 +732,7 @@ class ScreenTranslateService : Service() {
             val restorePanel = panelDesiredVisible
             hideWordPopup()
             for (hit in wordHitViews) hit.visibility = View.GONE
-            fabView?.visibility = View.INVISIBLE
+            fabContainer?.visibility = View.INVISIBLE
             panelView?.visibility = View.INVISIBLE
             paintLayer?.visibility = View.INVISIBLE
             val (sw, sh) = screenSize()
@@ -716,11 +751,12 @@ class ScreenTranslateService : Service() {
                                 pendingCapture = null
                                 return@post
                             }
-                            fabView?.visibility = View.VISIBLE
+                            fabContainer?.visibility = View.VISIBLE
                             panelView?.visibility = if (restorePanel) View.VISIBLE else View.GONE
                             paintLayer?.visibility = View.VISIBLE
                             updateCaptionVisibility()
                             for (hit in wordHitViews) hit.visibility = View.VISIBLE
+                            rebaselineAutoLuma()
                             captureBusy = false
                             val done = pendingCapture
                             pendingCapture = null
@@ -770,13 +806,16 @@ class ScreenTranslateService : Service() {
                     bitmap.copyPixelsFromBuffer(bytes)
                     val encoded = ByteArrayOutputStream()
                     check(bitmap.compress(Bitmap.CompressFormat.JPEG, 95, encoded))
+                    val bytes = encoded.toByteArray()
+                    Log.i(TAG, "captured ${it.width}x${it.height} jpeg=${bytes.size}")
                     val dataUrl = "data:image/jpeg;base64," +
-                        Base64.encodeToString(encoded.toByteArray(), Base64.NO_WRAP)
+                        Base64.encodeToString(bytes, Base64.NO_WRAP)
                     done(dataUrl, null)
                 } finally {
                     bitmap.recycle()
                 }
             } catch (_: Exception) {
+                Log.w(TAG, "capture encode failed")
                 done(null, "encode_failed")
             }
         }
@@ -820,6 +859,7 @@ class ScreenTranslateService : Service() {
         runCatching { displayManager.unregisterDisplayListener(displayListener) }
         removeOverlay()
         main.removeCallbacksAndMessages(null)
+        worker.removeCallbacks(rebaselineSnapshotTask)
         worker.post {
             captureWidth = 0
             captureHeight = 0
@@ -1021,7 +1061,16 @@ class ScreenTranslateService : Service() {
     }
 
     private fun installFab(screenWidth: Int, screenHeight: Int) {
-        val size = dp(46)
+        val bubbleSize = dp(46)
+        val toggleHeight = dp(24)
+        val gap = dp(4)
+        val containerWidth = bubbleSize
+        val containerHeight = bubbleSize + gap + toggleHeight
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
         val fab = TextView(this).apply {
             text = "訳"
             textSize = 21f
@@ -1034,12 +1083,28 @@ class ScreenTranslateService : Service() {
                 setStroke(dp(1), Color.argb(170, 255, 255, 255))
             }
         }
+        val autoToggle = TextView(this).apply {
+            text = getString(R.string.screen_translate_auto_badge)
+            textSize = 9.5f
+            setTypeface(typeface, Typeface.BOLD)
+            maxLines = 1
+            isSingleLine = true
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            contentDescription = getString(R.string.screen_translate_auto_toggle_desc)
+        }
+        container.addView(fab, LinearLayout.LayoutParams(bubbleSize, bubbleSize))
+        container.addView(
+            autoToggle,
+            LinearLayout.LayoutParams(bubbleSize, toggleHeight).apply { topMargin = gap },
+        )
+
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val maxX = max(0, screenWidth - size)
-        val maxY = max(0, screenHeight - size)
+        val maxX = max(0, screenWidth - containerWidth)
+        val maxY = max(0, screenHeight - containerHeight)
         val params = WindowManager.LayoutParams(
-            size,
-            size,
+            containerWidth,
+            containerHeight,
             overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -1055,56 +1120,111 @@ class ScreenTranslateService : Service() {
         var startY = 0
         var moved = false
         val slop = ViewConfiguration.get(this).scaledTouchSlop
-        fab.setOnClickListener { if (!busy) triggerPending = true }
+        fun attachDragTouch(target: View, allowLongClick: Boolean) {
+            target.setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX
+                        downY = event.rawY
+                        startX = params.x
+                        startY = params.y
+                        moved = false
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = event.rawX - downX
+                        val dy = event.rawY - downY
+                        if (!moved && (abs(dx) > slop || abs(dy) > slop)) moved = true
+                        if (moved) {
+                            val (sw, sh) = screenSize()
+                            params.x = (startX + dx.toInt()).coerceIn(0, max(0, sw - containerWidth))
+                            params.y = (startY + dy.toInt()).coerceIn(0, max(0, sh - containerHeight))
+                            runCatching { windowManager.updateViewLayout(container, params) }
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (!moved) {
+                            if (allowLongClick && event.eventTime - event.downTime >= ViewConfiguration.getLongPressTimeout()) {
+                                target.performLongClick()
+                            } else {
+                                target.performClick()
+                            }
+                        } else {
+                            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                .putInt(PREF_X, params.x)
+                                .putInt(PREF_Y, params.y)
+                                .apply()
+                            rebaselineAutoLuma()
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_CANCEL -> true
+                    else -> false
+                }
+            }
+        }
+        fab.setOnClickListener { if (!busy) triggers.requestManual() }
         fab.setOnLongClickListener {
             if (!busy) showDetails(!panelDesiredVisible)
             true
         }
-        fab.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = event.rawX
-                    downY = event.rawY
-                    startX = params.x
-                    startY = params.y
-                    moved = false
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - downX
-                    val dy = event.rawY - downY
-                    if (!moved && (abs(dx) > slop || abs(dy) > slop)) moved = true
-                    if (moved) {
-                        val (sw, sh) = screenSize()
-                        params.x = (startX + dx.toInt()).coerceIn(0, max(0, sw - size))
-                        params.y = (startY + dy.toInt()).coerceIn(0, max(0, sh - size))
-                        runCatching { windowManager.updateViewLayout(fab, params) }
-                    }
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (!moved) {
-                        if (event.eventTime - event.downTime >= ViewConfiguration.getLongPressTimeout()) {
-                            fab.performLongClick()
-                        } else {
-                            fab.performClick()
-                        }
-                    } else {
-                        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                            .putInt(PREF_X, params.x)
-                            .putInt(PREF_Y, params.y)
-                            .apply()
-                    }
-                    true
-                }
-                MotionEvent.ACTION_CANCEL -> true
-                else -> false
-            }
-        }
-        windowManager.addView(fab, params)
+        autoToggle.setOnClickListener { toggleAutoModeFromBubble() }
+        attachDragTouch(fab, allowLongClick = true)
+        attachDragTouch(autoToggle, allowLongClick = false)
+        windowManager.addView(container, params)
+        fabContainer = container
         fabView = fab
+        autoToggleView = autoToggle
         fabParams = params
+        updateAutoToggleVisual()
         applyBusy(busy)
+    }
+
+    private fun isAutoActive(): Boolean = autoMode && !autoPaused
+
+    private fun updateAutoToggleVisual() {
+        val toggle = autoToggleView ?: return
+        val active = isAutoActive()
+        toggle.text = getString(R.string.screen_translate_auto_badge)
+        toggle.background = if (active) {
+            roundedDrawable(
+                Color.rgb(15, 138, 126),
+                dp(12).toFloat(),
+                dp(1),
+                Color.argb(220, 175, 248, 240),
+            )
+        } else {
+            roundedDrawable(
+                Color.argb(235, 22, 33, 38),
+                dp(12).toFloat(),
+                dp(1),
+                Color.argb(145, 135, 160, 166),
+            )
+        }
+        toggle.setTextColor(if (active) Color.WHITE else Color.rgb(172, 192, 196))
+        toggle.contentDescription = getString(
+            if (active) R.string.screen_translate_auto_on else R.string.screen_translate_auto_off,
+        )
+    }
+
+    private fun toggleAutoModeFromBubble() {
+        val nextEnabled = !isAutoActive()
+        autoMode = nextEnabled
+        autoPaused = false
+        if (!nextEnabled) {
+            triggers.clearAuto()
+        } else {
+            resetAutoLuma()
+        }
+        ScreenTranslateService.stageAutoModeUpdate(nextEnabled)
+        updateAutoToggleVisual()
+        Log.i(TAG, "bubble toggled auto=$nextEnabled")
+        Toast.makeText(
+            this,
+            if (nextEnabled) R.string.screen_translate_auto_on else R.string.screen_translate_auto_off,
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     private fun installPanel(screenWidth: Int) {
@@ -1738,7 +1858,7 @@ class ScreenTranslateService : Service() {
 
     private fun triggerAnalysisFromPanel() {
         if (busy) return
-        triggerPending = true
+        triggers.requestManual()
         showDetails(false)
     }
 
@@ -1809,10 +1929,12 @@ class ScreenTranslateService : Service() {
         previewInFlight = false
         clearWordHitViews()
         hideWordPopup()
-        runCatching { fabView?.let { windowManager.removeView(it) } }
+        runCatching { fabContainer?.let { windowManager.removeView(it) } }
         runCatching { panelView?.let { windowManager.removeView(it) } }
         runCatching { paintLayer?.let { windowManager.removeView(it) } }
+        fabContainer = null
         fabView = null
+        autoToggleView = null
         panelView = null
         canvasView = null
         fabParams = null
@@ -1841,7 +1963,7 @@ class ScreenTranslateService : Service() {
     }
 
     private fun applyOverlayVisibility() {
-        fabView?.visibility = View.VISIBLE
+        fabContainer?.visibility = View.VISIBLE
         paintLayer?.visibility = View.VISIBLE
         panelView?.visibility = if (panelDesiredVisible) View.VISIBLE else View.GONE
         updateCaptionVisibility()
@@ -1869,6 +1991,9 @@ class ScreenTranslateService : Service() {
         }
         applyPanelMode()
         updateCaptionVisibility()
+        // The panel itself lives on the captured display; treat our own UI
+        // change as the new baseline instead of a game text change.
+        rebaselineAutoLuma()
     }
 
     private fun updateCaptionVisibility() {
@@ -2136,7 +2261,15 @@ class ScreenTranslateService : Service() {
                 showCaption(translation, isError = false)
                 paintLayer?.visibility = View.VISIBLE
                 applyContentVisibility()
-                fabView?.visibility = View.VISIBLE
+                fabContainer?.visibility = View.VISIBLE
+                Log.i(
+                    TAG,
+                    "result shown source=${sourceText.length} translation=${translation.length} offline=$offlineOnly",
+                )
+                // Our own result overlay changes the captured pixels. Make it
+                // the new settled baseline so Auto Mode does not immediately
+                // capture the same screen again just to discard a duplicate.
+                rebaselineAutoLuma()
             } catch (_: Exception) {
                 renderErrorOnMain("screen_translate_error_internal", "")
             }
@@ -2284,14 +2417,60 @@ class ScreenTranslateService : Service() {
         }
     }
 
-    private fun onConfigUpdated(languageChanged: Boolean = false) {
-        lastAutoLuma = null
-        autoChangedAtMs = 0L
-        autoTriggeredForChange = false
+    private fun resetAutoLuma() {
+        autoRebaselineUntilMs = 0L
+        worker.removeCallbacks(rebaselineSnapshotTask)
+        worker.post {
+            autoLumaGate.reset()
+            lastAutoInspectMs = 0L
+        }
+    }
+
+    private fun rebaselineAutoLuma(delayMs: Long = OVERLAY_SETTLE_DELAY_MS) {
+        val deadline = SystemClock.uptimeMillis() + delayMs
+        if (deadline > autoRebaselineUntilMs) {
+            autoRebaselineUntilMs = deadline
+        }
+        worker.removeCallbacks(rebaselineSnapshotTask)
+        worker.post {
+            autoLumaGate.rebaseline()
+            lastAutoInspectMs = 0L
+        }
+        worker.postDelayed(rebaselineSnapshotTask, delayMs)
+    }
+
+    private fun snapshotLatestAsBaseline() {
+        if (ending || !contentVisible || captureBusy || busy) return
+        val image = latest ?: return
+        val width = image.width
+        val height = image.height
+        if (width <= 0 || height <= 0) return
+        val plane = image.planes.firstOrNull() ?: return
+        val sig = sampleCropLumaSignature(
+            width = width,
+            height = height,
+            buffer = plane.buffer,
+            rowStride = plane.rowStride,
+            pixelStride = plane.pixelStride,
+            cropLeft = cropLeft,
+            cropTop = cropTop,
+            cropRight = cropRight,
+            cropBottom = cropBottom,
+        )
+        autoLumaGate.acceptBaseline(sig, SystemClock.uptimeMillis())
+    }
+
+    private fun onConfigUpdated(languageChanged: Boolean = false, shouldResetAuto: Boolean = false) {
+        if (shouldResetAuto) {
+            resetAutoLuma()
+        } else if (!isAutoActive()) {
+            triggers.clearAuto()
+        }
         main.post {
             if (languageChanged) {
                 rebuildOverlayForLanguage()
             } else {
+                updateAutoToggleVisual()
                 applyContentVisibility()
                 if (panelMode == PanelMode.CAPTURE_PREVIEW) {
                     capturePreviewView?.setCrop(activeCrop())
@@ -2446,6 +2625,7 @@ class ScreenTranslateService : Service() {
             canvasView?.setData(currentWords, null, showFurigana)
         }
         updateCaptionVisibility()
+        rebaselineAutoLuma()
     }
 
     private fun showWordPopup(index: Int) {
@@ -2608,81 +2788,48 @@ class ScreenTranslateService : Service() {
             wordPopupParams = params
             updateCaptionVisibility()
         }
+        rebaselineAutoLuma()
     }
 
-    private fun inspectAutoModeLuma(image: Image) {
+    /** Returns false when the frame came from a reader being replaced. */
+    private fun inspectAutoModeLuma(image: Image): Boolean {
         val (sw, sh) = screenSize()
         if ((image.width > image.height) != (sw > sh)) {
             resizeCapture(sw, sh)
-            lastAutoLuma = null
-            autoChangedAtMs = 0L
-            autoTriggeredForChange = false
-            return
+            autoLumaGate.rebaseline()
+            autoRebaselineUntilMs = SystemClock.uptimeMillis() + OVERLAY_SETTLE_DELAY_MS
+            lastAutoInspectMs = 0L
+            return false
         }
         val now = SystemClock.uptimeMillis()
-        if (now - lastAutoInspectMs < autoIntervalMs) return
+        val inRebaselineWindow = now < autoRebaselineUntilMs
+        val minStep = if (inRebaselineWindow) 50L else autoIntervalMs
+        if (now - lastAutoInspectMs < minStep) return true
         lastAutoInspectMs = now
         val width = image.width
         val height = image.height
-        if (width <= 0 || height <= 0) return
-        val plane = image.planes.firstOrNull() ?: return
-        val buffer = plane.buffer
-        val rowStride = plane.rowStride
-        val pixelStride = plane.pixelStride
-
-        val x0 = (cropLeft * width).toInt().coerceIn(0, width - 1)
-        val y0 = (cropTop * height).toInt().coerceIn(0, height - 1)
-        val x1 = (cropRight * width).toInt().coerceIn(x0 + 1, width)
-        val y1 = (cropBottom * height).toInt().coerceIn(y0 + 1, height)
-        val cw = max(1, x1 - x0)
-        val ch = max(1, y1 - y0)
-
-        val gridW = 64
-        val gridH = 24
-        val sig = IntArray(gridW * gridH)
-        var idxOut = 0
-        for (gy in 0 until gridH) {
-            val py = (y0 + (gy * ch) / gridH).coerceIn(0, height - 1)
-            val rowBase = py * rowStride
-            for (gx in 0 until gridW) {
-                val px = (x0 + (gx * cw) / gridW).coerceIn(0, width - 1)
-                val offset = rowBase + px * pixelStride
-                if (offset + 2 < buffer.limit()) {
-                    val r = buffer.get(offset).toInt() and 0xFF
-                    val g = buffer.get(offset + 1).toInt() and 0xFF
-                    val b = buffer.get(offset + 2).toInt() and 0xFF
-                    sig[idxOut] = (r * 77 + g * 150 + b * 29) shr 8
-                }
-                idxOut += 1
-            }
+        if (width <= 0 || height <= 0) return true
+        val plane = image.planes.firstOrNull() ?: return true
+        val sig = sampleCropLumaSignature(
+            width = width,
+            height = height,
+            buffer = plane.buffer,
+            rowStride = plane.rowStride,
+            pixelStride = plane.pixelStride,
+            cropLeft = cropLeft,
+            cropTop = cropTop,
+            cropRight = cropRight,
+            cropBottom = cropBottom,
+        )
+        if (inRebaselineWindow) {
+            autoLumaGate.acceptBaseline(sig, now)
+            return true
         }
-
-        val prev = lastAutoLuma
-        if (prev == null || prev.size != sig.size) {
-            lastAutoLuma = sig
-            autoChangedAtMs = now
-            autoTriggeredForChange = false
-            return
+        if (autoLumaGate.observe(sig, now, autoSettleMs)) {
+            Log.i(TAG, "auto trigger t=$now settle=$autoSettleMs")
+            triggers.requestAuto()
         }
-        var diffSum = 0L
-        var strongCount = 0
-        for (i in sig.indices) {
-            val delta = abs(sig[i] - prev[i])
-            diffSum += delta.toLong()
-            if (delta >= 24) strongCount += 1
-        }
-        val diff = diffSum.toFloat() / (sig.size.toFloat() * 255f)
-        val strongRatio = strongCount.toFloat() / sig.size.toFloat()
-        if (strongRatio >= 0.004f || diff > 0.03f) {
-            lastAutoLuma = sig
-            autoChangedAtMs = now
-            autoTriggeredForChange = false
-            return
-        }
-        if (!autoTriggeredForChange && now - autoChangedAtMs >= autoSettleMs) {
-            autoTriggeredForChange = true
-            triggerPending = true
-        }
+        return true
     }
 
     private fun buildHistory(payload: JSONObject, currentId: String) {
@@ -2777,7 +2924,9 @@ class ScreenTranslateService : Service() {
         showDetails(false)
         showCaption(text, isError = true)
         applyPanelTab()
-        fabView?.visibility = View.VISIBLE
+        fabContainer?.visibility = View.VISIBLE
+        Log.w(TAG, "error shown code=$code")
+        rebaselineAutoLuma()
     }
 
     // --- Notification ----------------------------------------------------
