@@ -29,6 +29,12 @@ const readyProfile = {
   staff: [{ id: "s545", name: "Nakazawa Takumi", count: 3, examples: [] }],
   voices: [{ id: "s2001", name: "Suzumura Kenichi", count: 2, examples: [] }],
   topGames: ["Ever17", "CLANNAD"],
+  availableTags: [
+    { id: "g505", name: "Cherry Blossom", count: 5, examples: [] },
+    { id: "g902", name: "Island", count: 4, examples: [] },
+    { id: "g777", name: "Nakige", count: 3, examples: [] },
+    { id: "g888", name: "Coming of Age", count: 2, examples: [] },
+  ],
 };
 
 const plainCard = {
@@ -173,6 +179,148 @@ describe("for you panel", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("filters the local tag list without re-querying VNDB", async () => {
+    renderPanel();
+    await screen.findByRole("list");
+    const callsBefore = vi.mocked(api.forYouSearch).mock.calls.length;
+    const tagSearch = screen.getByRole("searchbox", { name: "Search tags" });
+    await userEvent.type(tagSearch, "island");
+    const list = screen.getByRole("group", { name: "Search tags" });
+    expect(within(list).getByText("Island")).toBeInTheDocument();
+    expect(within(list).queryByText("Nakige")).toBeNull();
+    expect(vi.mocked(api.forYouSearch).mock.calls.length).toBe(callsBefore);
+  });
+
+  it("applies one searched tag as a narrowing filter and clears it", async () => {
+    renderPanel();
+    await screen.findByRole("list");
+    const tagSearch = screen.getByRole("searchbox", { name: "Search tags" });
+    await userEvent.type(tagSearch, "island");
+    await userEvent.click(
+      within(screen.getByRole("group", { name: "Search tags" })).getByRole("button", {
+        name: /Island/,
+      }),
+    );
+    await vi.waitFor(() => {
+      expect(api.forYouSearch).toHaveBeenLastCalledWith({
+        source: "combined",
+        page: 1,
+        sort: "taste",
+        tagId: "g902",
+      });
+    });
+    expect(screen.getByText("Showing VNs tagged Island")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Clear tag filter" })).toBeInTheDocument();
+
+    // Changing another filter keeps the tag narrowing.
+    await userEvent.selectOptions(screen.getByLabelText("Sort by"), "rating");
+    await vi.waitFor(() => {
+      expect(api.forYouSearch).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tagId: "g902", sort: "rating" }),
+      );
+    });
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear tag filter" }));
+    await vi.waitFor(() => {
+      const last = vi.mocked(api.forYouSearch).mock.calls.at(-1)?.[0];
+      expect(last).toBeDefined();
+      expect("tagId" in (last ?? {})).toBe(false);
+    });
+  });
+
+  it("shows loading feedback and keeps only the latest tag result", async () => {
+    let resolveFirst: (page: ReturnType<typeof searchPage>) => void = () => {};
+    let resolveSecond: (page: ReturnType<typeof searchPage>) => void = () => {};
+    const first = new Promise<ReturnType<typeof searchPage>>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const second = new Promise<ReturnType<typeof searchPage>>((resolve) => {
+      resolveSecond = resolve;
+    });
+    vi.mocked(api.forYouSearch)
+      .mockResolvedValueOnce(searchPage())
+      .mockReturnValueOnce(first)
+      .mockReturnValueOnce(second);
+    renderPanel();
+    await screen.findByRole("list");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Filter by Cherry Blossom" }),
+    );
+    await vi.waitFor(() => {
+      expect(api.forYouSearch).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tagId: "g505" }),
+      );
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Loading VNs tagged Cherry Blossom",
+    );
+    expect(screen.queryByText("Showing VNs tagged Cherry Blossom")).toBeNull();
+    expect(screen.getByRole("list")).toHaveClass("foryou__list--busy");
+    expect(screen.getByRole("list")).toHaveAttribute("aria-busy", "true");
+
+    // Switching tags while the first request is pending supersedes it.
+    await userEvent.click(screen.getByRole("button", { name: "Filter by Island" }));
+    await vi.waitFor(() => {
+      expect(api.forYouSearch).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tagId: "g902" }),
+      );
+    });
+    const staleCard = { ...plainCard, vnId: "v999", title: "Stale Result" };
+    await act(async () => {
+      resolveFirst(searchPage([staleCard]));
+    });
+    expect(screen.queryByText("Stale Result")).toBeNull();
+    expect(screen.getByRole("list")).toHaveClass("foryou__list--busy");
+
+    const freshCard = { ...plainCard, vnId: "v777", title: "Fresh Result" };
+    await act(async () => {
+      resolveSecond(searchPage([freshCard]));
+    });
+    await vi.waitFor(() => {
+      expect(screen.getByText("Fresh Result")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Stale Result")).toBeNull();
+    expect(screen.getByRole("list")).not.toHaveClass("foryou__list--busy");
+    expect(screen.getByText("Showing VNs tagged Island")).toBeInTheDocument();
+  });
+
+  it("applies a taste chip as the tag filter", async () => {
+    renderPanel();
+    await screen.findByRole("list");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Filter by Cherry Blossom" }),
+    );
+    await vi.waitFor(() => {
+      expect(api.forYouSearch).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tagId: "g505" }),
+      );
+    });
+    expect(
+      screen.getByRole("button", { name: "Filter by Cherry Blossom" }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("explains when tag search has no matches or no cached tags", async () => {
+    renderPanel();
+    await screen.findByRole("list");
+    await userEvent.type(
+      screen.getByRole("searchbox", { name: "Search tags" }),
+      "zzzz",
+    );
+    expect(screen.getByText("No matching tags")).toBeInTheDocument();
+  });
+
+  it("says honestly when the library has no cached tags", async () => {
+    vi.mocked(api.forYouProfile).mockResolvedValue({
+      ...readyProfile,
+      availableTags: [],
+    });
+    renderPanel();
+    await screen.findByRole("list");
+    expect(screen.getByText("No tags cached from VNDB yet")).toBeInTheDocument();
   });
 
   it("refreshes both the profile and current search results", async () => {

@@ -3,6 +3,8 @@
 //! Filter shapes (`developer`/`staff` nested IDs, `tag` `[id, maxSpoiler, minRating]`, `staff` matching VAs)
 //! match live VNDB Kana v2; returned `notes` are stable i18n keys (`seeds`, `source`).
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use vn_core::clock::Timestamp;
@@ -16,6 +18,33 @@ use crate::vndb::dto::{Vn, VnQuery};
 
 /// Cache TTL for a For-you result page (24h; seed changes already bust the hashed cache key).
 const RESULT_TTL_MS: i64 = 24 * 60 * 60 * 1000;
+
+/// Monotonic token of the most recent For-you search. Rapid filter/tag changes
+/// supersede older requests so they stop before spending more VNDB quota.
+static LATEST_SEARCH: AtomicU64 = AtomicU64::new(0);
+
+fn begin_search() -> u64 {
+    LATEST_SEARCH.fetch_add(1, Ordering::SeqCst) + 1
+}
+
+fn search_is_current(token: u64) -> bool {
+    LATEST_SEARCH.load(Ordering::SeqCst) == token
+}
+
+fn search_cancelled() -> CommandError {
+    CommandError::new(
+        "cancelled",
+        "A newer recommendation search replaced this one.",
+    )
+}
+
+fn ensure_current(token: u64) -> CommandResult<()> {
+    if search_is_current(token) {
+        Ok(())
+    } else {
+        Err(search_cancelled())
+    }
+}
 
 /// How long the tag-breadth lookup is reused. A tag's catalogue breadth
 /// drifts on the scale of months; a week keeps the cost at one request per
@@ -100,8 +129,24 @@ pub struct ForYouRequest {
     pub language: Option<String>,
     /// Order; `taste` when omitted.
     pub sort: Option<ForYouSort>,
+    /// Optional VNDB tag id to narrow every result to VNs carrying that tag.
+    pub tag_id: Option<String>,
     /// 1-based page.
     pub page: Option<u32>,
+}
+
+/// VNDB tag ids look like `g505`: short ASCII alphanumerics.
+fn valid_tag_id(tag: &str) -> bool {
+    !tag.is_empty() && tag.len() <= 16 && tag.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+fn validate_request_tag(request: &ForYouRequest) -> CommandResult<()> {
+    if let Some(tag) = &request.tag_id
+        && !valid_tag_id(tag)
+    {
+        return Err(CommandError::new("invalid", "tag id is not valid"));
+    }
+    Ok(())
 }
 
 /// One seed signal as the panel shows it.
@@ -151,6 +196,8 @@ pub struct ForYouProfileView {
     pub voices: Vec<SignalView>,
     /// Strongest seed games, titles only.
     pub top_games: Vec<String>,
+    /// Local tag catalogue from cached VNDB details, for the tag search filter.
+    pub available_tags: Vec<SignalView>,
 }
 
 /// One recommendation card.
@@ -244,7 +291,7 @@ pub async fn for_you_profile(state: State<'_, AppState>) -> CommandResult<ForYou
     let pool = state.db().pool();
     let games = crate::db::queries::for_you::seeded_games(pool).await?;
     let seeds = for_you::for_you_seeds(&games);
-    Ok(view_from_seeds(&seeds))
+    Ok(view_from_seeds(&seeds, &games))
 }
 
 /// Search VNDB for VNs matching the library's taste.
@@ -256,6 +303,8 @@ pub async fn for_you_search(
     state: State<'_, AppState>,
     request: ForYouRequest,
 ) -> CommandResult<ForYouPage> {
+    let token = begin_search();
+    validate_request_tag(&request)?;
     let pool = state.db().pool();
     let timestamp = Timestamp::now().map_err(|err| CommandError::new("clock", err.to_string()))?;
     backfill_missing_credits(pool, state.vndb()).await;
@@ -263,27 +312,18 @@ pub async fn for_you_search(
     let seeds = for_you::for_you_seeds(&games);
 
     if !seeds.ready {
-        return Ok(ForYouPage {
-            items: Vec::new(),
-            more: false,
-            from_cache: false,
-            note: Some("seeds".to_owned()),
-        });
+        return Ok(empty_page("seeds"));
     }
 
     let page = request.page.unwrap_or(1).max(1);
-    // Include `RANKING_VERSION` so ranking changes invalidate older cached pages immediately.
-    let cache_key = format!(
-        "for_you:{}:{}:{}:{page}",
-        RANKING_VERSION,
-        seeds_hash(&seeds),
-        request_key(&request)
-    );
+    let cache_key = result_cache_key(&seeds, &request, page);
     if let Some(payload) = cache::get_fresh(pool, &cache_key, timestamp).await?
         && let Ok(cached) = serde_json::from_str::<ForYouPage>(&payload)
     {
         return Ok(cached);
     }
+
+    ensure_current(token)?;
 
     // Batch-fetch catalogue tag breadth (how many VNs carry each seed tag, cached 7 days) so ranking separates defining themes from common tags.
     let mut seeds = seeds;
@@ -296,12 +336,7 @@ pub async fn for_you_search(
     // improvement, not a prerequisite, and the page must not die for it.
 
     let Some(filters) = build_filter(request.source, &seeds, &request) else {
-        return Ok(ForYouPage {
-            items: Vec::new(),
-            more: false,
-            from_cache: false,
-            note: Some("source".to_owned()),
-        });
+        return Ok(empty_page("source"));
     };
 
     let is_taste = matches!(request.sort, None | Some(ForYouSort::Taste));
@@ -318,6 +353,7 @@ pub async fn for_you_search(
         sort: primary_sort.to_owned(),
         reverse: true,
     };
+    ensure_current(token)?;
     let primary = match state.vndb().clone().search_vns(&query).await {
         Ok(result) => result,
         Err(err) => {
@@ -340,16 +376,20 @@ pub async fn for_you_search(
     merge_unowned(&mut pool_vns, &mut seen_ids, &owned, primary.results);
 
     if is_taste {
+        let mut pool = TastePool {
+            vns: &mut pool_vns,
+            seen_ids: &mut seen_ids,
+        };
         more |= supplement_taste_pool(
             state.vndb(),
             &request,
             &seeds,
             &owned,
             page,
-            &mut pool_vns,
-            &mut seen_ids,
+            &mut pool,
+            token,
         )
-        .await;
+        .await?;
     }
 
     let ranked = for_you::rank_candidates(
@@ -368,6 +408,26 @@ pub async fn for_you_search(
         cache::put(pool, &cache_key, &serialised, RESULT_TTL_MS, timestamp).await?;
     }
     Ok(response)
+}
+
+/// Empty page carrying one stable i18n note code.
+fn empty_page(note: &str) -> ForYouPage {
+    ForYouPage {
+        items: Vec::new(),
+        more: false,
+        from_cache: false,
+        note: Some(note.to_owned()),
+    }
+}
+
+/// Cache key for one For-you page; `RANKING_VERSION` busts older cached pages.
+fn result_cache_key(seeds: &ForYouSeeds, request: &ForYouRequest, page: u32) -> String {
+    format!(
+        "for_you:{}:{}:{}:{page}",
+        RANKING_VERSION,
+        seeds_hash(seeds),
+        request_key(request)
+    )
 }
 
 /// Fill missing `staff_json` / `va_json` on existing library details once per
@@ -451,19 +511,26 @@ fn merge_unowned(
     }
 }
 
+/// Mutable unowned-candidate accumulator shared by the primary and supplemental queries.
+struct TastePool<'a> {
+    vns: &'a mut Vec<Vn>,
+    seen_ids: &'a mut std::collections::HashSet<String>,
+}
+
 async fn supplement_taste_pool(
     client: &crate::vndb::VndbClient,
     request: &ForYouRequest,
     seeds: &ForYouSeeds,
     owned: &std::collections::HashSet<String>,
     page: u32,
-    pool_vns: &mut Vec<Vn>,
-    seen_ids: &mut std::collections::HashSet<String>,
-) -> bool {
+    pool: &mut TastePool<'_>,
+    token: u64,
+) -> CommandResult<bool> {
     let mut more = false;
     match request.source {
         ForYouSource::Combined => {
             if let Some(filters) = affinity_filter(seeds, request) {
+                ensure_current(token)?;
                 let query = VnQuery {
                     filters,
                     fields: FIELDS.to_owned(),
@@ -474,12 +541,13 @@ async fn supplement_taste_pool(
                 };
                 if let Ok(extra) = client.clone().search_vns(&query).await {
                     more |= extra.more;
-                    merge_unowned(pool_vns, seen_ids, owned, extra.results);
+                    merge_unowned(pool.vns, pool.seen_ids, owned, extra.results);
                 }
             }
         }
         ForYouSource::Voices => {
-            for actor_id in underrepresented_voice_ids(&seeds.voices, pool_vns) {
+            for actor_id in underrepresented_voice_ids(&seeds.voices, pool.vns) {
+                ensure_current(token)?;
                 let filters = refine(
                     serde_json::json!(["staff", "=", ["id", "=", actor_id]]),
                     request,
@@ -494,13 +562,13 @@ async fn supplement_taste_pool(
                 };
                 if let Ok(extra) = client.clone().search_vns(&query).await {
                     more |= extra.more;
-                    merge_unowned(pool_vns, seen_ids, owned, extra.results);
+                    merge_unowned(pool.vns, pool.seen_ids, owned, extra.results);
                 }
             }
         }
         ForYouSource::Tags | ForYouSource::Studios | ForYouSource::Staff => {}
     }
-    more
+    Ok(more)
 }
 
 fn underrepresented_voice_ids(voices: &[SeedSignal], unowned_vns: &[Vn]) -> Vec<String> {
@@ -751,6 +819,13 @@ fn refine(signal: serde_json::Value, request: &ForYouRequest) -> serde_json::Val
     if let Some(after) = &request.released_after {
         extra.push(serde_json::json!(["released", ">=", after]));
     }
+    if let Some(tag) = &request.tag_id {
+        extra.push(serde_json::json!([
+            "tag",
+            "=",
+            [tag, TAG_MAX_SPOILER, TAG_MIN_RATING]
+        ]));
+    }
     if extra.is_empty() {
         return signal;
     }
@@ -770,7 +845,7 @@ fn seeds_hash(seeds: &ForYouSeeds) -> String {
 /// Hash the request shape, so two pages of one query share a prefix.
 fn request_key(request: &ForYouRequest) -> String {
     let canonical = format!(
-        "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
+        "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
         request.source,
         request.length,
         request.rating_min,
@@ -778,6 +853,7 @@ fn request_key(request: &ForYouRequest) -> String {
         request.released_after,
         request.language,
         request.sort,
+        request.tag_id,
     );
     short_hash(&canonical)
 }
@@ -904,7 +980,10 @@ pub(crate) fn seed_summary(seeds: &ForYouSeeds) -> SeedSummaryView {
     }
 }
 
-fn view_from_seeds(seeds: &ForYouSeeds) -> ForYouProfileView {
+fn view_from_seeds(
+    seeds: &ForYouSeeds,
+    games: &[vn_core::taste::ProfiledGame],
+) -> ForYouProfileView {
     let summary = seed_summary(seeds);
     ForYouProfileView {
         considered: summary.considered,
@@ -914,6 +993,15 @@ fn view_from_seeds(seeds: &ForYouSeeds) -> ForYouProfileView {
         staff: summary.staff,
         voices: summary.voices,
         top_games: summary.top_games,
+        available_tags: for_you::available_tags(games)
+            .into_iter()
+            .map(|signal| SignalView {
+                id: signal.id,
+                name: signal.name,
+                count: signal.count,
+                examples: signal.examples,
+            })
+            .collect(),
     }
 }
 
@@ -981,6 +1069,7 @@ mod tests {
             released_after: None,
             language: None,
             sort: None,
+            tag_id: None,
             page: None,
         }
     }
@@ -1364,5 +1453,130 @@ mod tests {
         fourth.title = "Written Three".to_owned();
         let view = taste_view(&[fav, third, fourth]);
         assert_eq!(view.seeds.staff[0].count, 3);
+    }
+
+    fn contains_tag_predicate(value: &serde_json::Value, tag: &str) -> bool {
+        match value {
+            serde_json::Value::Array(items) => {
+                let direct = items.first().and_then(serde_json::Value::as_str) == Some("tag")
+                    && items.get(1).and_then(serde_json::Value::as_str) == Some("=")
+                    && items
+                        .get(2)
+                        .and_then(serde_json::Value::as_array)
+                        .and_then(|inner| inner.first())
+                        .and_then(serde_json::Value::as_str)
+                        == Some(tag);
+                direct || items.iter().any(|item| contains_tag_predicate(item, tag))
+            }
+            serde_json::Value::Object(map) => {
+                map.values().any(|item| contains_tag_predicate(item, tag))
+            }
+            _ => false,
+        }
+    }
+
+    #[test]
+    fn a_tag_filter_narrows_every_source_with_the_same_predicate() {
+        for source in [
+            ForYouSource::Combined,
+            ForYouSource::Tags,
+            ForYouSource::Studios,
+            ForYouSource::Staff,
+            ForYouSource::Voices,
+        ] {
+            let mut req = request(source);
+            req.tag_id = Some("g505".to_owned());
+            let filter = build_filter(source, &seeds(), &req).expect("seeds exist");
+            assert!(
+                contains_tag_predicate(&filter, "g505"),
+                "{source:?} filter must carry the AND tag predicate, got {filter}"
+            );
+        }
+    }
+
+    #[test]
+    fn tag_filter_combines_with_other_filters_and_sorting() {
+        let mut req = request(ForYouSource::Tags);
+        req.tag_id = Some("g505".to_owned());
+        req.rating_min = Some(80);
+        req.sort = Some(ForYouSort::Rating);
+        let filter = build_filter(ForYouSource::Tags, &seeds(), &req).expect("seeds exist");
+        let text = filter.to_string();
+        assert!(text.contains(r#"["rating",">=",80]"#));
+        assert!(contains_tag_predicate(&filter, "g505"));
+        assert!(text.contains(r#""and""#));
+    }
+
+    #[test]
+    fn newer_search_token_supersedes_older_requests() {
+        let first = begin_search();
+        assert!(search_is_current(first));
+        let second = begin_search();
+        assert!(!search_is_current(first));
+        assert!(search_is_current(second));
+    }
+
+    #[test]
+    fn request_key_changes_when_a_tag_filter_is_applied() {
+        let plain = request(ForYouSource::Combined);
+        let mut tagged = request(ForYouSource::Combined);
+        tagged.tag_id = Some("g505".to_owned());
+        assert_ne!(request_key(&plain), request_key(&tagged));
+        assert_eq!(
+            request_key(&plain),
+            request_key(&request(ForYouSource::Combined))
+        );
+    }
+
+    #[test]
+    fn tag_ids_are_validated_before_querying() {
+        assert!(valid_tag_id("g505"));
+        assert!(valid_tag_id("c1234"));
+        assert!(!valid_tag_id(""));
+        assert!(!valid_tag_id("g505;drop"));
+        assert!(!valid_tag_id("g505 1"));
+        assert!(!valid_tag_id(&"g".repeat(17)));
+    }
+
+    #[test]
+    fn profile_exposes_available_tags_from_cached_details() {
+        let mut game = vn_core::taste::ProfiledGame {
+            id: "1".to_owned(),
+            title: "First".to_owned(),
+            status: "completed".to_owned(),
+            rating: Some(90),
+            tags: vec![
+                vn_core::taste::TagWeight {
+                    id: Some("g505".to_owned()),
+                    name: "Cherry Blossom".to_owned(),
+                    category: None,
+                    rating: 2.5,
+                    spoiler: 0,
+                },
+                vn_core::taste::TagWeight {
+                    id: Some("g9".to_owned()),
+                    name: "Spoiler Tag".to_owned(),
+                    category: None,
+                    rating: 2.5,
+                    spoiler: 2,
+                },
+            ],
+            work_id: None,
+            developers: Vec::new(),
+            staff: Vec::new(),
+            voices: Vec::new(),
+        };
+        game.status = "completed".to_owned();
+        let view = view_from_seeds(&for_you::for_you_seeds(&[game.clone()]), &[game]);
+        let ids: Vec<&str> = view
+            .available_tags
+            .iter()
+            .map(|tag| tag.id.as_str())
+            .collect();
+        assert_eq!(
+            ids,
+            vec!["g505"],
+            "only non-spoiler cached tags are offered"
+        );
     }
 }

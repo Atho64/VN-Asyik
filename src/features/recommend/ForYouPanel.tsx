@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useI18n } from "@/app/useI18n";
 import { useAppStore } from "@/app/store";
@@ -6,10 +6,12 @@ import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { Icon } from "@/components/Icon";
 import { api, IpcError } from "@/lib/ipc/client";
+import { foldTitle } from "@/lib/library";
 import type {
   ForYouCard,
   ForYouProfile,
   ForYouRequest,
+  ForYouSignal,
   ForYouSort,
   ForYouSource,
 } from "@/lib/ipc/types";
@@ -89,6 +91,7 @@ interface Filters {
   released: (typeof RELEASED)[number][0];
   language: string;
   sort: ForYouSort;
+  tagId: string | null;
 }
 
 const DEFAULT_FILTERS: Filters = {
@@ -98,7 +101,14 @@ const DEFAULT_FILTERS: Filters = {
   released: "",
   language: "",
   sort: "taste",
+  tagId: null,
 };
+
+/** How many tag suggestions the local search list shows at once. */
+const MAX_TAG_RESULTS = 8;
+
+/** Stable empty list so the tag filter memo does not recompute every render. */
+const EMPTY_TAGS: ForYouSignal[] = [];
 
 function releasedAfter(range: Filters["released"]): string | undefined {
   if (range === "") return undefined;
@@ -121,6 +131,7 @@ function buildRequest(
   const after = releasedAfter(filters.released);
   if (after) request.releasedAfter = after;
   if (filters.language) request.language = filters.language;
+  if (filters.tagId) request.tagId = filters.tagId;
   return request;
 }
 
@@ -138,6 +149,26 @@ export function ForYouPanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [tagQuery, setTagQuery] = useState("");
+
+  const availableTags = profile?.availableTags ?? EMPTY_TAGS;
+  const visibleTags = useMemo(() => {
+    const needle = foldTitle(tagQuery);
+    const matches =
+      needle.length === 0
+        ? availableTags
+        : availableTags.filter((tag) => foldTitle(tag.name).includes(needle));
+    return matches.slice(0, MAX_TAG_RESULTS);
+  }, [availableTags, tagQuery]);
+  const activeTagName = filters.tagId
+    ? (availableTags.find((tag) => tag.id === filters.tagId)?.name ??
+      profile?.tags.find((tag) => tag.id === filters.tagId)?.name ??
+      filters.tagId)
+    : null;
+
+  const applyTag = (tagId: string | null): void => {
+    setFilters((current) => ({ ...current, tagId }));
+  };
 
   // Deferred, like the ask tab's settings fetch: state changes inside the
   // awaited closure, never synchronously in the effect body.
@@ -185,6 +216,7 @@ export function ForYouPanel() {
         setPage(1);
       } catch (caught) {
         if (active) {
+          if (caught instanceof IpcError && caught.code === "cancelled") return;
           setError(caught instanceof IpcError ? caught.message : t("common.error"));
         }
       } finally {
@@ -207,6 +239,7 @@ export function ForYouPanel() {
       setFromCache(next.fromCache);
       setPage(page + 1);
     } catch (caught) {
+      if (caught instanceof IpcError && caught.code === "cancelled") return;
       setError(caught instanceof IpcError ? caught.message : t("common.error"));
     } finally {
       setBusy(false);
@@ -265,13 +298,92 @@ export function ForYouPanel() {
           <div className="foryou__taste">
             <span className="foryou__taste-label">{t("recommend.foryou.taste")}</span>
             {profile.tags.map((tag) => (
-              <Chip key={tag.id}>
+              <Chip
+                key={tag.id}
+                selected={filters.tagId === tag.id}
+                ariaLabel={t("recommend.foryou.tagApply", { tag: tag.name })}
+                onClick={() => applyTag(filters.tagId === tag.id ? null : tag.id)}
+              >
                 {tag.name}
                 <span className="foryou__taste-count">{tag.count}</span>
               </Chip>
             ))}
           </div>
         )}
+
+        <div className="foryou__tagsearch">
+          <label className="field foryou__tagsearch-field">
+            <span className="foryou__filter-label">
+              {t("recommend.foryou.tagSearchLabel")}
+            </span>
+            <div className="search">
+              <span className="search__icon">
+                <Icon name="search" />
+              </span>
+              <input
+                className="input"
+                type="search"
+                value={tagQuery}
+                onChange={(event) => setTagQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    const first = visibleTags[0];
+                    if (first) {
+                      event.preventDefault();
+                      applyTag(first.id);
+                    }
+                  } else if (event.key === "Escape") {
+                    setTagQuery("");
+                  }
+                }}
+                placeholder={t("recommend.foryou.tagSearchPlaceholder")}
+                aria-label={t("recommend.foryou.tagSearchLabel")}
+              />
+            </div>
+          </label>
+          {filters.tagId && activeTagName ? (
+            <button
+              type="button"
+              className="chip foryou__tagactive"
+              onClick={() => applyTag(null)}
+              aria-label={t("recommend.foryou.tagClear")}
+            >
+              {t("recommend.foryou.tagActive", { tag: activeTagName })}
+              <Icon name="close" size={12} />
+            </button>
+          ) : null}
+          {availableTags.length === 0 ? (
+            <p className="caption foryou__taghint">
+              {t("recommend.foryou.tagSearchNoData")}
+            </p>
+          ) : tagQuery.trim().length === 0 ? null : visibleTags.length === 0 ? (
+            <p className="caption foryou__taghint">
+              {t("recommend.foryou.tagSearchEmpty")}
+            </p>
+          ) : (
+            <div
+              className="foryou__taglist"
+              role="group"
+              aria-label={t("recommend.foryou.tagSearchLabel")}
+            >
+              {visibleTags.map((tag) => (
+                <button
+                  key={tag.id}
+                  type="button"
+                  className="foryou__tagitem"
+                  aria-pressed={filters.tagId === tag.id}
+                  disabled={busy}
+                  onClick={() => applyTag(tag.id)}
+                >
+                  <span className="foryou__tagitem-name">{tag.name}</span>
+                  <span className="caption tnum">
+                    {t("recommend.foryou.tagResultCount", { count: tag.count })}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
         <div className="foryou__filters">
           <label className="field">
@@ -403,6 +515,20 @@ export function ForYouPanel() {
         <p className="notice">{t("recommend.foryou.fromCache")}</p>
       )}
 
+      {activeTagName && !busy && (
+        <p className="notice">
+          {t("recommend.foryou.tagNarrowed", { tag: activeTagName })}
+        </p>
+      )}
+
+      {busy && items.length > 0 && (
+        <p className="notice" role="status">
+          {activeTagName
+            ? t("recommend.foryou.tagLoading", { tag: activeTagName })
+            : t("recommend.foryou.searching")}
+        </p>
+      )}
+
       {note === "seeds" && <p className="notice">{t("recommend.foryou.noteSeeds")}</p>}
       {note === "source" && <p className="notice">{t("recommend.foryou.noteSource")}</p>}
 
@@ -420,7 +546,10 @@ export function ForYouPanel() {
       )}
 
       {items.length > 0 && (
-        <ol className="foryou__list">
+        <ol
+          className={busy ? "foryou__list foryou__list--busy" : "foryou__list"}
+          aria-busy={busy}
+        >
           {items.map((card, index) => (
             <ForYouCardView
               key={card.vnId}
