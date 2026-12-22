@@ -709,6 +709,8 @@ async fn library_export_preview_merge_and_restore_keep_the_journal() {
         global_notes: vec![],
         reading_goals: vec![],
         achievement_unlocks: vec![],
+        collections: vec![],
+        collection_items: vec![],
         prefs: file.prefs,
         appearance: Stored::default(),
     };

@@ -39,6 +39,23 @@ pub async fn list_games(pool: &SqlitePool) -> Result<Vec<Game>, DbError> {
     games_from(rows)
 }
 
+/// Live games with one status, newest first, bounded by `limit`.
+pub async fn list_games_by_status(
+    pool: &SqlitePool,
+    status: GameStatus,
+    limit: i64,
+) -> Result<Vec<Game>, DbError> {
+    let rows: Vec<GameRow> = sqlx::query_as(
+        "SELECT id, title, title_original, vndb_id, status, rating, notes, length_minutes, manual_playtime_ms, accent_color, cover_url, cover_sexual, cover_violence, custom_cover_path, custom_cover_source_vndb, started_at, finished_at, updated_at, device_id, deleted
+         FROM games WHERE deleted = 0 AND status = ? ORDER BY updated_at DESC, id DESC LIMIT ?",
+    )
+    .bind(status.as_str())
+    .bind(limit.max(0))
+    .fetch_all(pool)
+    .await?;
+    games_from(rows)
+}
+
 /// Every game, including tombstoned ones, for sync.
 ///
 /// The UI queries filter `deleted = 0`, which is right for the UI and wrong for

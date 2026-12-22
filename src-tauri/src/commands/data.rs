@@ -44,6 +44,8 @@ pub struct DataImportPreview {
     pub global_notes: usize,
     pub reading_goals: usize,
     pub achievement_unlocks: usize,
+    pub collections: usize,
+    pub collection_items: usize,
     pub same_device: bool,
     pub can_restore: bool,
 }
@@ -258,6 +260,7 @@ fn parse_file(contents: &str) -> CommandResult<ImportPayload> {
         )?;
         validate_reading_goals(&payload.reading_goals)?;
         validate_achievement_unlocks(&payload.achievement_unlocks)?;
+        validate_collections(&payload.collections, &payload.collection_items)?;
         Ok(ImportPayload::Backup(Box::new(payload)))
     } else if transfer_marker && !backup_marker {
         let payload: SyncPayload = serde_json::from_str(contents).map_err(|_| invalid_file())?;
@@ -295,7 +298,21 @@ fn validate_transfer(payload: &SyncPayload) -> CommandResult<()> {
         &payload.global_notes,
     )?;
     validate_reading_goals(&payload.reading_goals)?;
-    validate_achievement_unlocks(&payload.achievement_unlocks)
+    validate_achievement_unlocks(&payload.achievement_unlocks)?;
+    validate_collections(&payload.collections, &payload.collection_items)
+}
+
+fn validate_collections(
+    collections: &[vn_core::collections::Collection],
+    items: &[vn_core::collections::CollectionItem],
+) -> CommandResult<()> {
+    unique_ids(collections.iter().map(|row| row.meta.id))?;
+    unique_ids(items.iter().map(|row| row.meta.id))?;
+    for collection in collections {
+        let mut normalized = collection.clone();
+        normalized.validate().map_err(|_| invalid_file())?;
+    }
+    Ok(())
 }
 
 fn validate_achievement_unlocks(
@@ -372,6 +389,7 @@ fn validate_rows(
 }
 
 /// Validate relationships against the file and existing rows without writing.
+#[allow(clippy::too_many_arguments)]
 async fn validate_references(
     pool: &SqlitePool,
     games: &[Game],
@@ -379,6 +397,8 @@ async fn validate_references(
     chapters: &[Chapter],
     sessions: &[PlaySession],
     endings: &[Ending],
+    collections: &[vn_core::collections::Collection],
+    collection_items: &[vn_core::collections::CollectionItem],
 ) -> CommandResult<()> {
     let local_games: Vec<(String,)> = sqlx::query_as("SELECT id FROM games")
         .fetch_all(pool)
@@ -428,6 +448,20 @@ async fn validate_references(
             return Err(invalid_file());
         }
     }
+    let local_collections: Vec<(String,)> = sqlx::query_as("SELECT id FROM collections")
+        .fetch_all(pool)
+        .await
+        .map_err(DbError::from)?;
+    let mut collection_ids: HashSet<EntityId> = local_collections
+        .iter()
+        .map(|(id,)| EntityId::parse(id))
+        .collect::<Result<_, _>>()?;
+    collection_ids.extend(collections.iter().map(|row| row.meta.id));
+    if collection_items.iter().any(|item| {
+        !collection_ids.contains(&item.collection_id) || !game_ids.contains(&item.game_id)
+    }) {
+        return Err(invalid_file());
+    }
     Ok(())
 }
 
@@ -451,6 +485,8 @@ pub async fn prepare_import(
         endings,
         reading_entries,
         global_notes,
+        collections,
+        collection_items,
     ) = match &payload {
         ImportPayload::Library(file) => (
             DataImportKind::Library,
@@ -463,6 +499,8 @@ pub async fn prepare_import(
             &file.payload.endings,
             &file.payload.reading_entries,
             &file.payload.global_notes,
+            &file.payload.collections,
+            &file.payload.collection_items,
         ),
         ImportPayload::Backup(file) => (
             DataImportKind::Backup,
@@ -475,6 +513,8 @@ pub async fn prepare_import(
             &file.endings,
             &file.reading_entries,
             &file.global_notes,
+            &file.collections,
+            &file.collection_items,
         ),
         ImportPayload::Transfer(file) => (
             DataImportKind::Transfer,
@@ -487,20 +527,23 @@ pub async fn prepare_import(
             &file.endings,
             &file.reading_entries,
             &file.global_notes,
+            &file.collections,
+            &file.collection_items,
         ),
     };
-    validate_references(pool, games, routes, chapters, sessions, endings).await?;
+    validate_references(
+        pool,
+        games,
+        routes,
+        chapters,
+        sessions,
+        endings,
+        collections,
+        collection_items,
+    )
+    .await?;
     validate_note_and_journal_parents(pool, games, sessions, reading_entries, global_notes).await?;
-    let reading_goals_count = match &payload {
-        ImportPayload::Library(file) => file.payload.reading_goals.len(),
-        ImportPayload::Backup(file) => file.reading_goals.len(),
-        ImportPayload::Transfer(file) => file.reading_goals.len(),
-    };
-    let achievement_unlocks_count = match &payload {
-        ImportPayload::Library(file) => file.payload.achievement_unlocks.len(),
-        ImportPayload::Backup(file) => file.achievement_unlocks.len(),
-        ImportPayload::Transfer(file) => file.achievement_unlocks.len(),
-    };
+    let (reading_goals_count, achievement_unlocks_count) = payload_extra_counts(&payload);
     let preview = DataImportPreview {
         id: id.to_owned(),
         kind,
@@ -514,11 +557,24 @@ pub async fn prepare_import(
         global_notes: global_notes.len(),
         reading_goals: reading_goals_count,
         achievement_unlocks: achievement_unlocks_count,
+        collections: collections.len(),
+        collection_items: collection_items.len(),
         same_device,
         can_restore: !matches!(payload, ImportPayload::Transfer(_)),
     };
     store.publish(id, payload)?;
     Ok(preview)
+}
+
+fn payload_extra_counts(payload: &ImportPayload) -> (usize, usize) {
+    match payload {
+        ImportPayload::Library(file) => (
+            file.payload.reading_goals.len(),
+            file.payload.achievement_unlocks.len(),
+        ),
+        ImportPayload::Backup(file) => (file.reading_goals.len(), file.achievement_unlocks.len()),
+        ImportPayload::Transfer(file) => (file.reading_goals.len(), file.achievement_unlocks.len()),
+    }
 }
 
 async fn validate_note_and_journal_parents(
@@ -622,6 +678,8 @@ pub async fn apply_import_with_mode(
                 global_notes: file.global_notes,
                 reading_goals: file.reading_goals,
                 achievement_unlocks: file.achievement_unlocks,
+                collections: file.collections,
+                collection_items: file.collection_items,
             },
             Some(file.prefs),
             Vec::new(),
@@ -650,6 +708,8 @@ pub async fn apply_import_with_mode(
             global_notes: snapshot.global_notes,
             reading_goals: snapshot.reading_goals,
             achievement_unlocks: snapshot.achievement_unlocks,
+            collections: snapshot.collections,
+            collection_items: snapshot.collection_items,
             prefs,
             // Legacy transfers carry no appearance; the default restores.
             appearance: Stored::default(),

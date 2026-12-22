@@ -741,3 +741,116 @@ async fn a_deleted_unlock_copy_never_revokes_a_live_unlock() {
     );
     assert_eq!(rows[0].unlocked_at.as_millis(), 500);
 }
+
+#[tokio::test]
+async fn collections_and_memberships_sync_dedupe_pairs_and_propagate_removal() {
+    use vn_core::collections::CollectionItem;
+    use vn_core::model::SyncMeta;
+    use vn_tracker_lib::db::collections as db_collections;
+
+    let folder = temp_folder("collections");
+    let a = device().await;
+    let b = device().await;
+    let game = add_game(&a, "Collection VN", 1_000).await;
+    let collection = db_collections::create(a.db.pool(), &a.device_id, "Favorites".to_owned())
+        .await
+        .expect("create collection");
+
+    // Collection travels before any membership exists.
+    sync::sync_folder(a.db.pool(), &a.device_id, &folder)
+        .await
+        .expect("a push");
+    sync::sync_folder(b.db.pool(), &b.device_id, &folder)
+        .await
+        .expect("b pull");
+    let views_b = db_collections::list(b.db.pool()).await.expect("list b");
+    assert_eq!(views_b.len(), 1);
+    assert_eq!(views_b[0].collection.name, "Favorites");
+
+    // Both devices add the same game to the same collection independently,
+    // producing two UUID rows for one pair.
+    let item_a = CollectionItem {
+        meta: SyncMeta::new(&a.device_id, Timestamp::from_millis(2_000)),
+        collection_id: collection.meta.id,
+        game_id: game,
+        position: 0,
+        created_at: Timestamp::from_millis(2_000),
+    };
+    let item_b = CollectionItem {
+        meta: SyncMeta::new(&b.device_id, Timestamp::from_millis(3_000)),
+        collection_id: collection.meta.id,
+        game_id: game,
+        position: 0,
+        created_at: Timestamp::from_millis(3_000),
+    };
+    db_collections::upsert_item(a.db.pool(), &item_a)
+        .await
+        .expect("item a");
+    db_collections::upsert_item(b.db.pool(), &item_b)
+        .await
+        .expect("item b");
+
+    sync::sync_folder(a.db.pool(), &a.device_id, &folder)
+        .await
+        .expect("a push item");
+    sync::sync_folder(b.db.pool(), &b.device_id, &folder)
+        .await
+        .expect("b merge item");
+    sync::sync_folder(a.db.pool(), &a.device_id, &folder)
+        .await
+        .expect("a converge");
+
+    for dev in [&a, &b] {
+        let views = db_collections::list(dev.db.pool()).await.expect("list");
+        assert_eq!(views.len(), 1);
+        assert_eq!(
+            views[0].game_ids,
+            vec![game.to_string()],
+            "exactly one live membership per pair"
+        );
+        let rows = db_collections::list_items_including_deleted(dev.db.pool())
+            .await
+            .expect("rows");
+        let live = rows.iter().filter(|row| !row.meta.deleted).count();
+        assert_eq!(live, 1, "dedupe keeps one live row per pair");
+        let survivor = rows.iter().find(|row| !row.meta.deleted).expect("live row");
+        assert_eq!(
+            survivor.meta.id, item_a.meta.id,
+            "earliest created_at wins the pair"
+        );
+    }
+
+    // Removing the game tombstones the survivor and travels to the peer.
+    db_collections::remove_game(a.db.pool(), &a.device_id, collection.meta.id, game)
+        .await
+        .expect("remove");
+    sync::sync_folder(a.db.pool(), &a.device_id, &folder)
+        .await
+        .expect("a push remove");
+    sync::sync_folder(b.db.pool(), &b.device_id, &folder)
+        .await
+        .expect("b pull remove");
+    let views_b = db_collections::list(b.db.pool()).await.expect("list b");
+    assert_eq!(views_b[0].item_count, 0);
+
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[tokio::test]
+async fn legacy_payload_without_collection_fields_decodes_as_empty() {
+    let a = device().await;
+    let game = add_game(&a, "Legacy", 1_000).await;
+    let mut value = serde_json::to_value(
+        sync::collect_local(a.db.pool(), &a.device_id)
+            .await
+            .expect("collect"),
+    )
+    .expect("value");
+    let object = value.as_object_mut().expect("object");
+    object.remove("collections");
+    object.remove("collection_items");
+    let decoded: sync::SyncPayload = serde_json::from_value(value).expect("decode legacy");
+    assert!(decoded.collections.is_empty());
+    assert!(decoded.collection_items.is_empty());
+    assert!(decoded.games.iter().any(|row| row.meta.id == game));
+}

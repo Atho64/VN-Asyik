@@ -39,6 +39,12 @@ pub struct BackupFile {
     /// Achievement unlocks (monotonic). Absent in pre-achievement backups.
     #[serde(default)]
     pub achievement_unlocks: Vec<vn_core::achievements::AchievementUnlock>,
+    /// User-curated collections, including tombstones. Absent in older backups.
+    #[serde(default)]
+    pub collections: Vec<vn_core::collections::Collection>,
+    /// Collection membership, including tombstones. Absent in older backups.
+    #[serde(default)]
+    pub collection_items: Vec<vn_core::collections::CollectionItem>,
     /// Preferences at export time.
     pub prefs: PrefsSnapshot,
     /// Appearance at export time (accent, theme, wallpaper path, tint).
@@ -78,6 +84,8 @@ async fn collect_backup(pool: &SqlitePool) -> CommandResult<BackupFile> {
         global_notes,
         reading_goals,
         achievement_unlocks,
+        collections,
+        collection_items,
         prefs,
     ) = tokio::try_join!(
         queries::list_games(pool),
@@ -89,6 +97,8 @@ async fn collect_backup(pool: &SqlitePool) -> CommandResult<BackupFile> {
         crate::db::notes::list_all_including_deleted(pool),
         crate::db::goals::list_all_including_deleted(pool),
         crate::db::achievements::list_all_including_deleted(pool),
+        crate::db::collections::list_all_including_deleted(pool),
+        crate::db::collections::list_items_including_deleted(pool),
         queries::load_prefs(pool),
     )?;
 
@@ -109,6 +119,8 @@ async fn collect_backup(pool: &SqlitePool) -> CommandResult<BackupFile> {
         global_notes,
         reading_goals,
         achievement_unlocks,
+        collections,
+        collection_items,
         prefs,
         appearance: super::appearance::load(pool).await,
     })
@@ -131,6 +143,8 @@ pub struct ImportSummary {
     pub global_notes: usize,
     pub reading_goals: usize,
     pub achievement_unlocks: usize,
+    pub collections: usize,
+    pub collection_items: usize,
     /// Sessions skipped because their id already existed (append-only rule).
     pub sessions_skipped: usize,
 }
@@ -237,6 +251,8 @@ pub async fn import_payload(
         global_notes: 0,
         reading_goals: 0,
         achievement_unlocks: 0,
+        collections: 0,
+        collection_items: 0,
         sessions_skipped: 0,
     };
 
@@ -312,6 +328,18 @@ async fn import_journal_and_extras(
             .map_err(|err| CommandError::new("invalid_backup", err))?;
         crate::db::achievements::upsert(&mut **tx, unlock).await?;
         summary.achievement_unlocks += 1;
+    }
+    for collection in &payload.collections {
+        let mut normalized = collection.clone();
+        normalized
+            .validate()
+            .map_err(|err| CommandError::new("invalid_backup", err))?;
+        crate::db::collections::upsert(&mut **tx, &normalized).await?;
+        summary.collections += 1;
+    }
+    for item in &payload.collection_items {
+        crate::db::collections::upsert_item(&mut **tx, item).await?;
+        summary.collection_items += 1;
     }
     Ok(())
 }

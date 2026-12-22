@@ -690,6 +690,27 @@ fn view_from(
     }
 }
 
+/// Most recently unlocked catalog items, newest first, for the Home summary.
+///
+/// Only live rows whose slug still exists in the catalog are returned, so the UI
+/// always has a name and icon to render.
+///
+/// # Errors
+/// Returns [`DbError`] on query failure.
+pub async fn latest_unlocks(pool: &SqlitePool, limit: i64) -> Result<Vec<(String, i64)>, DbError> {
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT achievement_id, unlocked_at FROM achievement_unlocks \
+         WHERE deleted = 0 ORDER BY unlocked_at DESC, id DESC LIMIT ?",
+    )
+    .bind(limit.max(0))
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter(|(slug, _)| achievements::def(slug).is_some())
+        .collect())
+}
+
 /// Return all unlock rows, including tombstones, for sync and backup export.
 ///
 /// # Errors
