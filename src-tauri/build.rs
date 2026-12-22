@@ -74,7 +74,10 @@ fn copy_windows_runtime_dlls() {
     // A production (custom-protocol) build must never bundle the empty
     // placeholder: v1.0.3 shipped one and Windows refused to start the app
     // with "Bad Image" 0xc0000020. Fail the build instead.
-    let production = std::env::var("CARGO_FEATURE_CUSTOM_PROTOCOL").is_ok_and(|v| v == "1");
+    // PROFILE is the reliable signal: this crate defines no custom-protocol
+    // feature of its own, so CARGO_FEATURE_CUSTOM_PROTOCOL is never set and
+    // the first version of this guard never fired in CI.
+    let production = std::env::var("PROFILE").as_deref() == Ok("release");
     for (name, dir) in sources {
         let found = dir
             .as_ref()
@@ -86,6 +89,13 @@ fn copy_windows_runtime_dlls() {
                 dir.as_ref()
                     .map(|d| d.join("deps").join(name))
                     .filter(|p| p.metadata().is_ok_and(|m| m.len() > 0))
+            })
+            .or_else(|| {
+                // In CI the DLL was not in either place; ort-sys downloads
+                // its prebuilt into target/<profile>/build/ort-sys-*/out,
+                // so search the build output tree a few levels deep.
+                let build_dir = dir.as_ref()?.join("build");
+                find_in_tree(&build_dir, name, 4)
             });
         let Some(src) = found else {
             assert!(
@@ -106,4 +116,24 @@ fn copy_windows_runtime_dlls() {
             println!("cargo:warning=could not stage {name}: {err}");
         }
     }
+}
+
+/// Depth-limited search for a non-empty file named `name` under `root`.
+fn find_in_tree(root: &std::path::Path, name: &str, depth: usize) -> Option<std::path::PathBuf> {
+    if depth == 0 {
+        return None;
+    }
+    for entry in std::fs::read_dir(root).ok()?.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(found) = find_in_tree(&path, name, depth - 1) {
+                return Some(found);
+            }
+        } else if path.file_name().is_some_and(|f| f == name)
+            && path.metadata().is_ok_and(|m| m.len() > 0)
+        {
+            return Some(path);
+        }
+    }
+    None
 }
