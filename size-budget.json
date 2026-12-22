@@ -7,6 +7,7 @@
     "windowsNsisBytes": 16000000,
     "windowsMsiBytes": 22500000,
     "linuxAppImageBytes": 96000000,
-    "androidArm64ApkBytes": 56000000
+    "linuxDebBytes": 25000000,
+    "androidArm64ApkBytes": 18500000
   }
 }
