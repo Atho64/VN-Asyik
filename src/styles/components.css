@@ -33,16 +33,20 @@
 .btn--primary {
   background: var(--accent);
   color: var(--on-accent);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
 }
 
 .btn--primary:hover:not(:disabled) {
   background: var(--accent-strong);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 .btn--secondary {
   background: var(--surface-2);
   border-color: var(--border);
   color: var(--text);
+  box-shadow: inset 0 1px 0 var(--border-hairline);
 }
 
 .btn--secondary:hover:not(:disabled) {
@@ -187,15 +191,17 @@ button.chip--link:hover {
 
 /* Card */
 
-/* Cards use an elevated solid surface over the backdrop for clean contrast. */
+/* Cards use an elevated solid surface with a hairline top sheen for crisp separation. */
 .card {
   border-radius: var(--radius-l);
   border: 1px solid var(--border);
   background: var(--bg-elevated);
+  box-shadow: inset 0 1px 0 var(--border-hairline), var(--shadow-1);
 }
 
 :root[data-reduce-effects="true"] .card {
   background: var(--bg-elevated);
+  box-shadow: none;
 }
 
 .card__body {
@@ -372,6 +378,9 @@ button.chip--link:hover {
   color: var(--text);
   font-size: var(--text-s);
   width: 100%;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
 }
 
 :root[data-reduce-effects="true"] .input,
@@ -579,6 +588,17 @@ select optgroup {
     border-bottom: none;
     padding-bottom: env(safe-area-inset-bottom);
     animation: sheet-up var(--dur) var(--ease);
+  }
+
+  .sheet::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: var(--space-2) auto 0;
+    border-radius: var(--radius-pill);
+    background: var(--border-strong);
+    flex-shrink: 0;
   }
 
   .sheet__footer {

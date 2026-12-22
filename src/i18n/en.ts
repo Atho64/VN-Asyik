@@ -2390,6 +2390,10 @@ export const en = {
   "storage.freed": "Freed {{size}}",
   "storage.alreadyClean": "Already compact",
   "storage.loading": "Scanning local storage…",
+
+  "nav.groupLibrary": "Library",
+  "nav.groupActivity": "Activity",
+  "nav.groupSystem": "System",
 } as const;
 
 export type MessageKey = keyof typeof en;

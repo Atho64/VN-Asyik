@@ -233,26 +233,19 @@
   overflow: hidden;
   background: var(--surface-2);
   border: 1px solid var(--border);
+  box-shadow: var(--shadow-1);
   transition:
     transform var(--dur) var(--ease),
-    border-color var(--dur) var(--ease);
+    border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
 }
 
 /* Lift is the hover language on desktop; on touch it never fires. */
 .cover:hover .cover__frame,
 .cover:focus-visible .cover__frame {
-  transform: translateY(-4px);
+  transform: translateY(-3px);
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-}
-
-@media (hover: none) {
-  .cover:hover .cover__frame {
-    transform: none;
-  }
-
-  .cover:active .cover__frame {
-    transform: scale(0.985);
-  }
+  box-shadow: var(--shadow-card-hover);
 }
 
 .cover__art {
@@ -261,6 +254,32 @@
   object-fit: cover;
   /* Pre-blurred variant for the same cover, used only while loading. */
   background: var(--surface-1);
+  transition: transform var(--dur) var(--ease);
+}
+
+.cover:hover .cover__art:not(.cover__art--blurred) {
+  transform: scale(1.02);
+}
+
+@media (hover: none) {
+  .cover:hover .cover__frame {
+    transform: none;
+    box-shadow: var(--shadow-1);
+  }
+
+  .cover:hover .cover__art:not(.cover__art--blurred) {
+    transform: none;
+  }
+
+  .cover:active .cover__frame {
+    transform: scale(0.985);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cover:hover .cover__art:not(.cover__art--blurred) {
+    transform: none;
+  }
 }
 
 /* Concealed artwork under Blur: uses the 96px pre-blurred backdrop from Rust instead of a CSS blur filter to keep scrolling fast; slight scale hides upscaling edges. */
@@ -343,7 +362,8 @@
 
 .cover__title {
   font-size: var(--text-xs);
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: -0.008em;
   line-height: 1.35;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -362,12 +382,15 @@
   grid-template-columns: 44px 1fr auto;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-m);
   border: 1px solid transparent;
   text-decoration: none;
   color: inherit;
   min-height: var(--touch-target);
+  transition:
+    background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
 }
 
 .row:hover {

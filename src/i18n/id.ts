@@ -2395,4 +2395,8 @@ export const id: Messages = {
   "storage.freed": "Menghemat {{size}}",
   "storage.alreadyClean": "Sudah ringkas",
   "storage.loading": "Memindai penyimpanan lokal…",
+
+  "nav.groupLibrary": "Perpustakaan",
+  "nav.groupActivity": "Aktivitas",
+  "nav.groupSystem": "Sistem",
 };

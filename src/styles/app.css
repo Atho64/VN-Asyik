@@ -129,15 +129,45 @@
 .rail__nav {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-4);
   width: 100%;
 }
 
 .rail--compact .rail__nav {
   align-items: center;
+  gap: var(--space-2);
+}
+
+.rail__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+
+.rail--compact .rail__group {
+  align-items: center;
+}
+
+.rail__group-label {
+  padding: 0 var(--space-3) var(--space-1);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.rail__divider {
+  display: block;
+  width: 24px;
+  height: 1px;
+  margin: var(--space-1) auto var(--space-2);
+  background: var(--border);
 }
 
 .rail__item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -147,6 +177,7 @@
   color: var(--text-muted);
   text-decoration: none;
   font-size: var(--text-s);
+  font-weight: 500;
   transition:
     background var(--dur-fast) var(--ease),
     color var(--dur-fast) var(--ease);
@@ -163,12 +194,32 @@
   color: var(--text);
 }
 
-.rail__item[aria-current="page"] {
+.rail__item[aria-current="page"],
+.rail__item.active {
   background: var(--accent-soft);
   color: var(--text);
+  font-weight: 600;
 }
 
-.rail__item[aria-current="page"] .rail__icon {
+.rail__item[aria-current="page"]::before,
+.rail__item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  background: var(--accent);
+}
+
+.rail--compact .rail__item[aria-current="page"]::before,
+.rail--compact .rail__item.active::before {
+  left: -6px;
+}
+
+.rail__item[aria-current="page"] .rail__icon,
+.rail__item.active .rail__icon {
   color: var(--accent-strong);
 }
 
@@ -270,6 +321,28 @@
   .bottomnav__item[data-active="true"] {
     color: var(--accent-strong);
     background: var(--accent-soft);
+    font-weight: 600;
+  }
+}
+
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.app__main > * {
+  animation: view-enter var(--dur-fast) var(--ease);
+}
+
+:root[data-reduce-effects="true"] .app__main > * {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app__main > * {
+    animation: none;
   }
 }
 

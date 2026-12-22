@@ -22,6 +22,15 @@ export interface NavEntry {
   icon: IconName;
 }
 
+const RAIL_GROUP_ROUTES: ReadonlyArray<{
+  labelKey: "nav.groupLibrary" | "nav.groupActivity" | "nav.groupSystem";
+  routes: readonly string[];
+}> = [
+  { labelKey: "nav.groupLibrary", routes: ["/", "/library", "/recommend"] },
+  { labelKey: "nav.groupActivity", routes: ["/stats", "/timeline", "/achievements"] },
+  { labelKey: "nav.groupSystem", routes: ["/presence", "/settings"] },
+];
+
 export function DesktopRail({
   entries,
   settingsActive,
@@ -93,29 +102,46 @@ export function DesktopRail({
         </button>
       </div>
       <div className="rail__nav">
-        {entries.map((entry) => {
-          const label = t(entry.labelKey);
+        {RAIL_GROUP_ROUTES.map((group, groupIndex) => {
+          const groupEntries = group.routes
+            .map((route) => entries.find((entry) => entry.to === route))
+            .filter((entry): entry is NavEntry => Boolean(entry));
+          if (groupEntries.length === 0) return null;
           return (
-            <NavLink
-              key={entry.to}
-              to={entry.to}
-              end
-              title={compact ? label : undefined}
-              className={({ isActive }) =>
-                `rail__item${
-                  isActive || (entry.to === "/settings" && settingsActive)
-                    ? " active"
-                    : ""
-                }`
-              }
-            >
-              <span className="rail__icon">
-                <Icon name={entry.icon} />
-              </span>
-              <span className={compact ? "rail__label visually-hidden" : "rail__label"}>
-                {label}
-              </span>
-            </NavLink>
+            <div className="rail__group" key={group.labelKey}>
+              {compact ? (
+                groupIndex > 0 ? (
+                  <span className="rail__divider" aria-hidden="true" />
+                ) : null
+              ) : (
+                <span className="rail__group-label">{t(group.labelKey)}</span>
+              )}
+              {groupEntries.map((entry) => {
+                const label = t(entry.labelKey);
+                return (
+                  <NavLink
+                    key={entry.to}
+                    to={entry.to}
+                    end
+                    title={compact ? label : undefined}
+                    className={({ isActive }) =>
+                      `rail__item${
+                        isActive || (entry.to === "/settings" && settingsActive)
+                          ? " active"
+                          : ""
+                      }`
+                    }
+                  >
+                    <span className="rail__icon">
+                      <Icon name={entry.icon} />
+                    </span>
+                    <span className={compact ? "rail__label visually-hidden" : "rail__label"}>
+                      {label}
+                    </span>
+                  </NavLink>
+                );
+              })}
+            </div>
           );
         })}
       </div>
