@@ -1,0 +1,12 @@
+{
+  "dist": {
+    "maxTotalBytes": 2050000,
+    "maxSingleFileBytes": 620000
+  },
+  "artifacts": {
+    "windowsNsisBytes": 16000000,
+    "windowsMsiBytes": 22500000,
+    "linuxAppImageBytes": 96000000,
+    "androidArm64ApkBytes": 56000000
+  }
+}

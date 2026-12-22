@@ -20,10 +20,6 @@ tauri-plugin-opener = "2"
 # Native file picker for mapping a game executable. Added rather than a web
 # <input type="file">, which cannot report a real filesystem path.
 tauri-plugin-dialog = "2"
-# One global shortcut for the screenshot button, so a capture works without
-# leaving the game. Registered from Rust, so no IPC permission is granted to the
-# webview.
-tauri-plugin-global-shortcut = "2"
 vn-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -76,6 +72,9 @@ tauri-plugin-autostart = "2"
 # Official Tauri image clipboard API; maintained 2.5.0 checked 2026-11-15.
 # Rust-side only, with no clipboard permission granted to the webview.
 tauri-plugin-clipboard-manager = "2.5.0"
+# Global shortcut for screenshot/screen-translate hotkeys on desktop. Android
+# uses notification/floating-button actions instead, so keep this desktop-only.
+tauri-plugin-global-shortcut = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # X11 process tracking: the active window, its `_NET_WM_PID`, its title and the

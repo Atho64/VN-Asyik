@@ -40,8 +40,14 @@ export default tseslint.config(
     },
   },
   {
-    // Tests and config files may use node globals.
-    files: ["**/*.test.{ts,tsx}", "**/*.spec.{ts,tsx}", "src/test/**", "*.config.ts"],
+    // Tests, scripts, and config files may use node globals.
+    files: [
+      "**/*.test.{ts,tsx}",
+      "**/*.spec.{ts,tsx}",
+      "src/test/**",
+      "*.config.ts",
+      "scripts/**/*.mjs",
+    ],
     languageOptions: { globals: { ...globals.node } },
   },
 );
