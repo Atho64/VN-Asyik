@@ -145,14 +145,16 @@ impl ModelPaths {
         })
         .map(|(_, size)| size)
         .sum();
+        #[cfg(target_os = "windows")]
         let runtime_bytes = self
             .runtime_dll
             .as_ref()
             .filter(|path| {
-                RUNTIME_BYTES > 0
-                    && std::fs::metadata(path).is_ok_and(|metadata| metadata.len() == RUNTIME_BYTES)
+                std::fs::metadata(path).is_ok_and(|metadata| metadata.len() == RUNTIME_BYTES)
             })
             .map_or(0, |_| RUNTIME_BYTES);
+        #[cfg(not(target_os = "windows"))]
+        let runtime_bytes = 0;
         model_bytes + runtime_bytes
     }
 
