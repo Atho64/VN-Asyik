@@ -62,6 +62,17 @@ img {
   max-width: 100%;
 }
 
+/* Native desktop app feel: prevent WebView from dragging links or covers as browser URLs. */
+a,
+img {
+  -webkit-user-drag: none;
+}
+
+nav a,
+nav button {
+  user-select: none;
+}
+
 button,
 input,
 select,
