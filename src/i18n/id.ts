@@ -1567,11 +1567,14 @@ export const id: Messages = {
   "walkthrough.matchSource": "Kecocokan Seiya-Saiga",
   "walkthrough.openSource": "Buka panduan di peramban",
   "walkthrough.translateGoogle": "Google Translate",
+  "walkthrough.translateAi": "Diterjemahkan dengan AI",
   "walkthrough.translating": "Menerjemahkan...",
   "walkthrough.langOriginal": "Bahasa Jepang (asli)",
   "walkthrough.langGoogle": "Google Translate",
+  "walkthrough.langAi": "Terjemahan AI",
   "walkthrough.glossaryActive": "{{count}} pemetaan nama VNDB",
   "walkthrough.refreshGoogle": "Segarkan terjemahan Google",
+  "walkthrough.refreshAi": "Segarkan terjemahan AI",
   "walkthrough.langManual": "Terjemahan saya",
   "walkthrough.editTranslation": "Edit terjemahan",
   "walkthrough.editHint":
@@ -1956,6 +1959,13 @@ export const id: Messages = {
   "achievements.names.cross-device": "Lintas Perangkat",
   "achievements.desc.cross-device": "Rekam sesi baca di 2 perangkat.",
 
+  "settings.tabAi": "Penyedia AI",
+  "settings.aiProviderTitle": "Penyedia AI",
+  "settings.aiProviderIntro":
+    "Atur penyedia AI yang kompatibel dengan OpenAI sekali di sini. Dipakai bersama oleh Terjemah Layar dan terjemahan AI panduan rute. Hanya teks yang dikirim.",
+  "settings.aiProviderManage": "Atur Penyedia AI",
+  "settings.aiProviderReady": "{{name}} ({{model}})",
+  "settings.aiProviderMissing": "Penyedia AI belum diatur",
   "settings.tabScreenTranslate": "Terjemah Layar",
   "screenTranslate.title": "Terjemah Layar",
   "screenTranslate.intro":

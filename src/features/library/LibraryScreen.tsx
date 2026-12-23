@@ -214,40 +214,52 @@ export function LibraryScreen() {
         </Button>
       </div>
 
-      <div className="library__collections" role="group" aria-label={t("collections.title")}>
-        <Chip
-          selected={activeCollection === null}
-          onClick={() => updateLibraryBrowse({ collectionId: null })}
-        >
-          {t("collections.all")}
-        </Chip>
-        {collections.map((entry) => {
-          const id = entry.collection.meta.id;
-          return (
-            <Chip
-              key={id}
-              selected={activeCollection?.collection.meta.id === id}
-              onClick={() => updateLibraryBrowse({ collectionId: id })}
-            >
-              {entry.collection.name}
-              <span className="library__collection-count tnum">{entry.itemCount}</span>
-            </Chip>
-          );
-        })}
-        <Button variant="ghost" onClick={() => setManageOpen(true)}>
-          {t("collections.manage")}
-        </Button>
-        {activeCollection && activeCollection.itemCount > 1 ? (
-          <Button variant="ghost" onClick={() => setOrderOpen(true)}>
-            {t("collections.reorder")}
-          </Button>
-        ) : null}
-        {!collectionsLoaded ? (
-          <span className="caption">{t("common.loading")}</span>
-        ) : null}
-      </div>
-
       <div className="library__filters">
+        <div
+          className="library__collections"
+          role="group"
+          aria-label={t("collections.title")}
+        >
+          <select
+            className="select library__collection-select"
+            aria-label={t("collections.title")}
+            value={activeCollection?.collection.meta.id ?? ""}
+            disabled={!collectionsLoaded}
+            onChange={(event) => {
+              const next = event.target.value;
+              updateLibraryBrowse({ collectionId: next === "" ? null : next });
+            }}
+          >
+            <option value="">{t("collections.all")}</option>
+            {collections.map((entry) => {
+              const id = entry.collection.meta.id;
+              return (
+                <option key={id} value={id}>
+                  {entry.collection.name} ({entry.itemCount})
+                </option>
+              );
+            })}
+          </select>
+          <Button
+            variant="ghost"
+            className="library__collection-btn"
+            onClick={() => setManageOpen(true)}
+          >
+            {t("collections.manage")}
+          </Button>
+          {activeCollection && activeCollection.itemCount > 1 ? (
+            <Button
+              variant="ghost"
+              className="library__collection-btn"
+              onClick={() => setOrderOpen(true)}
+            >
+              {t("collections.reorder")}
+            </Button>
+          ) : null}
+        </div>
+
+        <span className="library__filter-sep" aria-hidden="true" />
+
         {statusOrder.map((status) => (
           <Chip
             key={status}

@@ -475,7 +475,7 @@ describe("virtual library", () => {
       main.scrollTop = 100_000;
       fireEvent.scroll(main);
     });
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "title" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort" }), { target: { value: "title" } });
     expect(main.scrollTop).toBe(0);
     expect(screen.getByRole("link", { name: "Game 0" })).toBeInTheDocument();
     expect(screen.getAllByRole("link").length).toBeLessThan(100);

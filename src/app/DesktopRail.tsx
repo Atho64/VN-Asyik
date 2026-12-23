@@ -1,10 +1,11 @@
 import { useRef } from "react";
-import { NavLink, useLocation } from "react-router";
+import { NavLink, useLocation, useNavigate } from "react-router";
 
 import { useAppStore } from "@/app/store";
 import { useI18n } from "@/app/useI18n";
 import { Icon, type IconName } from "@/components/Icon";
 import { indicatorStyle, useSlidingIndicator } from "@/components/TabMotion";
+import { useCollections } from "@/features/collections/useCollections";
 import { api } from "@/lib/ipc/client";
 import appIcon from "@/assets/vn-asyik.svg";
 
@@ -40,7 +41,12 @@ export function DesktopRail({
 }) {
   const { t } = useI18n();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const compact = useAppStore((state) => state.sidebarCompact);
+  const activeCollectionId = useAppStore((state) => state.libraryBrowse.collectionId);
+  const updateLibraryBrowse = useAppStore((state) => state.updateLibraryBrowse);
+  const { collections } = useCollections();
+  const pinnedCollections = collections.filter((entry) => entry.collection.pinned);
   const navRef = useRef<HTMLDivElement>(null);
   const pendingSave = useRef<boolean | null>(null);
   const saving = useRef(false);
@@ -160,6 +166,36 @@ export function DesktopRail({
             </div>
           );
         })}
+
+        {!compact && pinnedCollections.length > 0 ? (
+          <div className="rail__group rail__collections">
+            <span className="rail__group-label">{t("collections.title")}</span>
+            {pinnedCollections.map((entry) => {
+              const id = entry.collection.meta.id;
+              const isSelected = pathname === "/library" && activeCollectionId === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className={`rail__collection-item${
+                    isSelected ? " rail__collection-item--active" : ""
+                  }`}
+                  aria-current={isSelected ? "true" : undefined}
+                  onClick={() => {
+                    updateLibraryBrowse({ collectionId: id });
+                    if (pathname !== "/library") {
+                      void navigate("/library");
+                    }
+                  }}
+                >
+                  <span className="rail__collection-dot" aria-hidden="true" />
+                  <span className="rail__collection-name">{entry.collection.name}</span>
+                  <span className="rail__collection-count tnum">{entry.itemCount}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
     </nav>
   );

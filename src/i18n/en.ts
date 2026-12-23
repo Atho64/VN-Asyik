@@ -1564,11 +1564,14 @@ export const en = {
   "walkthrough.matchSource": "Seiya-Saiga match",
   "walkthrough.openSource": "Open guide in browser",
   "walkthrough.translateGoogle": "Google Translate",
+  "walkthrough.translateAi": "Translated with AI",
   "walkthrough.translating": "Translating...",
   "walkthrough.langOriginal": "Japanese (original)",
   "walkthrough.langGoogle": "Google Translate",
+  "walkthrough.langAi": "AI Translate",
   "walkthrough.glossaryActive": "{{count}} VNDB name mappings",
   "walkthrough.refreshGoogle": "Refresh Google translation",
+  "walkthrough.refreshAi": "Refresh AI translation",
   "walkthrough.langManual": "My translation",
   "walkthrough.editTranslation": "Edit translation",
   "walkthrough.editHint":
@@ -1950,6 +1953,13 @@ export const en = {
   "achievements.desc.sync-first": "Complete your first folder sync.",
   "achievements.names.cross-device": "Cross-Device",
   "achievements.desc.cross-device": "Record reading sessions on 2 devices.",
+  "settings.tabAi": "AI Provider",
+  "settings.aiProviderTitle": "AI Provider",
+  "settings.aiProviderIntro":
+    "Configure your own OpenAI-compatible provider once. Shared by Screen Translate and Walkthrough AI translation. Only text is sent.",
+  "settings.aiProviderManage": "Manage AI Provider",
+  "settings.aiProviderReady": "{{name}} ({{model}})",
+  "settings.aiProviderMissing": "No AI provider configured yet",
   "settings.tabScreenTranslate": "Screen Translate",
   "screenTranslate.title": "Screen Translate",
   "screenTranslate.intro":

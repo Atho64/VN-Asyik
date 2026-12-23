@@ -534,7 +534,7 @@ export interface Api {
   ): Promise<WalkthroughView>;
   walkthroughTranslate(
     gameId: string,
-    provider: "google",
+    provider: "google" | "ai",
     targetLang: "en" | "id",
     vnId?: string | null,
   ): Promise<WalkthroughView>;
@@ -932,7 +932,7 @@ export const api: Api = {
     }),
   walkthroughTranslate: (
     gameId: string,
-    provider: "google",
+    provider: "google" | "ai",
     targetLang: "en" | "id",
     vnId?: string | null,
   ) =>

@@ -510,6 +510,112 @@ pub async fn test_connection(
     Ok(())
 }
 
+const WALKTHROUGH_BATCH_SIZE: usize = 40;
+
+fn strip_code_fences(raw: &str) -> &str {
+    let trimmed = raw.trim();
+    let Some(rest) = trimmed.strip_prefix("```") else {
+        return trimmed;
+    };
+    let after_lang = rest.find('\n').map_or(rest, |idx| &rest[idx + 1..]);
+    after_lang
+        .trim_end()
+        .strip_suffix("```")
+        .map_or(after_lang.trim(), str::trim)
+}
+
+fn parse_walkthrough_translations(raw: &str, expected: usize) -> Result<Vec<String>, AiError> {
+    let cleaned = strip_code_fences(raw);
+    let parsed: Value = serde_json::from_str(cleaned).map_err(|_| AiError::InvalidJson)?;
+    let array = match &parsed {
+        Value::Array(items) => items,
+        Value::Object(map) => map
+            .get("translations")
+            .and_then(Value::as_array)
+            .ok_or(AiError::InvalidJson)?,
+        _ => return Err(AiError::InvalidJson),
+    };
+    if array.len() != expected {
+        return Err(AiError::InvalidJson);
+    }
+    let mut out = Vec::with_capacity(expected);
+    for item in array {
+        let Some(text) = item.as_str() else {
+            return Err(AiError::InvalidJson);
+        };
+        out.push(text.to_owned());
+    }
+    Ok(out)
+}
+
+/// Translate walkthrough route titles and choice/note lines in batches using
+/// the shared OpenAI-compatible AI provider.
+///
+/// # Errors
+/// Returns [`AiError`] for configuration, HTTP, or JSON response errors.
+pub async fn translate_walkthrough_lines<S: std::hash::BuildHasher>(
+    client: &reqwest::Client,
+    endpoint: &Endpoint,
+    key: &ScreenTranslateApiKey,
+    lines: &[String],
+    target_language: &str,
+    glossary: &std::collections::HashMap<String, String, S>,
+) -> Result<Vec<String>, AiError> {
+    let url = endpoint_url(endpoint)?;
+    let language = target_language_name(target_language).unwrap_or("Indonesian (Bahasa Indonesia)");
+    let system = format!(
+        "You translate Japanese visual novel walkthrough guides (route headers, choices, save points, ending names) into {language}.\n\
+         Return ONLY a JSON object with this exact shape: {{\"translations\":[\"...\"]}}.\n\
+         Rules:\n\
+         - The \"translations\" array MUST have the exact same length and order as the input array.\n\
+         - Keep save slot numbers (e.g. SAVE 1, セーブ1 -> Save 1), route/ending labels, and concise choice phrasing natural in {language}.\n\
+         - If a \"Name glossary\" is provided, use those exact character names.\n\
+         - Never merge, skip, or add items. Never output markdown or commentary."
+    );
+
+    let mut translated = Vec::with_capacity(lines.len());
+    for chunk in lines.chunks(WALKTHROUGH_BATCH_SIZE) {
+        let mut matched_glossary: Vec<(&String, &String)> = glossary
+            .iter()
+            .filter(|(jp, _)| chunk.iter().any(|line| line.contains(jp.as_str())))
+            .collect();
+        matched_glossary.sort_by_key(|b| std::cmp::Reverse(b.0.len()));
+
+        let mut user = String::new();
+        if !matched_glossary.is_empty() {
+            user.push_str("Name glossary (use these exact character names):\n");
+            for (jp, romaji) in matched_glossary {
+                let _ = writeln!(user, "- {jp} => {romaji}");
+            }
+            user.push('\n');
+        }
+        let serialized = serde_json::to_string(chunk).map_err(|_| AiError::InvalidJson)?;
+        let _ = write!(
+            user,
+            "Translate these {} walkthrough lines into {language} and return {{\"translations\":[...]}}:\n{serialized}",
+            chunk.len()
+        );
+
+        let body = request_body(endpoint, &system, &user, 2048);
+        let response =
+            send_with_retry(|| client.post(&url).bearer_auth(key.expose()).json(&body)).await?;
+        let value: Value = response
+            .json()
+            .await
+            .map_err(|_| AiError::InvalidResponse)?;
+        let content = extract_content(&value)?;
+        let batch = parse_walkthrough_translations(&content, chunk.len())?;
+        for (idx, line) in batch.into_iter().enumerate() {
+            if line.trim().is_empty() {
+                translated.push(chunk[idx].clone());
+            } else {
+                translated.push(line);
+            }
+        }
+    }
+    Ok(translated)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

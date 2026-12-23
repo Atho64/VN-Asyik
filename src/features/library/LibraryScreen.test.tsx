@@ -131,7 +131,9 @@ describe("LibraryScreen browsing state", () => {
     const first = renderScreen();
     fireEvent.click(screen.getByRole("button", { name: "Wishlist" }));
     fireEvent.click(screen.getByRole("tab", { name: "List" }));
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "title" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort" }), {
+      target: { value: "title" },
+    });
     expect(titles()).toEqual(["Tsukihime"]);
     first.unmount();
 
@@ -145,7 +147,7 @@ describe("LibraryScreen browsing state", () => {
       "aria-selected",
       "true",
     );
-    expect(screen.getByRole("combobox")).toHaveValue("title");
+    expect(screen.getByRole("combobox", { name: "Sort" })).toHaveValue("title");
     expect(titles()).toEqual(["Tsukihime"]);
   });
 
@@ -168,7 +170,7 @@ describe("LibraryScreen browsing state", () => {
     expect(titles()).toHaveLength(3);
   });
 
-  it("filters by a collection chip in its manual order and returns to All", () => {
+  it("filters by a collection dropdown in its manual order and returns to All", () => {
     useAppStore.setState({
       collections: [collectionView("c1", "Favorites", ["g2", "g1"])],
     });
@@ -176,10 +178,12 @@ describe("LibraryScreen browsing state", () => {
     const group = screen.getByRole("group", { name: "Collections" });
     expect(group).toHaveClass("library__collections");
 
-    fireEvent.click(screen.getByRole("button", { name: /Favorites/ }));
+    const picker = screen.getByRole("combobox", { name: "Collections" });
+    fireEvent.change(picker, { target: { value: "c1" } });
     expect(titles()).toEqual(["Steins;Gate", "Fate/stay night"]);
+    expect(screen.getByRole("button", { name: "Reorder games" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "All" }));
+    fireEvent.change(picker, { target: { value: "" } });
     expect(titles()).toHaveLength(3);
   });
 

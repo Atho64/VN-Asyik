@@ -10,6 +10,7 @@ import {
   SlidingTabList,
   useDirectionalKey,
 } from "@/components/TabMotion";
+import { AiProviderPanel } from "@/features/settings/AiProviderPanel";
 import { AppearancePanel } from "@/features/settings/AppearancePanel";
 import { LocalePanel } from "@/features/settings/LocalePanel";
 import { StoragePanel } from "@/features/settings/StoragePanel";
@@ -38,6 +39,7 @@ import type {
 export type SettingsTab =
   | "general"
   | "tracking"
+  | "ai"
   | "translate"
   | "vndb"
   | "transfer"
@@ -101,6 +103,7 @@ export default function SettingsScreen({
   const tabDir = useDirectionalKey(tab, [
     "general",
     "tracking",
+    "ai",
     "translate",
     "vndb",
     "transfer",
@@ -123,6 +126,7 @@ export default function SettingsScreen({
           [
             ["general", "settings", "settings.tabGeneral"],
             ["tracking", "play", "nav.tracking"],
+            ["ai", "spark", "settings.tabAi"],
             ["translate", "screen", "settings.tabScreenTranslate"],
             ["vndb", "sync", "settings.tabVndb"],
             ["transfer", "shelf", "settings.tabTransfer"],
@@ -146,7 +150,11 @@ export default function SettingsScreen({
       <AnimatedTabPanel activeKey={tab} direction={tabDir}>
       {tab === "storage" ? <StoragePanel /> : null}
 
-      {tab === "translate" ? <ScreenTranslatePanel /> : null}
+      {tab === "ai" ? <AiProviderPanel /> : null}
+
+      {tab === "translate" ? (
+        <ScreenTranslatePanel onOpenAiSettings={() => setTab("ai")} />
+      ) : null}
 
       {tab === "vndb" ? (
         <>
