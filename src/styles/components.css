@@ -840,19 +840,48 @@ select optgroup {
 .chapter-groups {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
+}
+
+.chapter-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--surface-1) 68%, transparent);
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    background var(--dur-fast) var(--ease);
+}
+
+.chapter-group:hover {
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--surface-1) 92%, transparent);
+}
+
+.chapter-group--active {
+  border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-1));
+}
+
+.chapter-group__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 /* No text-transform: uppercase because Japanese route names have no case, which would leave only Latin titles uppercased. */
 .chapter-group__title {
   display: flex;
+  flex: 1;
+  min-width: 0;
   flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--space-2) var(--space-3);
-  margin: 0 0 var(--space-2);
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--border);
+  margin: 0;
   color: var(--text);
   font-family: var(--font-display);
   font-size: var(--text-m);
@@ -860,9 +889,17 @@ select optgroup {
   letter-spacing: 0;
 }
 
+.chapter-group__name {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
 .chapter-group__total {
-  display: flex;
-  align-items: baseline;
+  display: inline-flex;
+  align-items: center;
   gap: var(--space-2);
   font-variant-numeric: tabular-nums;
   color: var(--text);
@@ -872,11 +909,58 @@ select optgroup {
   letter-spacing: 0;
 }
 
+.chapter-group__time {
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text);
+}
+
 .chapter-group__count {
   color: var(--text-faint);
   font-family: var(--font-ui);
   font-size: var(--text-xs);
-  font-weight: 400;
+  font-weight: 500;
+}
+
+.chapter-group__primary {
+  flex-shrink: 0;
+}
+
+.chapter-group__primary > .btn {
+  min-height: 34px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-xs);
+}
+
+.chapter-group__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-1);
+  margin-left: calc(var(--space-2) * -1);
+}
+
+.chapter-group__tools > .btn {
+  min-height: 30px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--text-faint);
+  border-radius: var(--radius-s);
+}
+
+.chapter-group__tools > .btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.chapter-group__tool--danger:hover:not(:disabled) {
+  color: var(--danger) !important;
+  background: color-mix(in srgb, var(--danger) 12%, transparent) !important;
 }
 
 /* Standalone flex container (instead of the 3-column .row card grid) so merge labels are not clipped to the 44px art track. */
@@ -884,7 +968,9 @@ select optgroup {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-top: var(--space-2);
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
 }
 
 .chapter-group__merge > .btn {
@@ -893,16 +979,26 @@ select optgroup {
   text-align: left;
 }
 
-/* Stack route title and totals on narrow viewports so counts do not wrap into a narrow column. */
+/* Stack route header and primary button cleanly on narrow viewports. */
 @media (max-width: 599px) {
-  .chapter-group__title {
+  .chapter-group {
+    padding: var(--space-3);
+  }
+
+  .chapter-group__head {
     flex-wrap: wrap;
     align-items: flex-start;
-    gap: var(--space-1);
+    gap: var(--space-2);
+  }
+
+  .chapter-group__title {
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-1) var(--space-2);
   }
 
   .chapter-group__total {
-    /* Give totals a full-width row below the route title. */
     flex: 1 0 100%;
     flex-wrap: wrap;
     gap: var(--space-1) var(--space-2);
@@ -911,16 +1007,21 @@ select optgroup {
   .chapter-group__count {
     white-space: normal;
   }
+
+  .chapter-group__tools > .btn {
+    min-height: 36px;
+  }
 }
 
 .chapter-list {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  margin: 0;
-  /* Indent chapters under the route heading. */
-  padding: 0 0 0 var(--space-3);
-  border-left: 2px solid var(--border);
+  margin: var(--space-1) 0 0;
+  /* Separate and indent chapters under the route header. */
+  padding: var(--space-2) 0 0 var(--space-3);
+  border-top: 1px solid var(--border);
+  border-left: 2px solid color-mix(in srgb, var(--accent) 32%, var(--border));
   list-style: none;
 }
 
@@ -929,7 +1030,7 @@ select optgroup {
   align-items: center;
   gap: var(--space-2);
   min-height: 44px;
-  padding: 0 var(--space-2) 0 0;
+  padding: 2px var(--space-2) 2px 0;
   border: 1px solid transparent;
   border-radius: var(--radius-s);
   transition:
@@ -938,7 +1039,7 @@ select optgroup {
 }
 
 .chapter-row:hover {
-  background: var(--surface-1);
+  background: var(--surface-2);
 }
 
 .chapter-row--selected {
@@ -946,11 +1047,23 @@ select optgroup {
   border-color: color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
+.chapter-row > .btn {
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.chapter-row > .btn:hover:not(:disabled) {
+  color: var(--text);
+}
+
 /* An ending listed under its route: the same row shape as a chapter, but the
    row is a plain div (no pick button), so its name column and its actions must
    be pushed to opposite ends instead of bunching after the name. */
 .chapter-row--ending {
   justify-content: space-between;
+  padding-left: var(--space-3);
 }
 
 .chapter-row__pick {
@@ -959,9 +1072,9 @@ select optgroup {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  min-height: 44px;
+  min-height: 40px;
   min-width: 0;
-  padding: 0 var(--space-3);
+  padding: 4px var(--space-3);
   border: 0;
   background: none;
   color: inherit;
@@ -979,6 +1092,7 @@ select optgroup {
      so the eye reads route first and chapter second. */
   color: var(--text-muted);
   font-size: var(--text-s);
+  font-weight: 500;
 }
 
 .chapter-row--selected .chapter-row__name {
@@ -988,8 +1102,10 @@ select optgroup {
 .chapter-row__meta {
   display: flex;
   flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
 }
 
 .chapter-row__rename {
@@ -1004,6 +1120,7 @@ select optgroup {
 .chapter-head__actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-1);
   justify-content: flex-end;
 }
@@ -1093,15 +1210,31 @@ select optgroup {
   flex-direction: column;
   gap: var(--space-3);
   margin-top: var(--space-4);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--surface-1) 55%, transparent);
 }
 
 .manual-timer__status {
   display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
   flex-wrap: wrap;
+}
+
+.manual-timer__auto {
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.manual-timer__auto > .btn {
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
 }
 
 .manual-timer__clock {
