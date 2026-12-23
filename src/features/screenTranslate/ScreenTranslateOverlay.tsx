@@ -713,7 +713,7 @@ export function ScreenTranslateOverlay() {
               ) : null}
               <button
                 type="button"
-                className="screen-translate-tool"
+                className="screen-translate-tool screen-translate-tool--more"
                 aria-label={t("screenTranslate.overlay.tools")}
                 aria-expanded={expanded}
                 onClick={() => {
@@ -726,54 +726,34 @@ export function ScreenTranslateOverlay() {
               >
                 ⋯
               </button>
-              {expanded && (
-                <>
+            </div>
+            {expanded && (
+              <div className="screen-translate-menu" data-hit>
+                <button
+                  type="button"
+                  className="screen-translate-tool"
+                  aria-pressed={showFurigana}
+                  onClick={() =>
+                    void saveDisplay(!showFurigana, showTranslation, showGrammar)
+                  }
+                >
+                  {t("screenTranslate.overlay.furigana")}
+                </button>
+                <button
+                  type="button"
+                  className="screen-translate-tool"
+                  aria-pressed={showTranslation}
+                  onClick={() =>
+                    void saveDisplay(showFurigana, !showTranslation, showGrammar)
+                  }
+                >
+                  {t("screenTranslate.overlay.translation")}
+                </button>
+                {showGrammar ? (
                   <button
                     type="button"
                     className="screen-translate-tool"
-                    aria-pressed={showFurigana}
-                    onClick={() =>
-                      void saveDisplay(!showFurigana, showTranslation, showGrammar)
-                    }
-                  >
-                    {t("screenTranslate.overlay.furigana")}
-                  </button>
-                  <button
-                    type="button"
-                    className="screen-translate-tool"
-                    aria-pressed={showTranslation}
-                    onClick={() =>
-                      void saveDisplay(showFurigana, !showTranslation, showGrammar)
-                    }
-                  >
-                    {t("screenTranslate.overlay.translation")}
-                  </button>
-                  {showGrammar ? (
-                    <button
-                      type="button"
-                      className="screen-translate-tool"
-                      aria-pressed={activePanelTab === "grammar"}
-                      onClick={() => {
-                        setDebug(null);
-                        setDebugError(false);
-                        setCropOpen(false);
-                        setPinnedWord(null);
-                        setHoveredWord(null);
-                        setCardFeedback(null);
-                        setPanelTab((current) =>
-                          current === "grammar" ? null : "grammar",
-                        );
-                      }}
-                    >
-                      {t("screenTranslate.overlay.grammar")}
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="screen-translate-tool"
-                    aria-pressed={
-                      activePanelTab === "translation" || activePanelTab === "furigana"
-                    }
+                    aria-pressed={activePanelTab === "grammar"}
                     onClick={() => {
                       setDebug(null);
                       setDebugError(false);
@@ -782,34 +762,55 @@ export function ScreenTranslateOverlay() {
                       setHoveredWord(null);
                       setCardFeedback(null);
                       setPanelTab((current) =>
-                        current === "translation" || current === "furigana"
-                          ? null
-                          : "translation",
+                        current === "grammar" ? null : "grammar",
                       );
                     }}
                   >
-                    {t("screenTranslate.overlay.history")}
+                    {t("screenTranslate.overlay.grammar")}
                   </button>
-                  <button
-                    type="button"
-                    className="screen-translate-tool"
-                    aria-pressed={cropOpen}
-                    disabled={!snapshot.trackedGameId}
-                    onClick={() => (cropOpen ? setCropOpen(false) : openCrop())}
-                  >
-                    {t("screenTranslate.overlay.crop")}
-                  </button>
-                  <button
-                    type="button"
-                    className="screen-translate-tool"
-                    disabled={debugBusy}
-                    onClick={() => void capturePreview()}
-                  >
-                    {t("screenTranslate.overlay.debug")}
-                  </button>
-                </>
-              )}
-            </div>
+                ) : null}
+                <button
+                  type="button"
+                  className="screen-translate-tool"
+                  aria-pressed={
+                    activePanelTab === "translation" || activePanelTab === "furigana"
+                  }
+                  onClick={() => {
+                    setDebug(null);
+                    setDebugError(false);
+                    setCropOpen(false);
+                    setPinnedWord(null);
+                    setHoveredWord(null);
+                    setCardFeedback(null);
+                    setPanelTab((current) =>
+                      current === "translation" || current === "furigana"
+                        ? null
+                        : "translation",
+                    );
+                  }}
+                >
+                  {t("screenTranslate.overlay.history")}
+                </button>
+                <span className="screen-translate-menu__sep" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="screen-translate-tool"
+                  aria-pressed={cropOpen}
+                  disabled={!snapshot.trackedGameId}
+                  onClick={() => (cropOpen ? setCropOpen(false) : openCrop())}
+                >
+                  {t("screenTranslate.overlay.crop")}
+                </button>
+                <button
+                  type="button"
+                  className="screen-translate-tool"
+                  disabled={debugBusy}
+                  onClick={() => void capturePreview()}
+                >
+                  {t("screenTranslate.overlay.debug")}
+                </button>
+              </div>
+            )}
 
             {panelOpen && (
               <div className="screen-translate-stack" data-hit>
