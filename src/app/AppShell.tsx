@@ -20,6 +20,11 @@ import { Sheet } from "@/components/Sheet";
 import { api } from "@/lib/ipc/client";
 import { DesktopRail, type NavEntry } from "@/app/DesktopRail";
 import {
+  indicatorStyle,
+  useDirectionalKey,
+  useSlidingIndicator,
+} from "@/components/TabMotion";
+import {
   useAchievementUnlockToasts,
   useAchievementsRefresh,
 } from "@/features/achievements/events";
@@ -43,6 +48,27 @@ const navEntries: NavEntry[] = [
 const mobilePaths = new Set(["/", "/library", "/stats", "/settings"]);
 const mobileEntries = navEntries.filter((entry) => mobilePaths.has(entry.to));
 const moreEntries = navEntries.filter((entry) => !mobilePaths.has(entry.to));
+const ROUTE_ORDER = [
+  "/",
+  "/library",
+  "/recommend",
+  "/stats",
+  "/timeline",
+  "/achievements",
+  "/presence",
+  "/settings",
+] as const;
+
+function normalizeRouteKey(pathname: string): string {
+  if (
+    pathname === "/sync" ||
+    pathname === "/devices" ||
+    pathname === "/tracking"
+  ) {
+    return "/settings";
+  }
+  return pathname;
+}
 
 export function AppShell() {
   const { t } = useI18n();
@@ -52,6 +78,7 @@ export function AppShell() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
+  const bottomNavRef = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const moreActive = moreEntries.some((entry) => entry.to === pathname);
@@ -60,6 +87,13 @@ export function AppShell() {
     pathname === "/sync" ||
     pathname === "/devices" ||
     pathname === "/tracking";
+  const routeKey = normalizeRouteKey(pathname);
+  const routeDir = useDirectionalKey(routeKey, ROUTE_ORDER);
+  const bottomIndicator = useSlidingIndicator(
+    bottomNavRef,
+    `${routeKey}:${moreActive ? "more" : "tab"}`,
+    '.bottomnav__item.active, .bottomnav__item[aria-current="page"], .bottomnav__item[data-active="true"]',
+  );
 
   // Achievement unlock toasts and the single coalesced refresh listener live in
   // the shell so they run on every screen, not only while the catalog is open.
@@ -199,12 +233,25 @@ export function AppShell() {
 
       <div className="app__content">
         <main ref={mainRef} className="app__main" id="main-content">
-          <Outlet />
+          <div key={pathname} className="route-stage" data-dir={routeDir}>
+            <Outlet />
+          </div>
         </main>
         <NowPlayingBar />
       </div>
 
-      <nav className="bottomnav" aria-label={t("app.name")}>
+      <nav
+        ref={bottomNavRef}
+        className="bottomnav"
+        aria-label={t("app.name")}
+        data-indicator={bottomIndicator.visible ? "ready" : "idle"}
+      >
+        <span
+          className="bottomnav__indicator"
+          data-animated={bottomIndicator.animated ? "true" : "false"}
+          style={indicatorStyle(bottomIndicator)}
+          aria-hidden="true"
+        />
         {mobileEntries.map((entry) => (
           <NavLink
             key={entry.to}

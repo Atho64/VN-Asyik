@@ -5,6 +5,11 @@ import { useI18n } from "@/app/useI18n";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { Icon } from "@/components/Icon";
+import {
+  AnimatedTabPanel,
+  SlidingTabList,
+  useDirectionalKey,
+} from "@/components/TabMotion";
 import { AppearancePanel } from "@/features/settings/AppearancePanel";
 import { LocalePanel } from "@/features/settings/LocalePanel";
 import { StoragePanel } from "@/features/settings/StoragePanel";
@@ -93,6 +98,14 @@ export default function SettingsScreen({
   };
 
   const isWindows = platform?.os === "windows";
+  const tabDir = useDirectionalKey(tab, [
+    "general",
+    "tracking",
+    "translate",
+    "vndb",
+    "transfer",
+    "storage",
+  ]);
 
   return (
     <div className="settings">
@@ -101,33 +114,36 @@ export default function SettingsScreen({
         <p className="page-sub">{t("app.name")}</p>
       </header>
 
-      <div role="tablist" aria-label={t("nav.settings")} className="settings__tabs">
-        <Chip role="tab" selected={tab === "general"} onClick={() => setTab("general")}>
-          <Icon name="settings" size={14} />
-          {t("settings.tabGeneral")}
-        </Chip>
-        <Chip role="tab" selected={tab === "tracking"} onClick={() => setTab("tracking")}>
-          <Icon name="play" size={14} />
-          {t("nav.tracking")}
-        </Chip>
-        <Chip role="tab" selected={tab === "translate"} onClick={() => setTab("translate")}>
-          <Icon name="screen" size={14} />
-          {t("settings.tabScreenTranslate")}
-        </Chip>
-        <Chip role="tab" selected={tab === "vndb"} onClick={() => setTab("vndb")}>
-          <Icon name="sync" size={14} />
-          {t("settings.tabVndb")}
-        </Chip>
-        <Chip role="tab" selected={tab === "transfer"} onClick={() => setTab("transfer")}>
-          <Icon name="shelf" size={14} />
-          {t("settings.tabTransfer")}
-        </Chip>
-        <Chip role="tab" selected={tab === "storage"} onClick={() => setTab("storage")}>
-          <Icon name="grid" size={14} />
-          {t("settings.tabStorage")}
-        </Chip>
-      </div>
+      <SlidingTabList
+        activeKey={tab}
+        label={t("nav.settings")}
+        className="tabs settings__tabs"
+      >
+        {(
+          [
+            ["general", "settings", "settings.tabGeneral"],
+            ["tracking", "play", "nav.tracking"],
+            ["translate", "screen", "settings.tabScreenTranslate"],
+            ["vndb", "sync", "settings.tabVndb"],
+            ["transfer", "shelf", "settings.tabTransfer"],
+            ["storage", "grid", "settings.tabStorage"],
+          ] as const
+        ).map(([value, icon, labelKey]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={tab === value}
+            className="tabs__tab"
+            onClick={() => setTab(value)}
+          >
+            <Icon name={icon} size={14} />
+            {t(labelKey)}
+          </button>
+        ))}
+      </SlidingTabList>
 
+      <AnimatedTabPanel activeKey={tab} direction={tabDir}>
       {tab === "storage" ? <StoragePanel /> : null}
 
       {tab === "translate" ? <ScreenTranslatePanel /> : null}
@@ -397,6 +413,7 @@ export default function SettingsScreen({
           </section>
         </>
       ) : null}
+      </AnimatedTabPanel>
     </div>
   );
 }

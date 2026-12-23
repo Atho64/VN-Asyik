@@ -1,10 +1,11 @@
 import { useRef } from "react";
-import { NavLink } from "react-router";
+import { NavLink, useLocation } from "react-router";
 
 import { useAppStore } from "@/app/store";
 import { useI18n } from "@/app/useI18n";
 import { Button } from "@/components/Button";
 import { Icon, type IconName } from "@/components/Icon";
+import { indicatorStyle, useSlidingIndicator } from "@/components/TabMotion";
 import { api } from "@/lib/ipc/client";
 import appIcon from "@/assets/vn-asyik.svg";
 
@@ -39,10 +40,17 @@ export function DesktopRail({
   settingsActive: boolean;
 }) {
   const { t } = useI18n();
+  const { pathname } = useLocation();
   const compact = useAppStore((state) => state.sidebarCompact);
   const setPaletteOpen = useAppStore((state) => state.setPaletteOpen);
+  const navRef = useRef<HTMLDivElement>(null);
   const pendingSave = useRef<boolean | null>(null);
   const saving = useRef(false);
+  const indicator = useSlidingIndicator(
+    navRef,
+    `${pathname}:${settingsActive ? "settings" : ""}:${compact ? "compact" : "full"}`,
+    '.rail__item.active, .rail__item[aria-current="page"]',
+  );
 
   const persist = async (): Promise<void> => {
     if (saving.current || typeof api.uiPrefsSet !== "function") return;
@@ -101,7 +109,17 @@ export function DesktopRail({
           <Icon name="sidebar" size={16} />
         </button>
       </div>
-      <div className="rail__nav">
+      <div
+        ref={navRef}
+        className="rail__nav"
+        data-indicator={indicator.visible ? "ready" : "idle"}
+      >
+        <span
+          className="rail__indicator"
+          data-animated={indicator.animated ? "true" : "false"}
+          style={indicatorStyle(indicator)}
+          aria-hidden="true"
+        />
         {RAIL_GROUP_ROUTES.map((group, groupIndex) => {
           const groupEntries = group.routes
             .map((route) => entries.find((entry) => entry.to === route))
@@ -157,6 +175,7 @@ export function DesktopRail({
           <span className={compact ? "rail__label visually-hidden" : "rail__label"}>
             {t("library.search")}
           </span>
+          {!compact ? <kbd className="rail__kbd">Ctrl K</kbd> : null}
         </Button>
       </div>
     </nav>

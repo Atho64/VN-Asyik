@@ -351,12 +351,24 @@
 
 .cover__badge {
   position: absolute;
-  left: var(--space-2);
-  right: var(--space-2);
-  bottom: var(--space-2);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: var(--space-5) var(--space-2) var(--space-2);
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  background: linear-gradient(
+    to top,
+    rgb(6 8 12 / 0.78) 0%,
+    rgb(6 8 12 / 0.34) 55%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.cover__badge > * {
+  pointer-events: auto;
 }
 
 /* A fixed scrim and monochrome marks stay legible over any artwork or theme. */
@@ -396,7 +408,9 @@
   min-height: var(--touch-target);
   transition:
     background var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    border-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
 }
 
 .row:hover {
@@ -1143,14 +1157,9 @@
   margin-bottom: var(--space-4);
 }
 
-/* The three settings tabs wrap on a narrow phone rather than overflowing. */
+/* Settings tabs use the unified sliding segmented bar and scroll cleanly on narrow phones. */
 .settings__tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  padding-bottom: var(--space-3);
-  margin-bottom: var(--space-2);
-  border-bottom: 1px solid var(--border-hairline);
+  margin-bottom: var(--space-1);
 }
 
 .settings__group {

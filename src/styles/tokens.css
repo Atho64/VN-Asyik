@@ -3,30 +3,31 @@
 :root {
   color-scheme: dark;
 
-  /* base surfaces (dark obsidian default) */
-  --bg: #0c0e11;
-  --bg-elevated: #14171c;
-  --surface-1: rgb(255 255 255 / 0.04);
+  /* base surfaces (midnight ink dark default) */
+  --bg: #090b10;
+  --bg-elevated: #11151d;
+  --bg-raised: #181d28;
+  --surface-1: rgb(255 255 255 / 0.045);
   /* Form fields sit above artwork. A light tint lifts them cleanly without reading as a heavy slab. */
   --field-bg: rgb(255 255 255 / 0.07);
-  --surface-2: rgb(255 255 255 / 0.07);
-  --surface-3: rgb(255 255 255 / 0.11);
-  --surface-solid: #1b1f26;
-  --border: rgb(255 255 255 / 0.09);
-  --border-strong: rgb(255 255 255 / 0.17);
-  --border-hairline: rgb(255 255 255 / 0.06);
+  --surface-2: rgb(255 255 255 / 0.075);
+  --surface-3: rgb(255 255 255 / 0.12);
+  --surface-solid: #181d28;
+  --border: rgb(255 255 255 / 0.095);
+  --border-strong: rgb(255 255 255 / 0.18);
+  --border-hairline: rgb(255 255 255 / 0.065);
 
   /* text */
-  --text: #f1f3f5;
-  --text-muted: #9da5b0;
-  --text-faint: #7a8390;
+  --text: #f3f5f8;
+  --text-muted: #9aa5b5;
+  --text-faint: #7b8798;
 
   /* accents: overwritten per game from the extracted palette */
-  --accent: #4fd1c5;
-  --accent-contrast: #0b191c;
-  --accent-soft: rgb(79 209 197 / 0.14);
-  --accent-strong: #76e3d8;
-  --on-accent: #0b191c;
+  --accent: #38d9c0;
+  --accent-contrast: #061816;
+  --accent-soft: rgb(56 217 192 / 0.14);
+  --accent-strong: #62ead5;
+  --on-accent: #061816;
 
   /* semantic */
   --danger: #ff6b6b;
@@ -110,8 +111,11 @@
   /* motion */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --dur-fast: 120ms;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 130ms;
   --dur: 200ms;
+  --dur-tab: 210ms;
+  --dur-route: 240ms;
   --dur-slow: 360ms;
   --dur-backdrop: 340ms;
 
@@ -137,29 +141,30 @@
   --bp-action-width: 160px;
 }
 
-/* Light theme (alabaster): crisp neutral surfaces paired with deep teal accent. */
+/* Light theme (studio paper): crisp gallery canvas paired with rich botanical teal. */
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --bg: #f6f7f9;
+  --bg: #f3f5f8;
   --bg-elevated: #ffffff;
+  --bg-raised: #ffffff;
   --surface-1: rgb(15 23 42 / 0.035);
-  --field-bg: rgb(255 255 255 / 0.86);
+  --field-bg: rgb(255 255 255 / 0.9);
   --surface-2: rgb(15 23 42 / 0.06);
   --surface-3: rgb(15 23 42 / 0.1);
   --surface-solid: #ffffff;
-  --border: rgb(15 23 42 / 0.1);
-  --border-strong: rgb(15 23 42 / 0.19);
-  --border-hairline: rgb(15 23 42 / 0.06);
+  --border: rgb(15 23 42 / 0.095);
+  --border-strong: rgb(15 23 42 / 0.18);
+  --border-hairline: rgb(15 23 42 / 0.055);
 
-  --text: #11151c;
-  --text-muted: #4b5563;
-  --text-faint: #64748b;
+  --text: #0f141c;
+  --text-muted: #475467;
+  --text-faint: #667085;
 
-  --accent: #0f766e;
+  --accent: #0d9488;
   --accent-contrast: #ffffff;
-  --accent-soft: rgb(15 118 110 / 0.11);
-  --accent-strong: #0d5e58;
+  --accent-soft: rgb(13 148 136 / 0.11);
+  --accent-strong: #0f766e;
   --on-accent: #ffffff;
 
   --danger: #c92a2a;
@@ -201,6 +206,8 @@
   :root {
     --dur-fast: 0ms;
     --dur: 0ms;
+    --dur-tab: 0ms;
+    --dur-route: 0ms;
     --dur-slow: 0ms;
     --dur-backdrop: 0ms;
   }

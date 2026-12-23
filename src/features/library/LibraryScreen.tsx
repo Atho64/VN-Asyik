@@ -7,6 +7,7 @@ import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
+import { SlidingTabList } from "@/components/TabMotion";
 import { CollectionsSheet } from "@/features/collections/CollectionsSheet";
 import { ReorderCollectionSheet } from "@/features/collections/ReorderCollectionSheet";
 import { useCollections } from "@/features/collections/useCollections";
@@ -162,7 +163,7 @@ export function LibraryScreen() {
           <span className="bp-entry__label">{t("bp.entry")}</span>
         </Button>
 
-        <div className="tabs" role="tablist" aria-label={t("library.view")}>
+        <SlidingTabList activeKey={view} label={t("library.view")}>
           {(
             [
               ["grid", "library.viewGrid", "grid"],
@@ -182,7 +183,7 @@ export function LibraryScreen() {
               {t(labelKey)}
             </button>
           ))}
-        </div>
+        </SlidingTabList>
 
         <label className="field" style={{ gap: 4 }}>
           <span className="visually-hidden">{t("library.sort")}</span>
