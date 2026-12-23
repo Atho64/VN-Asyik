@@ -265,6 +265,9 @@
 }
 
 .wt__lang-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   min-height: var(--touch-target);
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-s);

@@ -12,6 +12,7 @@ pub mod screenshots;
 pub mod secrets;
 pub mod startup;
 pub mod state;
+pub mod storage;
 pub mod sync;
 pub mod tracking;
 pub mod tray;
@@ -96,6 +97,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         commands::library::rename_route,
         commands::library::merge_routes,
         commands::library::delete_route,
+        commands::library::delete_chapter,
         commands::library::set_chapter_route,
         commands::library::set_ending_route,
         commands::library::create_ending,
@@ -292,6 +294,12 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         commands::ui::startup_prefs_get,
         commands::ui::startup_prefs_set,
         commands::ui::window_set_fullscreen,
+        commands::storage::storage_usage_summary,
+        commands::storage::storage_clear_vndb_cache,
+        commands::storage::storage_clear_screen_translate,
+        commands::storage::storage_clear_legacy_ai,
+        commands::storage::storage_vacuum_database,
+        commands::storage::storage_clear_temp_cache,
     ]
 }
 

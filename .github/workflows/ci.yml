@@ -33,6 +33,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - run: pnpm size:check
 
   rust:
     name: rust (fmt, clippy, test)

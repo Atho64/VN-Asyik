@@ -884,6 +884,32 @@ pub async fn delete_route(state: State<'_, AppState>, route_id: String) -> Comma
     Ok(())
 }
 
+/// Soft-delete a chapter and unlink its play sessions while preserving route
+/// attribution and playtime.
+///
+/// # Errors
+/// `not_found` for an unknown or already-deleted chapter, or a database failure.
+#[tauri::command]
+pub async fn delete_chapter(state: State<'_, AppState>, chapter_id: String) -> CommandResult<()> {
+    let id = EntityId::parse(&chapter_id)?;
+    let pool = state.db().pool();
+    let Some(mut row) = queries::chapter_by_id(pool, id).await? else {
+        return Err(CommandError::new("not_found", "No such chapter"));
+    };
+    if row.meta.deleted {
+        return Err(CommandError::new("not_found", "No such chapter"));
+    }
+    let timestamp = now()?;
+    let mut tx = pool.begin().await.map_err(crate::db::DbError::from)?;
+    queries::unlink_chapter_sessions(&mut tx, id, row.route_id).await?;
+    row.meta.deleted = true;
+    row.meta.updated_at = timestamp;
+    row.meta.device_id_device = vn_core::model::DeviceTag::new(state.device());
+    queries::upsert_chapter(&mut *tx, &row).await?;
+    tx.commit().await.map_err(crate::db::DbError::from)?;
+    Ok(())
+}
+
 /// Point a chapter at a route, or at none.
 ///
 /// # Errors

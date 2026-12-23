@@ -14,7 +14,8 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "size:check": "node scripts/check-size.mjs --dist"
   },
   "dependencies": {
     "@tanstack/react-virtual": "3.14.21",

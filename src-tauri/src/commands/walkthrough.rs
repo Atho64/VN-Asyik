@@ -143,7 +143,7 @@ fn translate_client() -> Result<&'static reqwest::Client, CommandError> {
             crate::vndb::http_client_builder()
                 .user_agent(USER_AGENT)
                 .connect_timeout(std::time::Duration::from_secs(10))
-                .timeout(std::time::Duration::from_secs(30))
+                .timeout(std::time::Duration::from_secs(90))
                 .build()
                 .map_err(|err| err.to_string())
         })
@@ -221,7 +221,54 @@ pub async fn walkthrough_fetch(
     Ok(view)
 }
 
-/// Translate the walkthrough into English or Indonesian using Google Translate with the VNDB character glossary.
+async fn translate_walkthrough_ai(
+    state: &AppState,
+    http: &reqwest::Client,
+    texts: &[String],
+    target_lang: &str,
+    glossary: &std::collections::HashMap<String, String>,
+) -> CommandResult<Vec<String>> {
+    let settings = state.screen_translate().settings();
+    let active_profile = settings.active_profile().cloned();
+    let endpoint = crate::screen_translate::ai::Endpoint {
+        base_url: active_profile
+            .as_ref()
+            .map(|profile| profile.base_url.clone())
+            .unwrap_or_default(),
+        model: active_profile
+            .as_ref()
+            .map(|profile| profile.model.clone())
+            .unwrap_or_default(),
+    };
+    if endpoint.base_url.is_empty() || endpoint.model.is_empty() {
+        return Err(CommandError::new(
+            "screen_translate_provider_not_configured",
+            "Configure an AI provider in Settings > AI Provider first.",
+        ));
+    }
+    let profile_id = active_profile
+        .as_ref()
+        .map_or("default", |profile| profile.id.as_str());
+    let key = crate::secrets::load_screen_translate_key(profile_id).map_err(|_| {
+        CommandError::new(
+            "screen_translate_provider_not_configured",
+            "Save an API key in Settings > AI Provider first.",
+        )
+    })?;
+    crate::screen_translate::ai::translate_walkthrough_lines(
+        http,
+        &endpoint,
+        &key,
+        texts,
+        target_lang,
+        glossary,
+    )
+    .await
+    .map_err(|err| CommandError::new(err.code(), err.to_string()))
+}
+
+/// Translate the walkthrough into English or Indonesian using Google Translate
+/// or the configured shared AI provider, with the VNDB character glossary.
 #[tauri::command]
 pub async fn walkthrough_translate(
     state: State<'_, AppState>,
@@ -230,7 +277,8 @@ pub async fn walkthrough_translate(
     provider: String,
     target_lang: String,
 ) -> CommandResult<WalkthroughView> {
-    if provider != "google" || !matches!(target_lang.as_str(), "en" | "id") {
+    if !matches!(provider.as_str(), "google" | "ai") || !matches!(target_lang.as_str(), "en" | "id")
+    {
         return Err(error(
             "Unsupported walkthrough translation provider or language",
         ));
@@ -252,10 +300,13 @@ pub async fn walkthrough_translate(
     }
 
     let http = translate_client()?;
-    let translated_strings =
+    let translated_strings = if provider == "ai" {
+        translate_walkthrough_ai(&state, http, &texts_to_translate, &target_lang, &glossary).await?
+    } else {
         translate_batch_google(http, &texts_to_translate, &target_lang, &glossary)
             .await
-            .map_err(error)?;
+            .map_err(error)?
+    };
 
     let mut str_ptr = 0;
     let mut mapped_routes = Vec::new();

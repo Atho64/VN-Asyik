@@ -5,6 +5,7 @@ import { useAppStore } from "@/app/store";
 import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { Icon } from "@/components/Icon";
+import { SlidingTabList } from "@/components/TabMotion";
 import { api, IpcError } from "@/lib/ipc/client";
 import { foldTitle } from "@/lib/library";
 import type {
@@ -489,7 +490,7 @@ export function ForYouPanel() {
           </label>
         </div>
 
-        <div className="tabs" role="tablist" aria-label={t("recommend.foryou.title")}>
+        <SlidingTabList activeKey={source} label={t("recommend.foryou.title")}>
           {SOURCE_TABS.map(([value, key]) => (
             <button
               key={value}
@@ -502,7 +503,7 @@ export function ForYouPanel() {
               {t(key)}
             </button>
           ))}
-        </div>
+        </SlidingTabList>
       </div>
 
       {error && (

@@ -73,6 +73,12 @@ android {
             optimization {
                enable = true
             }
+            isShrinkResources = true
+            packaging {
+                // Compress native .so libraries inside the APK (cuts arm64 download
+                // size by ~60% at the cost of extracting .so on install).
+                jniLibs.useLegacyPackaging = true
+            }
             proguardFiles(
                 *fileTree(".") {
                   include("**/*.pro")

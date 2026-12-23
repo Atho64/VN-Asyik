@@ -19,6 +19,12 @@ import { Button } from "@/components/Button";
 import { Sheet } from "@/components/Sheet";
 import { api } from "@/lib/ipc/client";
 import { DesktopRail, type NavEntry } from "@/app/DesktopRail";
+import appIcon from "@/assets/vn-asyik.svg";
+import {
+  indicatorStyle,
+  useDirectionalKey,
+  useSlidingIndicator,
+} from "@/components/TabMotion";
 import {
   useAchievementUnlockToasts,
   useAchievementsRefresh,
@@ -43,6 +49,27 @@ const navEntries: NavEntry[] = [
 const mobilePaths = new Set(["/", "/library", "/stats", "/settings"]);
 const mobileEntries = navEntries.filter((entry) => mobilePaths.has(entry.to));
 const moreEntries = navEntries.filter((entry) => !mobilePaths.has(entry.to));
+const ROUTE_ORDER = [
+  "/",
+  "/library",
+  "/recommend",
+  "/stats",
+  "/timeline",
+  "/achievements",
+  "/presence",
+  "/settings",
+] as const;
+
+function normalizeRouteKey(pathname: string): string {
+  if (
+    pathname === "/sync" ||
+    pathname === "/devices" ||
+    pathname === "/tracking"
+  ) {
+    return "/settings";
+  }
+  return pathname;
+}
 
 export function AppShell() {
   const { t } = useI18n();
@@ -52,6 +79,7 @@ export function AppShell() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
+  const bottomNavRef = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const moreActive = moreEntries.some((entry) => entry.to === pathname);
@@ -60,6 +88,13 @@ export function AppShell() {
     pathname === "/sync" ||
     pathname === "/devices" ||
     pathname === "/tracking";
+  const routeKey = normalizeRouteKey(pathname);
+  const routeDir = useDirectionalKey(routeKey, ROUTE_ORDER);
+  const bottomIndicator = useSlidingIndicator(
+    bottomNavRef,
+    `${routeKey}:${moreActive ? "more" : "tab"}`,
+    '.bottomnav__item.active, .bottomnav__item[aria-current="page"], .bottomnav__item[data-active="true"]',
+  );
 
   // Achievement unlock toasts and the single coalesced refresh listener live in
   // the shell so they run on every screen, not only while the catalog is open.
@@ -175,8 +210,13 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [navigate, setPaletteOpen]);
 
+  const activeNavEntry =
+    navEntries.find((entry) => entry.to === routeKey) ?? navEntries[0];
+  const isBigPicture = pathname === "/big-picture";
+  const isLibrary = pathname === "/library";
+
   return (
-    <div className={pathname === "/big-picture" ? "app app--big-picture" : "app"}>
+    <div className={isBigPicture ? "app app--big-picture" : "app"}>
       {/* A chosen wallpaper replaces the living artwork wash: a wallpaper is a
        * deliberate choice, and two full-screen images fighting over the same
        * pixels is a blur, not a backdrop. */}
@@ -198,13 +238,80 @@ export function AppShell() {
       <DesktopRail entries={navEntries} settingsActive={settingsActive} />
 
       <div className="app__content">
+        {!isBigPicture ? (
+          <header className="topbar">
+            <div className="topbar__left">
+              <img className="topbar__mark" src={appIcon} alt="" />
+              <span className="topbar__section">
+                {activeNavEntry ? t(activeNavEntry.labelKey) : t("app.name")}
+              </span>
+            </div>
+            <div className="topbar__actions">
+              <button
+                type="button"
+                className={
+                  isLibrary ? "topbar__search topbar__search--compact" : "topbar__search"
+                }
+                onClick={() => setPaletteOpen(true)}
+                aria-keyshortcuts="Control+K Meta+K"
+                aria-label={t("library.search")}
+                title={t("library.search")}
+              >
+                <Icon name="search" size={15} />
+                {!isLibrary ? (
+                  <span className="topbar__search-text">{t("library.search")}</span>
+                ) : null}
+                <kbd className="rail__kbd">Ctrl K</kbd>
+              </button>
+              {!isLibrary ? (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="topbar__bp"
+                    onClick={() => void navigate("/big-picture")}
+                    title={t("bp.entryHint")}
+                    aria-label={t("bp.title")}
+                  >
+                    <Icon name="screen" size={17} />
+                  </Button>
+                  <Button
+                    variant="primary"
+                    className="topbar__add"
+                    onClick={() => setAddOpen(true)}
+                  >
+                    <Icon name="plus" size={15} />
+                    <span className="topbar__add-label">{t("add.title")}</span>
+                  </Button>
+                </>
+              ) : null}
+            </div>
+          </header>
+        ) : null}
         <main ref={mainRef} className="app__main" id="main-content">
-          <Outlet />
+          {isBigPicture ? (
+            <Outlet />
+          ) : (
+            <div key={pathname} className="route-stage" data-dir={routeDir}>
+              <Outlet />
+            </div>
+          )}
         </main>
         <NowPlayingBar />
       </div>
 
-      <nav className="bottomnav" aria-label={t("app.name")}>
+      <nav
+        ref={bottomNavRef}
+        className="bottomnav"
+        aria-label={t("app.name")}
+        data-indicator={bottomIndicator.visible ? "ready" : "idle"}
+      >
+        <span
+          className="bottomnav__indicator"
+          data-animated={bottomIndicator.animated ? "true" : "false"}
+          style={indicatorStyle(bottomIndicator)}
+          aria-hidden="true"
+        />
         {mobileEntries.map((entry) => (
           <NavLink
             key={entry.to}

@@ -7,6 +7,11 @@ import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
+import {
+  AnimatedTabPanel,
+  SlidingTabList,
+  useDirectionalKey,
+} from "@/components/TabMotion";
 import { CollectionsSheet } from "@/features/collections/CollectionsSheet";
 import { ReorderCollectionSheet } from "@/features/collections/ReorderCollectionSheet";
 import { useCollections } from "@/features/collections/useCollections";
@@ -31,6 +36,7 @@ export function LibraryScreen() {
   const { query, statuses, ratedOnly, view, sort, collectionId } = useAppStore(
     (state) => state.libraryBrowse,
   );
+  const viewDir = useDirectionalKey(view, ["grid", "list", "shelf"]);
   const updateLibraryBrowse = useAppStore((state) => state.updateLibraryBrowse);
   const [addOpen, setAddOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
@@ -162,7 +168,7 @@ export function LibraryScreen() {
           <span className="bp-entry__label">{t("bp.entry")}</span>
         </Button>
 
-        <div className="tabs" role="tablist" aria-label={t("library.view")}>
+        <SlidingTabList activeKey={view} label={t("library.view")}>
           {(
             [
               ["grid", "library.viewGrid", "grid"],
@@ -182,7 +188,7 @@ export function LibraryScreen() {
               {t(labelKey)}
             </button>
           ))}
-        </div>
+        </SlidingTabList>
 
         <label className="field" style={{ gap: 4 }}>
           <span className="visually-hidden">{t("library.sort")}</span>
@@ -208,40 +214,52 @@ export function LibraryScreen() {
         </Button>
       </div>
 
-      <div className="library__collections" role="group" aria-label={t("collections.title")}>
-        <Chip
-          selected={activeCollection === null}
-          onClick={() => updateLibraryBrowse({ collectionId: null })}
-        >
-          {t("collections.all")}
-        </Chip>
-        {collections.map((entry) => {
-          const id = entry.collection.meta.id;
-          return (
-            <Chip
-              key={id}
-              selected={activeCollection?.collection.meta.id === id}
-              onClick={() => updateLibraryBrowse({ collectionId: id })}
-            >
-              {entry.collection.name}
-              <span className="library__collection-count tnum">{entry.itemCount}</span>
-            </Chip>
-          );
-        })}
-        <Button variant="ghost" onClick={() => setManageOpen(true)}>
-          {t("collections.manage")}
-        </Button>
-        {activeCollection && activeCollection.itemCount > 1 ? (
-          <Button variant="ghost" onClick={() => setOrderOpen(true)}>
-            {t("collections.reorder")}
-          </Button>
-        ) : null}
-        {!collectionsLoaded ? (
-          <span className="caption">{t("common.loading")}</span>
-        ) : null}
-      </div>
-
       <div className="library__filters">
+        <div
+          className="library__collections"
+          role="group"
+          aria-label={t("collections.title")}
+        >
+          <select
+            className="select library__collection-select"
+            aria-label={t("collections.title")}
+            value={activeCollection?.collection.meta.id ?? ""}
+            disabled={!collectionsLoaded}
+            onChange={(event) => {
+              const next = event.target.value;
+              updateLibraryBrowse({ collectionId: next === "" ? null : next });
+            }}
+          >
+            <option value="">{t("collections.all")}</option>
+            {collections.map((entry) => {
+              const id = entry.collection.meta.id;
+              return (
+                <option key={id} value={id}>
+                  {entry.collection.name} ({entry.itemCount})
+                </option>
+              );
+            })}
+          </select>
+          <Button
+            variant="ghost"
+            className="library__collection-btn"
+            onClick={() => setManageOpen(true)}
+          >
+            {t("collections.manage")}
+          </Button>
+          {activeCollection && activeCollection.itemCount > 1 ? (
+            <Button
+              variant="ghost"
+              className="library__collection-btn"
+              onClick={() => setOrderOpen(true)}
+            >
+              {t("collections.reorder")}
+            </Button>
+          ) : null}
+        </div>
+
+        <span className="library__filter-sep" aria-hidden="true" />
+
         {statusOrder.map((status) => (
           <Chip
             key={status}
@@ -291,12 +309,13 @@ export function LibraryScreen() {
           />
         )
       ) : (
-        <VirtualLibrary
-          key={view}
-          cards={filtered}
-          view={view}
-          resetKey={collectionKey}
-        />
+        <AnimatedTabPanel activeKey={view} direction={viewDir}>
+          <VirtualLibrary
+            cards={filtered}
+            view={view}
+            resetKey={collectionKey}
+          />
+        </AnimatedTabPanel>
       )}
 
       {filtersActive ? (

@@ -1,0 +1,357 @@
+/*
+ * Motion system: full-page directional transitions, staggered section choreography,
+ * in-page tab-panel glides, and gliding active indicators.
+ * GPU-composited (transform + opacity only) and fully disabled under reduced motion
+ * or reduced-effects mode.
+ */
+
+/* Full-page route transitions inside AppShell */
+
+@keyframes route-enter-forward {
+  from {
+    opacity: 0;
+    transform: translate3d(32px, 6px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes route-enter-backward {
+  from {
+    opacity: 0;
+    transform: translate3d(-32px, 6px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes route-enter-fade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.route-stage {
+  min-width: 0;
+}
+
+.route-stage[data-dir="forward"] {
+  animation: route-enter-forward 320ms var(--ease-spring) backwards;
+}
+
+.route-stage[data-dir="backward"] {
+  animation: route-enter-backward 320ms var(--ease-spring) backwards;
+}
+
+.route-stage[data-dir="fade"] {
+  animation: route-enter-fade 300ms var(--ease-spring) backwards;
+}
+
+/* Main screen staggered content choreography */
+
+@keyframes section-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.route-stage .page-head {
+  animation: section-rise 280ms var(--ease-spring) both;
+}
+
+.home__sections > .card,
+.tab-panel > .card,
+.tab-panel > .settings__group,
+.detail__columns > .detail__main > *,
+.detail__columns > .detail__aside > * {
+  animation: section-rise 320ms var(--ease-spring) both;
+}
+
+.home__sections > .card:nth-child(2),
+.tab-panel > .card:nth-child(2),
+.tab-panel > .settings__group:nth-child(2),
+.detail__columns > .detail__main > *:nth-child(2),
+.detail__columns > .detail__aside > *:nth-child(2) {
+  animation-delay: 45ms;
+}
+
+.home__sections > .card:nth-child(3),
+.tab-panel > .card:nth-child(3),
+.tab-panel > .settings__group:nth-child(3),
+.detail__columns > .detail__main > *:nth-child(3),
+.detail__columns > .detail__aside > *:nth-child(3) {
+  animation-delay: 90ms;
+}
+
+.home__sections > .card:nth-child(4),
+.tab-panel > .card:nth-child(4),
+.tab-panel > .settings__group:nth-child(4) {
+  animation-delay: 135ms;
+}
+
+.home__sections > .card:nth-child(5),
+.tab-panel > .card:nth-child(5),
+.tab-panel > .settings__group:nth-child(5) {
+  animation-delay: 175ms;
+}
+
+.home__sections > .card:nth-child(6),
+.tab-panel > .card:nth-child(6),
+.tab-panel > .settings__group:nth-child(6) {
+  animation-delay: 210ms;
+}
+
+.detail__hero {
+  animation: section-rise 300ms var(--ease-spring) both;
+}
+
+/* In-page tab panel transitions */
+
+@keyframes tab-enter-forward {
+  from {
+    opacity: 0;
+    transform: translate3d(28px, 4px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes tab-enter-backward {
+  from {
+    opacity: 0;
+    transform: translate3d(-28px, 4px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes tab-enter-fade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.tab-panel[data-dir="forward"] {
+  animation: tab-enter-forward 280ms var(--ease-spring) backwards;
+}
+
+.tab-panel[data-dir="backward"] {
+  animation: tab-enter-backward 280ms var(--ease-spring) backwards;
+}
+
+.tab-panel[data-dir="fade"] {
+  animation: tab-enter-fade 260ms var(--ease-spring) backwards;
+}
+
+/* Sliding tab indicator inside SlidingTabList */
+
+.tabs--sliding {
+  position: relative;
+  isolation: isolate;
+}
+
+.tabs--sliding > .tabs__tab,
+.tabs--sliding > .time__tab,
+.tabs--sliding > .review__year {
+  position: relative;
+  z-index: 1;
+}
+
+.tabs__indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--radius-s);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-1);
+  pointer-events: none;
+  will-change: transform, width;
+}
+
+.tabs__indicator[data-animated="true"] {
+  transition:
+    transform 280ms var(--ease-spring),
+    width 280ms var(--ease-spring),
+    height 280ms var(--ease-spring),
+    opacity var(--dur-fast) var(--ease);
+}
+
+.time__tabs.tabs--sliding .tabs__indicator,
+.review__years.tabs--sliding .tabs__indicator {
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  border-color: transparent;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.tabs--sliding[data-indicator="ready"] > .tabs__tab[aria-selected="true"] {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.time__tabs.tabs--sliding[data-indicator="ready"] > .time__tab[data-active="true"],
+.review__years.tabs--sliding[data-indicator="ready"] > .review__year[data-active="true"] {
+  background: transparent;
+}
+
+/* Gliding indicator for desktop navigation rail */
+
+.rail__nav {
+  position: relative;
+}
+
+.rail__indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--radius-m);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  pointer-events: none;
+  will-change: transform, width, height;
+}
+
+.rail__indicator::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  background: var(--accent);
+}
+
+.rail--compact .rail__indicator::before {
+  left: -7px;
+}
+
+.rail__indicator[data-animated="true"] {
+  transition:
+    transform 300ms var(--ease-spring),
+    width 300ms var(--ease-spring),
+    height 300ms var(--ease-spring),
+    opacity var(--dur-fast) var(--ease);
+}
+
+.rail__nav[data-indicator="ready"] .rail__item[aria-current="page"],
+.rail__nav[data-indicator="ready"] .rail__item.active {
+  background: transparent;
+}
+
+.rail__nav[data-indicator="ready"] .rail__item[aria-current="page"]::before,
+.rail__nav[data-indicator="ready"] .rail__item.active::before {
+  display: none;
+}
+
+/* Gliding indicator for mobile bottom nav */
+
+.bottomnav__indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--radius-m);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  pointer-events: none;
+  will-change: transform, width;
+}
+
+.bottomnav__indicator::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 24%;
+  right: 24%;
+  height: 2.5px;
+  border-radius: 0 0 var(--radius-pill) var(--radius-pill);
+  background: var(--accent);
+}
+
+.bottomnav__indicator[data-animated="true"] {
+  transition:
+    transform 300ms var(--ease-spring),
+    width 300ms var(--ease-spring),
+    opacity var(--dur-fast) var(--ease);
+}
+
+.bottomnav[data-indicator="ready"] .bottomnav__item[aria-current="page"],
+.bottomnav[data-indicator="ready"] .bottomnav__item.active,
+.bottomnav[data-indicator="ready"] .bottomnav__item[data-active="true"] {
+  background: transparent;
+}
+
+/* Reduced effects & reduced motion overrides */
+
+:root[data-reduce-effects="true"] .route-stage,
+:root[data-reduce-effects="true"] .route-stage .page-head,
+:root[data-reduce-effects="true"] .tab-panel,
+:root[data-reduce-effects="true"] .home__sections > .card,
+:root[data-reduce-effects="true"] .tab-panel > .card,
+:root[data-reduce-effects="true"] .tab-panel > .settings__group,
+:root[data-reduce-effects="true"] .detail__hero,
+:root[data-reduce-effects="true"] .detail__columns > .detail__main > *,
+:root[data-reduce-effects="true"] .detail__columns > .detail__aside > * {
+  animation: none;
+}
+
+:root[data-reduce-effects="true"] .tabs__indicator,
+:root[data-reduce-effects="true"] .rail__indicator,
+:root[data-reduce-effects="true"] .bottomnav__indicator {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-stage,
+  .route-stage .page-head,
+  .tab-panel,
+  .home__sections > .card,
+  .tab-panel > .card,
+  .tab-panel > .settings__group,
+  .detail__hero,
+  .detail__columns > .detail__main > *,
+  .detail__columns > .detail__aside > * {
+    animation: none;
+  }
+
+  .tabs__indicator,
+  .rail__indicator,
+  .bottomnav__indicator {
+    transition: none;
+  }
+}

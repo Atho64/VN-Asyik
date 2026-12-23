@@ -6,6 +6,7 @@ import { AppContext } from "@/app/AppProvider";
 import { useAppStore } from "@/app/store";
 import { createTranslator } from "@/i18n";
 import type { ScreenTranslateSnapshot } from "@/lib/ipc/types";
+import { AiProviderPanel } from "@/features/settings/AiProviderPanel";
 import { ScreenTranslatePanel } from "./ScreenTranslatePanel";
 
 const snapshot: ScreenTranslateSnapshot = {
@@ -113,7 +114,7 @@ beforeEach(() => {
   useAppStore.setState({ toasts: [] });
 });
 
-async function renderPanel() {
+async function setupMocks() {
   const client = await import("@/lib/ipc/client");
   vi.mocked(client.api.listGames).mockResolvedValue([]);
   vi.mocked(client.api.screenTranslateGetGlossary).mockResolvedValue([]);
@@ -140,6 +141,11 @@ async function renderPanel() {
     ...snapshot,
     profileKeys: [{ profileId: "default", hasKey: true, keyPreview: "sk-t...7890" }],
   });
+  return client.api;
+}
+
+async function renderPanel() {
+  const api = await setupMocks();
   render(
     <AppContext.Provider
       value={{ t: createTranslator("en"), locale: "en", ready: true, bootError: null }}
@@ -148,7 +154,20 @@ async function renderPanel() {
     </AppContext.Provider>,
   );
   await screen.findByRole("heading", { name: "Screen Translate" });
-  return client.api;
+  return api;
+}
+
+async function renderAiPanel() {
+  const api = await setupMocks();
+  render(
+    <AppContext.Provider
+      value={{ t: createTranslator("en"), locale: "en", ready: true, bootError: null }}
+    >
+      <AiProviderPanel />
+    </AppContext.Provider>,
+  );
+  await screen.findByRole("heading", { name: "AI Provider" });
+  return api;
 }
 
 describe("ScreenTranslatePanel", () => {
@@ -173,14 +192,13 @@ describe("ScreenTranslatePanel", () => {
 
   it("saves edited provider settings and tests the saved connection", async () => {
     const user = userEvent.setup();
-    const api = await renderPanel();
+    const api = await renderAiPanel();
     const baseUrl = screen.getByLabelText("Base URL");
     await user.clear(baseUrl);
     await user.type(baseUrl, "https://api.example.com/v1");
     const model = screen.getByLabelText("Model");
     await user.clear(model);
     await user.type(model, "new-model");
-    await user.selectOptions(screen.getByLabelText("Target language"), "en");
     await user.click(screen.getByRole("button", { name: "Save provider settings" }));
     await waitFor(() =>
       expect(api.screenTranslateSaveSettings).toHaveBeenCalledWith(
@@ -193,7 +211,6 @@ describe("ScreenTranslatePanel", () => {
               model: "new-model",
             }),
           ],
-          targetLanguage: "en",
         }),
       ),
     );
@@ -208,7 +225,7 @@ describe("ScreenTranslatePanel", () => {
 
   it("fetches the provider model list and picks a model into the field", async () => {
     const user = userEvent.setup();
-    const api = await renderPanel();
+    const api = await renderAiPanel();
     expect(screen.queryByLabelText("Choose a fetched model…")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Fetch models" }));
     await waitFor(() =>
@@ -225,7 +242,7 @@ describe("ScreenTranslatePanel", () => {
 
   it("keeps the free-text field when the provider returns no models", async () => {
     const user = userEvent.setup();
-    const api = await renderPanel();
+    const api = await renderAiPanel();
     vi.mocked(api.screenTranslateListProviderModels).mockResolvedValue([]);
     await user.click(screen.getByRole("button", { name: "Fetch models" }));
     await waitFor(() =>
@@ -266,7 +283,7 @@ describe("ScreenTranslatePanel", () => {
 
   it("stores a pasted key through the credential command and shows the masked preview", async () => {
     const user = userEvent.setup();
-    const api = await renderPanel();
+    const api = await renderAiPanel();
     await user.type(screen.getByLabelText("API key"), "sk-live-key-123456");
     await user.click(screen.getByRole("button", { name: "Save key" }));
     await waitFor(() =>
@@ -366,7 +383,7 @@ describe("ScreenTranslatePanel", () => {
 
   it("creates a second profile from a preset and stores its key under that profile id", async () => {
     const user = userEvent.setup();
-    const api = await renderPanel();
+    const api = await renderAiPanel();
     await user.click(screen.getByRole("button", { name: "Add profile" }));
     const profileSelect = screen.getByLabelText("Provider profile") as HTMLSelectElement;
     expect(profileSelect.options).toHaveLength(2);
@@ -406,7 +423,7 @@ describe("ScreenTranslatePanel", () => {
 
   it("keeps one profile and selects the remaining profile when deleting", async () => {
     const user = userEvent.setup();
-    await renderPanel();
+    await renderAiPanel();
     const deleteButton = screen.getByRole("button", { name: "Delete profile" });
     expect(deleteButton).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Add profile" }));

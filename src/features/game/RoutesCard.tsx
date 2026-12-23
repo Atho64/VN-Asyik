@@ -13,6 +13,7 @@ import { api, startPolling } from "@/lib/ipc/client";
 import type {
   AutoRouteStatus,
   ChapterCapabilityView,
+  ChapterView,
   ManualTimerView,
   RouteView,
 } from "@/lib/ipc/types";
@@ -67,6 +68,7 @@ export const RoutesCard = memo(function RoutesCard({
   const [routeRenameValue, setRouteRenameValue] = useState("");
   const [mergingRoute, setMergingRoute] = useState<string | null>(null);
   const [deletingRoute, setDeletingRoute] = useState<RouteView | null>(null);
+  const [deletingChapter, setDeletingChapter] = useState<ChapterView | null>(null);
   const [importingSeiya, setImportingSeiya] = useState(false);
 
   const readAutoRoute = useCallback(async (): Promise<AutoRouteStatus | null> => {
@@ -337,7 +339,7 @@ export const RoutesCard = memo(function RoutesCard({
               {t("routes.importSeiya")}
             </Button>
             <Button
-              variant="ghost"
+              variant="secondary"
               onClick={() => {
                 setAddingRoute((open) => !open);
               }}
@@ -415,99 +417,113 @@ export const RoutesCard = memo(function RoutesCard({
             // and replaced its heading with an empty rename form.
             const isRenamingThisRoute = route.id !== null && renamingRoute === route.id;
             return (
-              <section key={key} className="chapter-group">
+              <section
+                key={key}
+                className={`chapter-group${routeTimerHere ? " chapter-group--active" : ""}`}
+              >
                 {/* The route is the unit; its chapters and endings are the detail. */}
-                <h3 className="chapter-group__title">
-                  {isRenamingThisRoute ? (
-                    <form
-                      className="chapter-row__rename"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        const name = routeRenameValue.trim();
-                        if (!name || !route.id) return;
-                        void run(async () => {
-                          await api.renameRoute(route.id as string, name);
-                          setRenamingRoute(null);
-                        });
-                      }}
-                    >
-                      <input
-                        className="input input--compact"
-                        value={routeRenameValue}
-                        onChange={(event) => {
-                          setRouteRenameValue(event.target.value);
+                <div className="chapter-group__head">
+                  <h3 className="chapter-group__title">
+                    {isRenamingThisRoute ? (
+                      <form
+                        className="chapter-row__rename"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          const name = routeRenameValue.trim();
+                          if (!name || !route.id) return;
+                          void run(async () => {
+                            await api.renameRoute(route.id as string, name);
+                            setRenamingRoute(null);
+                          });
                         }}
-                        aria-label={t("routes.rename")}
-                        autoFocus
-                      />
-                      <Button type="submit" variant="primary" disabled={busy}>
-                        {t("routes.renameSave")}
-                      </Button>
-                    </form>
-                  ) : (
-                    <span>
-                      {isUnlinked ? t("routes.unlinked") : route.name}
-                      {/* Say where the row came from, so the same story appearing
-                          twice before a merge is explainable rather than a bug. */}
-                      {route.origin === "engine" ? (
-                        <Chip className="chip--quiet">{t("routes.originEngine")}</Chip>
+                      >
+                        <input
+                          className="input input--compact"
+                          value={routeRenameValue}
+                          onChange={(event) => {
+                            setRouteRenameValue(event.target.value);
+                          }}
+                          aria-label={t("routes.rename")}
+                          autoFocus
+                        />
+                        <Button type="submit" variant="primary" disabled={busy}>
+                          {t("routes.renameSave")}
+                        </Button>
+                      </form>
+                    ) : (
+                      <span className="chapter-group__name">
+                        {isUnlinked ? t("routes.unlinked") : route.name}
+                        {/* Say where the row came from, so the same story appearing
+                            twice before a merge is explainable rather than a bug. */}
+                        {route.origin === "engine" ? (
+                          <Chip className="chip--quiet">{t("routes.originEngine")}</Chip>
+                        ) : null}
+                        {route.origin === "ending" ? (
+                          <Chip className="chip--quiet">{t("routes.originEnding")}</Chip>
+                        ) : null}
+                      </span>
+                    )}
+                    <span className="chapter-group__total">
+                      {route.playtimeMs > 0 ? (
+                        <span className="chapter-group__time">
+                          {formatDuration(route.playtimeMs, locale)}
+                        </span>
                       ) : null}
-                      {route.origin === "ending" ? (
-                        <Chip className="chip--quiet">{t("routes.originEnding")}</Chip>
+                      {route.chaptersTotal > 0 || route.endingsTotal > 0 ? (
+                        <span className="chapter-group__count">
+                          {route.chaptersTotal > 0
+                            ? t("chapters.routeCount", {
+                                reached: String(route.chaptersReached),
+                                total: String(route.chaptersTotal),
+                              })
+                            : null}
+                          {route.endingsTotal > 0
+                            ? `${route.chaptersTotal > 0 ? " · " : ""}${t("endings.count", {
+                                reached: String(route.endingsReached),
+                                total: String(route.endingsTotal),
+                              })}`
+                            : null}
+                        </span>
                       ) : null}
                     </span>
-                  )}
-                  <span className="chapter-group__total">
-                    {route.playtimeMs > 0 ? formatDuration(route.playtimeMs, locale) : null}
-                    <span className="chapter-group__count">
-                      {route.chaptersTotal > 0
-                        ? t("chapters.routeCount", {
-                            reached: String(route.chaptersReached),
-                            total: String(route.chaptersTotal),
-                          })
-                        : null}
-                      {route.endingsTotal > 0
-                        ? ` · ${t("endings.count", {
-                            reached: String(route.endingsReached),
-                            total: String(route.endingsTotal),
-                          })}`
-                        : null}
-                    </span>
-                  </span>
-                </h3>
+                  </h3>
 
-                <div className="chapter-head__actions">
                   {/* Time the route itself, without naming a chapter. Offered only on
                       a real route: the unlinked bucket has no row to attribute time
                       to, and a session with neither chapter nor route would be time
                       nobody can point at. */}
                   {!isUnlinked && route.id ? (
-                    routeTimerHere ? (
-                      <Button
-                        variant="primary"
-                        disabled={busy}
-                        onClick={() => {
-                          void stopTimer();
-                        }}
-                      >
-                        {t("manual.stop")}
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="secondary"
-                        disabled={busy || (timer?.active ?? false)}
-                        title={
-                          timer?.active ? t("routes.startBlocked") : undefined
-                        }
-                        onClick={() => {
-                          void startRouteTimer(route.id as string);
-                        }}
-                      >
-                        <Icon name="play" size={12} />
-                        {t("routes.start")}
-                      </Button>
-                    )
+                    <div className="chapter-group__primary">
+                      {routeTimerHere ? (
+                        <Button
+                          variant="primary"
+                          disabled={busy}
+                          onClick={() => {
+                            void stopTimer();
+                          }}
+                        >
+                          {t("manual.stop")}
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          disabled={busy || (timer?.active ?? false)}
+                          title={
+                            timer?.active ? t("routes.startBlocked") : undefined
+                          }
+                          onClick={() => {
+                            void startRouteTimer(route.id as string);
+                          }}
+                        >
+                          <Icon name="play" size={12} />
+                          {t("routes.start")}
+                        </Button>
+                      )}
+                    </div>
                   ) : null}
+                </div>
+
+                <div className="chapter-group__tools">
                   {/* Add chapter is offered in the unlinked bucket too: a library
                       with no routes yet would otherwise have no way to create the
                       first chapter, and `Start` needs one to point at. */}
@@ -527,21 +543,21 @@ export const RoutesCard = memo(function RoutesCard({
                         variant="ghost"
                         disabled={busy}
                         onClick={() => {
-                          setRenamingRoute(route.id);
-                          setRouteRenameValue(route.name);
-                        }}
-                      >
-                        {t("routes.rename")}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        disabled={busy}
-                        onClick={() => {
                           setAddingEndingTo(route.id);
                           setEndingName("");
                         }}
                       >
                         {t("endings.add")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => {
+                          setRenamingRoute(route.id);
+                          setRouteRenameValue(route.name);
+                        }}
+                      >
+                        {t("routes.rename")}
                       </Button>
                       {route.mergeCandidates.length > 0 && route.id ? (
                         <Button
@@ -560,6 +576,7 @@ export const RoutesCard = memo(function RoutesCard({
                       {route.id ? (
                         <Button
                           variant="ghost"
+                          className="chapter-group__tool--danger"
                           disabled={busy}
                           onClick={() => {
                             setDeletingRoute(route);
@@ -776,15 +793,31 @@ export const RoutesCard = memo(function RoutesCard({
                               </Button>
                             </form>
                           ) : (
-                            <Button
-                              variant="ghost"
-                              onClick={() => {
-                                setRenamingChapter(chapter.id);
-                                setRenameValue(chapter.displayName);
-                              }}
-                            >
-                              {t("chapters.rename")}
-                            </Button>
+                            <div className="chapter-row__actions">
+                              <Button
+                                variant="ghost"
+                                onClick={() => {
+                                  setRenamingChapter(chapter.id);
+                                  setRenameValue(chapter.displayName);
+                                }}
+                              >
+                                {t("chapters.rename")}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                className="chapter-row__delete"
+                                disabled={busy || isTimed}
+                                aria-label={t("chapters.removeAria", {
+                                  name: chapter.displayName,
+                                })}
+                                title={t("chapters.remove")}
+                                onClick={() => {
+                                  setDeletingChapter(chapter);
+                                }}
+                              >
+                                <Icon name="trash" size={14} />
+                              </Button>
+                            </div>
                           )}
                         </li>
                       );
@@ -887,7 +920,7 @@ export const RoutesCard = memo(function RoutesCard({
 
       <div className="manual-timer">
         {!timer?.active && autoRoute?.enabled && autoRoute.targetName ? (
-          <div className="manual-timer__status" role="status">
+          <div className="manual-timer__status manual-timer__auto" role="status">
             <span className="manual-timer__label">
               {t("manual.autoResumeNext", { name: autoRoute.targetName })}
             </span>
@@ -1062,6 +1095,44 @@ export const RoutesCard = memo(function RoutesCard({
       >
         <p className="body">
           {t("routes.removeConfirm", { name: deletingRoute?.name ?? "" })}
+        </p>
+      </Sheet>
+
+      <Sheet
+        open={deletingChapter !== null}
+        title={t("chapters.removeTitle")}
+        onClose={() => {
+          if (!busy) setDeletingChapter(null);
+        }}
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setDeletingChapter(null)}
+            >
+              {t("chapters.cancel")}
+            </Button>
+            <Button
+              variant="danger"
+              disabled={busy || !deletingChapter?.id}
+              onClick={() => {
+                const targetId = deletingChapter?.id;
+                if (!targetId) return;
+                void run(async () => {
+                  await api.deleteChapter(targetId);
+                  setDeletingChapter(null);
+                  setRenamingChapter((current) => (current === targetId ? null : current));
+                }, t("chapters.removed"));
+              }}
+            >
+              {t("chapters.remove")}
+            </Button>
+          </>
+        }
+      >
+        <p className="body">
+          {t("chapters.removeConfirm", { name: deletingChapter?.displayName ?? "" })}
         </p>
       </Sheet>
     </Card>

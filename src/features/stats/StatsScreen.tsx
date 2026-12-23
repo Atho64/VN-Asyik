@@ -11,6 +11,11 @@ import { TimeStats } from "@/features/stats/TimeStats";
 import { YearReview } from "@/features/stats/YearReview";
 import { Card, CardHeader } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
+import {
+  AnimatedTabPanel,
+  SlidingTabList,
+  useDirectionalKey,
+} from "@/components/TabMotion";
 import { api } from "@/lib/ipc/client";
 import { statusOrder } from "@/lib/library";
 import { currentStreak, longestStreak } from "@/lib/streak";
@@ -49,6 +54,14 @@ export function StatsScreen() {
 
   const [tab, setTab] = useState<StatsTab>("overview");
   const [recapMode, setRecapMode] = useState<RecapMode>("yearly");
+  const tabDir = useDirectionalKey(
+    tab,
+    STATS_TABS.map(([v]) => v),
+  );
+  const recapDir = useDirectionalKey(
+    recapMode,
+    RECAP_MODES.map(([v]) => v),
+  );
   const [breakdown, setBreakdown] = useState<StatusBreakdown | null>(null);
   const [byDay, setByDay] = useState<DayCell[]>([]);
   const [finishedDays, setFinishedDays] = useState<Set<number>>(new Set());
@@ -213,7 +226,7 @@ export function StatsScreen() {
         <h1 className="page-title">{t("stats.title")}</h1>
       </header>
 
-      <div className="tabs" role="tablist" aria-label={t("stats.tabs")}>
+      <SlidingTabList activeKey={tab} label={t("stats.tabs")}>
         {STATS_TABS.map(([value, labelKey]) => (
           <button
             key={value}
@@ -226,8 +239,9 @@ export function StatsScreen() {
             {t(labelKey)}
           </button>
         ))}
-      </div>
+      </SlidingTabList>
 
+      <AnimatedTabPanel activeKey={tab} direction={tabDir}>
       {tab === "overview" ? (
         <>
           <OnThisDay />
@@ -399,10 +413,10 @@ export function StatsScreen() {
       {tab === "recap" ? (
         <>
           <div className="stats__recap-bar">
-            <div
+            <SlidingTabList
+              activeKey={recapMode}
+              label={t("stats.recapMode")}
               className="time__tabs stats__recap-tabs"
-              role="tablist"
-              aria-label={t("stats.recapMode")}
             >
               {RECAP_MODES.map(([mode, labelKey]) => (
                 <button
@@ -417,13 +431,16 @@ export function StatsScreen() {
                   {t(labelKey)}
                 </button>
               ))}
-            </div>
+            </SlidingTabList>
           </div>
-          {recapMode === "yearly" ? <YearReview byDay={byDay} /> : <AllTimeWrapped />}
+          <AnimatedTabPanel activeKey={recapMode} direction={recapDir}>
+            {recapMode === "yearly" ? <YearReview byDay={byDay} /> : <AllTimeWrapped />}
+          </AnimatedTabPanel>
         </>
       ) : null}
 
       {tab === "taste" ? <TastePanel /> : null}
+      </AnimatedTabPanel>
     </div>
   );
 }

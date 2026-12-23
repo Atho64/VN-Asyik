@@ -1,10 +1,11 @@
 import { useRef } from "react";
-import { NavLink } from "react-router";
+import { NavLink, useLocation, useNavigate } from "react-router";
 
 import { useAppStore } from "@/app/store";
 import { useI18n } from "@/app/useI18n";
-import { Button } from "@/components/Button";
 import { Icon, type IconName } from "@/components/Icon";
+import { indicatorStyle, useSlidingIndicator } from "@/components/TabMotion";
+import { useCollections } from "@/features/collections/useCollections";
 import { api } from "@/lib/ipc/client";
 import appIcon from "@/assets/vn-asyik.svg";
 
@@ -22,6 +23,15 @@ export interface NavEntry {
   icon: IconName;
 }
 
+const RAIL_GROUP_ROUTES: ReadonlyArray<{
+  labelKey: "nav.groupLibrary" | "nav.groupActivity" | "nav.groupSystem";
+  routes: readonly string[];
+}> = [
+  { labelKey: "nav.groupLibrary", routes: ["/", "/library", "/recommend"] },
+  { labelKey: "nav.groupActivity", routes: ["/stats", "/timeline", "/achievements"] },
+  { labelKey: "nav.groupSystem", routes: ["/presence", "/settings"] },
+];
+
 export function DesktopRail({
   entries,
   settingsActive,
@@ -30,10 +40,21 @@ export function DesktopRail({
   settingsActive: boolean;
 }) {
   const { t } = useI18n();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
   const compact = useAppStore((state) => state.sidebarCompact);
-  const setPaletteOpen = useAppStore((state) => state.setPaletteOpen);
+  const activeCollectionId = useAppStore((state) => state.libraryBrowse.collectionId);
+  const updateLibraryBrowse = useAppStore((state) => state.updateLibraryBrowse);
+  const { collections } = useCollections();
+  const pinnedCollections = collections.filter((entry) => entry.collection.pinned);
+  const navRef = useRef<HTMLDivElement>(null);
   const pendingSave = useRef<boolean | null>(null);
   const saving = useRef(false);
+  const indicator = useSlidingIndicator(
+    navRef,
+    `${pathname}:${settingsActive ? "settings" : ""}:${compact ? "compact" : "full"}`,
+    '.rail__item.active, .rail__item[aria-current="page"]',
+  );
 
   const persist = async (): Promise<void> => {
     if (saving.current || typeof api.uiPrefsSet !== "function") return;
@@ -92,46 +113,89 @@ export function DesktopRail({
           <Icon name="sidebar" size={16} />
         </button>
       </div>
-      <div className="rail__nav">
-        {entries.map((entry) => {
-          const label = t(entry.labelKey);
+      <div
+        ref={navRef}
+        className="rail__nav"
+        data-indicator={indicator.visible ? "ready" : "idle"}
+      >
+        <span
+          className="rail__indicator"
+          data-animated={indicator.animated ? "true" : "false"}
+          style={indicatorStyle(indicator)}
+          aria-hidden="true"
+        />
+        {RAIL_GROUP_ROUTES.map((group, groupIndex) => {
+          const groupEntries = group.routes
+            .map((route) => entries.find((entry) => entry.to === route))
+            .filter((entry): entry is NavEntry => Boolean(entry));
+          if (groupEntries.length === 0) return null;
           return (
-            <NavLink
-              key={entry.to}
-              to={entry.to}
-              end
-              title={compact ? label : undefined}
-              className={({ isActive }) =>
-                `rail__item${
-                  isActive || (entry.to === "/settings" && settingsActive)
-                    ? " active"
-                    : ""
-                }`
-              }
-            >
-              <span className="rail__icon">
-                <Icon name={entry.icon} />
-              </span>
-              <span className={compact ? "rail__label visually-hidden" : "rail__label"}>
-                {label}
-              </span>
-            </NavLink>
+            <div className="rail__group" key={group.labelKey}>
+              {compact ? (
+                groupIndex > 0 ? (
+                  <span className="rail__divider" aria-hidden="true" />
+                ) : null
+              ) : (
+                <span className="rail__group-label">{t(group.labelKey)}</span>
+              )}
+              {groupEntries.map((entry) => {
+                const label = t(entry.labelKey);
+                return (
+                  <NavLink
+                    key={entry.to}
+                    to={entry.to}
+                    end
+                    title={compact ? label : undefined}
+                    className={({ isActive }) =>
+                      `rail__item${
+                        isActive || (entry.to === "/settings" && settingsActive)
+                          ? " active"
+                          : ""
+                      }`
+                    }
+                  >
+                    <span className="rail__icon">
+                      <Icon name={entry.icon} />
+                    </span>
+                    <span className={compact ? "rail__label visually-hidden" : "rail__label"}>
+                      {label}
+                    </span>
+                  </NavLink>
+                );
+              })}
+            </div>
           );
         })}
-      </div>
-      <div className="rail__footer">
-        <Button
-          variant="ghost"
-          className={compact ? "rail__search rail__search--compact" : "rail__search"}
-          onClick={() => setPaletteOpen(true)}
-          aria-keyshortcuts="Control+K Meta+K"
-          title={compact ? t("library.search") : undefined}
-        >
-          <Icon name="search" />
-          <span className={compact ? "rail__label visually-hidden" : "rail__label"}>
-            {t("library.search")}
-          </span>
-        </Button>
+
+        {!compact && pinnedCollections.length > 0 ? (
+          <div className="rail__group rail__collections">
+            <span className="rail__group-label">{t("collections.title")}</span>
+            {pinnedCollections.map((entry) => {
+              const id = entry.collection.meta.id;
+              const isSelected = pathname === "/library" && activeCollectionId === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className={`rail__collection-item${
+                    isSelected ? " rail__collection-item--active" : ""
+                  }`}
+                  aria-current={isSelected ? "true" : undefined}
+                  onClick={() => {
+                    updateLibraryBrowse({ collectionId: id });
+                    if (pathname !== "/library") {
+                      void navigate("/library");
+                    }
+                  }}
+                >
+                  <span className="rail__collection-dot" aria-hidden="true" />
+                  <span className="rail__collection-name">{entry.collection.name}</span>
+                  <span className="rail__collection-count tnum">{entry.itemCount}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
     </nav>
   );

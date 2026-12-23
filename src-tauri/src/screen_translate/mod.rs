@@ -749,7 +749,7 @@ impl ScreenTranslateService {
         let paths = ModelPaths::from_dir(&models::models_dir(&self.data_dir));
         let ready = cached || paths.all_sized();
         let bytes = if cached {
-            models::TOTAL_MODEL_BYTES
+            models::TOTAL_REQUIRED_BYTES
         } else {
             paths.present_bytes()
         };
@@ -1937,19 +1937,10 @@ impl ScreenTranslateService {
     }
 
     /// Fetch the active profile's model list from `GET {base_url}/models` so
-    /// the settings panel can offer a picker instead of free text. Requires the
-    /// feature and a saved key; the model field itself may still be empty.
+    /// the AI Provider settings panel can offer a picker instead of free text.
+    /// Works independently of whether Screen Translate is enabled.
     pub async fn list_provider_models(&self) -> CommandResult<Vec<String>> {
         let settings = self.settings();
-        if !settings.enabled {
-            return Err(command_error(
-                "screen_translate_disabled",
-                "Turn on Screen Translate in Settings first.",
-            ));
-        }
-        if !platform_supported() {
-            return Err(unsupported_error());
-        }
         let profile = settings.active_profile().cloned().ok_or_else(|| {
             command_error(
                 "screen_translate_provider_not_configured",
@@ -1971,18 +1962,9 @@ impl ScreenTranslateService {
     }
 
     /// Test the configured provider with a tiny request and report latency.
-    /// Requires the feature to be enabled and a saved key.
+    /// Works independently of whether Screen Translate is enabled.
     pub async fn test_provider(&self) -> CommandResult<u64> {
         let settings = self.settings();
-        if !settings.enabled {
-            return Err(command_error(
-                "screen_translate_disabled",
-                "Turn on Screen Translate in Settings first.",
-            ));
-        }
-        if !platform_supported() {
-            return Err(unsupported_error());
-        }
         let profile = settings.active_profile().cloned().ok_or_else(|| {
             command_error(
                 "screen_translate_provider_not_configured",

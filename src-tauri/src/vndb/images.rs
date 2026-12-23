@@ -262,8 +262,12 @@ fn write_backdrop(source: &image::DynamicImage, path: &Path) -> Result<(), Image
     );
     let blurred = tiny.resize_exact(width, height, FilterType::Triangle);
 
-    blurred
-        .save_with_format(path, image::ImageFormat::Jpeg)
+    let blurred_rgb = blurred.to_rgb8();
+    let file = std::fs::File::create(path).map_err(|err| ImageError::Io(err.to_string()))?;
+    let mut writer = std::io::BufWriter::new(file);
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, 80);
+    encoder
+        .encode_image(&blurred_rgb)
         .map_err(|err| ImageError::Io(err.to_string()))
 }
 

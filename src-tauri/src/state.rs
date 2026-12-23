@@ -64,14 +64,16 @@ impl AppState {
             queries::record_recovery(db.pool(), recovered, now).await?;
         }
 
-        // Retroactive achievement scan over the recovered history. Spawned so
-        // boot never waits on it, and a failure is logged, never fatal.
+        // Retroactive achievement scan and expired VNDB cache pruning. Spawned
+        // so boot never waits on them, and failures are never fatal.
         {
             let app = app.clone();
             let pool = db.pool().clone();
             let device = device.clone();
             tauri::async_runtime::spawn(async move {
                 crate::commands::achievements::refresh_quietly(&app, &pool, &device).await;
+                let thirty_days_ms = 30 * 24 * 60 * 60 * 1000_i64;
+                let _ = crate::vndb::cache::prune_expired(&pool, now, thirty_days_ms, 200).await;
             });
         }
 

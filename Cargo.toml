@@ -103,8 +103,14 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
-# Release libraries ship without their symbol table: the Android .so was
-# ~35 MB per ABI mostly symbols, and a stripped one is 30-50% smaller with no
-# runtime cost. Crash traces lose symbol names; acceptable for a personal app.
+# Release builds optimize for compact binaries across desktop and Android.
+# `opt-level = "s"` with thin LTO and a single codegen unit cuts binary size
+# substantially without the hot-loop slowdown of "z". `panic = "abort"` removes
+# unwinding tables (no `catch_unwind` is used in production; `cargo test` uses
+# `[profile.test]`). `strip = "symbols"` drops symbol tables from shipped files.
 [profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
 strip = "symbols"

@@ -4,7 +4,8 @@ import { useAppStore } from "@/app/store";
 import { Button } from "@/components/Button";
 import { Card, CardHeader } from "@/components/Card";
 import { Icon } from "@/components/Icon";
-import { api } from "@/lib/ipc/client";
+import { screenTranslateErrorText } from "@/features/screenTranslate/errors";
+import { api, IpcError } from "@/lib/ipc/client";
 import { useNearViewport } from "@/lib/useNearViewport";
 import { WalkthroughTranslationEditor } from "./WalkthroughTranslationEditor";
 import type {
@@ -20,7 +21,7 @@ interface WalkthroughCardProps {
   forceLoad?: boolean;
 }
 
-type LangMode = "original" | "google" | "manual";
+type LangMode = "original" | "google" | "ai" | "manual";
 
 function formatUrlSlug(url: string): string {
   try {
@@ -100,8 +101,11 @@ function WalkthroughContent({ gameId, vnId, forceLoad = false }: WalkthroughCard
 
         if (res) {
           const gKey = `google_${targetLang}`;
+          const aiKey = `ai_${targetLang}`;
           if (res.translations[`manual_${targetLang}`]) {
             setLangMode("manual");
+          } else if (res.translations[aiKey]) {
+            setLangMode("ai");
           } else if (res.translations[gKey]) {
             setLangMode("google");
           }
@@ -140,8 +144,11 @@ function WalkthroughContent({ gameId, vnId, forceLoad = false }: WalkthroughCard
           if (cancelled || !res) return;
           setData(res);
           const gKey = `google_${targetLang}`;
+          const aiKey = `ai_${targetLang}`;
           if (res.translations[`manual_${targetLang}`]) {
             setLangMode("manual");
+          } else if (res.translations[aiKey]) {
+            setLangMode("ai");
           } else if (res.translations[gKey]) {
             setLangMode("google");
           } else {
@@ -201,20 +208,27 @@ function WalkthroughContent({ gameId, vnId, forceLoad = false }: WalkthroughCard
     }
   };
 
-  const handleTranslate = async () => {
+  const handleTranslate = async (provider: "google" | "ai" = "google") => {
     const epoch = ++translationEpoch.current;
     setTranslating(true);
     try {
-      const res = await api.walkthroughTranslate(gameId, "google", targetLang, vnId);
+      const res = await api.walkthroughTranslate(gameId, provider, targetLang, vnId);
       if (epoch !== translationEpoch.current) return;
       setData((current) =>
         current ? { ...res, checkedItems: current.checkedItems } : res,
       );
-      setLangMode("google");
-      pushToast("success", t("walkthrough.translateGoogle"));
+      setLangMode(provider);
+      pushToast(
+        "success",
+        t(provider === "ai" ? "walkthrough.translateAi" : "walkthrough.translateGoogle"),
+      );
     } catch (err: unknown) {
       if (epoch !== translationEpoch.current) return;
-      pushToast("error", String(err));
+      const message =
+        err instanceof IpcError
+          ? screenTranslateErrorText(t, err.code, err.message)
+          : String(err);
+      pushToast("error", message);
     } finally {
       if (epoch === translationEpoch.current) setTranslating(false);
     }
@@ -283,6 +297,9 @@ function WalkthroughContent({ gameId, vnId, forceLoad = false }: WalkthroughCard
     if (langMode === "google") {
       const gKey = `google_${targetLang}`;
       if (data.translations[gKey]) return data.translations[gKey];
+    } else if (langMode === "ai") {
+      const aiKey = `ai_${targetLang}`;
+      if (data.translations[aiKey]) return data.translations[aiKey];
     } else if (langMode === "manual") {
       if (data.translations[`manual_${targetLang}`])
         return data.translations[`manual_${targetLang}`]!;
@@ -551,7 +568,7 @@ function WalkthroughContent({ gameId, vnId, forceLoad = false }: WalkthroughCard
                   if (data.translations[key]) {
                     setLangMode("google");
                   } else {
-                    void handleTranslate();
+                    void handleTranslate("google");
                   }
                 }}
                 disabled={translating || editing}
@@ -563,6 +580,25 @@ function WalkthroughContent({ gameId, vnId, forceLoad = false }: WalkthroughCard
                 }
               >
                 {t("walkthrough.langGoogle")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const key = `ai_${targetLang}`;
+                  if (data.translations[key]) {
+                    setLangMode("ai");
+                  } else {
+                    void handleTranslate("ai");
+                  }
+                }}
+                disabled={translating || editing}
+                aria-pressed={langMode === "ai"}
+                className={
+                  langMode === "ai" ? "wt__lang-btn wt__lang-btn--active" : "wt__lang-btn"
+                }
+              >
+                <Icon name="spark" size={12} />
+                {t("walkthrough.langAi")}
               </button>
               {data.translations[`manual_${targetLang}`] ? (
                 <Button
@@ -581,9 +617,18 @@ function WalkthroughContent({ gameId, vnId, forceLoad = false }: WalkthroughCard
                 <Button
                   variant="secondary"
                   disabled={translating || fetching || editing}
-                  onClick={() => void handleTranslate()}
+                  onClick={() => void handleTranslate("google")}
                 >
                   {t("walkthrough.refreshGoogle")}
+                </Button>
+              ) : null}
+              {langMode === "ai" ? (
+                <Button
+                  variant="secondary"
+                  disabled={translating || fetching || editing}
+                  onClick={() => void handleTranslate("ai")}
+                >
+                  {t("walkthrough.refreshAi")}
                 </Button>
               ) : null}
               <Button

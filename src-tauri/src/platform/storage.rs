@@ -67,6 +67,17 @@ pub fn remove_secret(name: &str) -> Result<(), String> {
     mobile::call("removeSecret", serde_json::json!({"name": name}))
 }
 
+/// Clear Android temporary picker/transfer caches and WebView HTTP cache.
+#[cfg(target_os = "android")]
+pub fn clear_android_webview_cache() -> Result<u64, String> {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Reply {
+        freed_bytes: u64,
+    }
+    mobile::call::<Reply>("clearWebViewCache", serde_json::json!({})).map(|reply| reply.freed_bytes)
+}
+
 /// User-selected document resolved to a readable local file.
 /// On Android, `content://` URIs are copied to a private cache file deleted on drop (AGENTS.md §9),
 /// and `display_name` comes from the picker because `content://` URIs are opaque IDs.

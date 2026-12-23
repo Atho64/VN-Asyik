@@ -188,6 +188,12 @@ export const CoverCard = memo(function CoverCard({ card, size = "grid" }: CoverC
           />
         ) : null}
 
+        {game.rating ? (
+          <span className="cover__rating tnum" aria-hidden="true">
+            {formatRating(game.rating)}
+          </span>
+        ) : null}
+
         <div className="cover__badge">
           <StatusChip status={game.status} />
         </div>

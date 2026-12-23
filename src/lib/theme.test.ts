@@ -55,9 +55,25 @@ describe("resolveThemeVars", () => {
 
   it("follows the base for alpha ramps, not the chosen colours", () => {
     const light = resolveThemeVars(input({ theme: theme({}, "light"), mode: "light" }));
-    expect(light["--border"]).toBe("rgb(16 18 28 / 0.12)");
+    expect(light["--border"]).toBe("rgb(15 23 42 / 0.1)");
     const dark = resolveThemeVars(input({ theme: theme() }));
-    expect(dark["--border"]).toBe("rgb(255 255 255 / 0.1)");
+    expect(dark["--border"]).toBe("rgb(255 255 255 / 0.09)");
+  });
+
+  it("default dark, light, and preset palettes clear WCAG AA contrast", () => {
+    const all = [
+      DEFAULT_THEME_TOKENS.dark,
+      DEFAULT_THEME_TOKENS.light,
+      ...THEME_PRESETS.map((preset) => preset.tokens),
+    ];
+    for (const set of all) {
+      expect(themeContrast(set)).toBeGreaterThanOrEqual(4.5);
+      const bg = fromHex(set.bg)!;
+      const muted = fromHex(set.textMuted)!;
+      const faint = fromHex(set.textFaint)!;
+      expect(contrastRatio(muted, bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(faint, bg)).toBeGreaterThanOrEqual(3);
+    }
   });
 });
 
@@ -165,7 +181,7 @@ describe("accessibility media", () => {
 
   it("keeps a glassy theme glassy when neither query applies", () => {
     const vars = resolveThemeVars(input({ theme: theme({ glass: 1 }) }));
-    expect(vars["--glass-blur"]).toBe("24px");
+    expect(vars["--glass-blur"]).toBe("18px");
   });
 });
 
@@ -202,6 +218,15 @@ describe("presets", () => {
   it("have unique ids", () => {
     const ids = THEME_PRESETS.map((preset) => preset.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("derives --bg-raised and --glass-bg from each preset palette", () => {
+    for (const preset of THEME_PRESETS) {
+      const vars = resolveThemeVars(input({ theme: preset, mode: preset.base }));
+      expect(vars["--bg-raised"]).toBe(preset.tokens.surfaceSolid);
+      expect(vars["--glass-bg"]).toBeTruthy();
+      expect(vars["--glass-bg"]).not.toContain("255 255 255");
+    }
   });
 });
 

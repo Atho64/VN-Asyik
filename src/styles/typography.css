@@ -1,7 +1,7 @@
 /* Display face: bundled Inter Tight (SIL Open Font License 1.1; full license in README.md). */
 @font-face {
   font-family: "Inter Tight";
-  src: url("./fonts/InterTight-Variable.ttf") format("truetype-variations");
+  src: url("./fonts/InterTight-Variable.woff2") format("woff2");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
@@ -14,33 +14,42 @@
 
 .display {
   font-family: var(--font-display);
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-weight: 650;
+  letter-spacing: -0.025em;
   line-height: var(--leading-tight);
   text-wrap: balance;
 }
 
 .h1 {
   font-family: var(--font-display);
-  font-weight: 500;
-  font-size: clamp(24px, 1.6rem + 1.2vw, 40px);
+  font-weight: 650;
+  font-size: clamp(24px, 1.55rem + 1.1vw, 36px);
   line-height: var(--leading-tight);
-  letter-spacing: -0.015em;
+  letter-spacing: -0.025em;
   text-wrap: balance;
 }
 
 .h2 {
   font-family: var(--font-display);
-  font-weight: 500;
-  font-size: clamp(19px, 1.1rem + 0.6vw, 28px);
+  font-weight: 600;
+  font-size: clamp(18px, 1.05rem + 0.5vw, 24px);
   line-height: var(--leading-tight);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.018em;
 }
 
 .h3 {
   font-size: var(--text-m);
   font-weight: 600;
+  letter-spacing: -0.01em;
   line-height: var(--leading-tight);
+}
+
+.eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
 }
 
 .body {

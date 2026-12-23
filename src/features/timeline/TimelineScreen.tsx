@@ -6,6 +6,11 @@ import { useI18n } from "@/app/useI18n";
 import { Button } from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
+import {
+  AnimatedTabPanel,
+  SlidingTabList,
+  useDirectionalKey,
+} from "@/components/TabMotion";
 import { useArtwork } from "@/components/useArtwork";
 import { api } from "@/lib/ipc/client";
 import type { TimelineEvent } from "@/lib/ipc/types";
@@ -269,12 +274,19 @@ export function TimelineScreen() {
     );
   })();
 
+  const tabDir = useDirectionalKey(tab, [
+    "journey",
+    "notes",
+    "goals",
+    "screenshots",
+  ]);
+
   return (
     <div className="stats-page">
       <header className="page-head">
         <h1 className="page-title">{t("timeline.title")}</h1>
       </header>
-      <div className="tabs" role="tablist" aria-label={t("timeline.tabs")}>
+      <SlidingTabList activeKey={tab} label={t("timeline.tabs")}>
         {(
           [
             ["journey", "timeline.tabJourney"],
@@ -294,33 +306,35 @@ export function TimelineScreen() {
             {t(labelKey)}
           </button>
         ))}
-      </div>
-      {tab === "screenshots" ? (
-        <ScreenshotsPanel />
-      ) : tab === "notes" ? (
-        <GlobalNotesPanel />
-      ) : tab === "goals" ? (
-        <GoalsPanel />
-      ) : (
-        <>
-          <div className="timeline__search">
-            <div className="search">
-              <span className="search__icon">
-                <Icon name="search" />
-              </span>
-              <input
-                className="input"
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={t("timeline.searchPlaceholder")}
-                aria-label={t("timeline.searchLabel")}
-              />
+      </SlidingTabList>
+      <AnimatedTabPanel activeKey={tab} direction={tabDir}>
+        {tab === "screenshots" ? (
+          <ScreenshotsPanel />
+        ) : tab === "notes" ? (
+          <GlobalNotesPanel />
+        ) : tab === "goals" ? (
+          <GoalsPanel />
+        ) : (
+          <>
+            <div className="timeline__search">
+              <div className="search">
+                <span className="search__icon">
+                  <Icon name="search" />
+                </span>
+                <input
+                  className="input"
+                  type="search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={t("timeline.searchPlaceholder")}
+                  aria-label={t("timeline.searchLabel")}
+                />
+              </div>
             </div>
-          </div>
-          {searching ? <JournalSearch query={query.trim()} /> : feed}
-        </>
-      )}
+            {searching ? <JournalSearch query={query.trim()} /> : feed}
+          </>
+        )}
+      </AnimatedTabPanel>
     </div>
   );
 }

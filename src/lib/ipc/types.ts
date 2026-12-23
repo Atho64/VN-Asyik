@@ -1909,3 +1909,25 @@ export const homeSummarySchema = z.object({
   nextUp: gameCardSchema.array(),
 });
 export type HomeSummary = z.infer<typeof homeSummarySchema>;
+
+export const storageUsageSummarySchema = z.object({
+  totalBytes: z.number(),
+  databaseBytes: z.number(),
+  vndbCacheImagesBytes: z.number(),
+  vndbCacheImageFiles: z.number(),
+  userMediaBytes: z.number(),
+  userMediaFiles: z.number(),
+  screenTranslateBytes: z.number(),
+  tempCacheBytes: z.number(),
+  legacyAiBytes: z.number(),
+  legacyAiPresent: z.boolean(),
+  expiredVndbCacheRows: z.number(),
+});
+export type StorageUsageSummary = z.infer<typeof storageUsageSummarySchema>;
+
+export const storageCleanupResultSchema = z.object({
+  freedBytes: z.number(),
+  removedFiles: z.number(),
+  summary: storageUsageSummarySchema,
+});
+export type StorageCleanupResult = z.infer<typeof storageCleanupResultSchema>;

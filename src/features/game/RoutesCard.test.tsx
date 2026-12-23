@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   renameRoute: vi.fn(),
   mergeRoutes: vi.fn(),
   deleteRoute: vi.fn(),
+  deleteChapter: vi.fn(),
   setChapterRoute: vi.fn(),
   setEndingRoute: vi.fn(),
   trackingManualStart: vi.fn(),
@@ -421,6 +422,27 @@ describe("Routes card", () => {
 
     await waitFor(() => {
       expect(mocks.deleteRoute).toHaveBeenCalledWith("r1");
+    });
+  });
+
+  it("deletes a chapter after confirmation", async () => {
+    mocks.gameRoutes.mockResolvedValue([
+      route({ id: "r1", name: "Shiroha", chapters: [chapter({ id: "c1", displayName: "Prologue" })] }),
+    ]);
+    mocks.deleteChapter.mockResolvedValue(undefined);
+
+    const user = userEvent.setup();
+    renderCard();
+
+    await screen.findByText("Prologue");
+    await user.click(screen.getByRole("button", { name: "Delete Prologue" }));
+    expect(await screen.findByRole("dialog", { name: "Delete chapter" })).toBeTruthy();
+
+    const confirmButtons = screen.getAllByRole("button", { name: "Delete" });
+    await user.click(confirmButtons[confirmButtons.length - 1]!);
+
+    await waitFor(() => {
+      expect(mocks.deleteChapter).toHaveBeenCalledWith("c1");
     });
   });
 
