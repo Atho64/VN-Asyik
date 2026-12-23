@@ -305,6 +305,12 @@ export const en = {
   "chapters.rename": "Rename",
   "chapters.renameSave": "Save",
   "chapters.renameClear": "Use detected name",
+  "chapters.remove": "Delete",
+  "chapters.removeAria": "Delete {{name}}",
+  "chapters.removeTitle": "Delete chapter",
+  "chapters.removeConfirm":
+    'Delete "{{name}}"? Recorded playtime stays on its route and game.',
+  "chapters.removed": "Chapter deleted",
   "chapters.renamed": "Renamed",
   "chapters.detectedName": "Detected as {{name}}",
   "chapters.manual": "Added by you",

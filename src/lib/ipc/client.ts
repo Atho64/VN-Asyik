@@ -320,6 +320,7 @@ export interface Api {
   renameRoute(routeId: string, name: string): Promise<void>;
   mergeRoutes(sourceId: string, targetId: string): Promise<void>;
   deleteRoute(routeId: string): Promise<void>;
+  deleteChapter(chapterId: string): Promise<void>;
   setChapterRoute(chapterId: string, routeId: string | null): Promise<void>;
   setEndingRoute(endingId: string, routeId: string | null): Promise<void>;
   createEnding(input: EndingInput): Promise<Ending>;
@@ -679,6 +680,7 @@ export const api: Api = {
   mergeRoutes: (sourceId, targetId) =>
     call("merge_routes", voidSchema, { sourceId, targetId }),
   deleteRoute: (routeId) => call("delete_route", voidSchema, { routeId }),
+  deleteChapter: (chapterId) => call("delete_chapter", voidSchema, { chapterId }),
   setChapterRoute: (chapterId, routeId) =>
     call("set_chapter_route", voidSchema, { chapterId, routeId }),
   setEndingRoute: (endingId, routeId) =>

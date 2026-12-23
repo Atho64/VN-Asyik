@@ -306,6 +306,12 @@ export const id: Messages = {
   "chapters.rename": "Ganti nama",
   "chapters.renameSave": "Simpan",
   "chapters.renameClear": "Pakai nama terdeteksi",
+  "chapters.remove": "Hapus",
+  "chapters.removeAria": "Hapus {{name}}",
+  "chapters.removeTitle": "Hapus bab",
+  "chapters.removeConfirm":
+    'Hapus bab "{{name}}"? Waktu main yang sudah tercatat tetap aman di rute dan game.',
+  "chapters.removed": "Bab dihapus",
   "chapters.renamed": "Diganti nama",
   "chapters.detectedName": "Terdeteksi sebagai {{name}}",
   "chapters.manual": "Ditambahkan kamu",

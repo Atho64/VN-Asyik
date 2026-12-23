@@ -276,6 +276,25 @@ pub async fn unlink_route_children(
     Ok(())
 }
 
+/// Unlink play sessions from a chapter when the chapter is deleted, preserving
+/// route attribution and total playtime.
+pub async fn unlink_chapter_sessions(
+    tx: &mut sqlx::Transaction<'_, Sqlite>,
+    chapter_id: EntityId,
+    fallback_route_id: Option<EntityId>,
+) -> Result<(), DbError> {
+    let chapter = chapter_id.to_string();
+    let route = fallback_route_id.map(|id| id.to_string());
+    sqlx::query(
+        "UPDATE play_sessions SET route_id = COALESCE(route_id, ?), chapter_id = NULL WHERE chapter_id = ?",
+    )
+    .bind(route)
+    .bind(&chapter)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 /// Routes for a game, in display order, tombstones included.
 ///
 /// Sync needs the tombstones: a delete has to travel, or the row returns on the next

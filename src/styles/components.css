@@ -1047,15 +1047,35 @@ select optgroup {
   border-color: color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
-.chapter-row > .btn {
+.chapter-row > .btn,
+.chapter-row__actions > .btn {
   min-height: 32px;
   padding: 0 var(--space-2);
   font-size: var(--text-xs);
   color: var(--text-muted);
 }
 
-.chapter-row > .btn:hover:not(:disabled) {
+.chapter-row > .btn:hover:not(:disabled),
+.chapter-row__actions > .btn:hover:not(:disabled) {
   color: var(--text);
+}
+
+.chapter-row__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.chapter-row__delete {
+  width: 32px;
+  padding: 0 !important;
+  color: var(--text-faint) !important;
+}
+
+.chapter-row__delete:hover:not(:disabled) {
+  color: var(--danger) !important;
+  background: color-mix(in srgb, var(--danger) 12%, transparent) !important;
 }
 
 /* An ending listed under its route: the same row shape as a chapter, but the

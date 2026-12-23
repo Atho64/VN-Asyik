@@ -97,6 +97,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         commands::library::rename_route,
         commands::library::merge_routes,
         commands::library::delete_route,
+        commands::library::delete_chapter,
         commands::library::set_chapter_route,
         commands::library::set_ending_route,
         commands::library::create_ending,

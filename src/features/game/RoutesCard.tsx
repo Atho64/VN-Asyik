@@ -13,6 +13,7 @@ import { api, startPolling } from "@/lib/ipc/client";
 import type {
   AutoRouteStatus,
   ChapterCapabilityView,
+  ChapterView,
   ManualTimerView,
   RouteView,
 } from "@/lib/ipc/types";
@@ -67,6 +68,7 @@ export const RoutesCard = memo(function RoutesCard({
   const [routeRenameValue, setRouteRenameValue] = useState("");
   const [mergingRoute, setMergingRoute] = useState<string | null>(null);
   const [deletingRoute, setDeletingRoute] = useState<RouteView | null>(null);
+  const [deletingChapter, setDeletingChapter] = useState<ChapterView | null>(null);
   const [importingSeiya, setImportingSeiya] = useState(false);
 
   const readAutoRoute = useCallback(async (): Promise<AutoRouteStatus | null> => {
@@ -791,15 +793,31 @@ export const RoutesCard = memo(function RoutesCard({
                               </Button>
                             </form>
                           ) : (
-                            <Button
-                              variant="ghost"
-                              onClick={() => {
-                                setRenamingChapter(chapter.id);
-                                setRenameValue(chapter.displayName);
-                              }}
-                            >
-                              {t("chapters.rename")}
-                            </Button>
+                            <div className="chapter-row__actions">
+                              <Button
+                                variant="ghost"
+                                onClick={() => {
+                                  setRenamingChapter(chapter.id);
+                                  setRenameValue(chapter.displayName);
+                                }}
+                              >
+                                {t("chapters.rename")}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                className="chapter-row__delete"
+                                disabled={busy || isTimed}
+                                aria-label={t("chapters.removeAria", {
+                                  name: chapter.displayName,
+                                })}
+                                title={t("chapters.remove")}
+                                onClick={() => {
+                                  setDeletingChapter(chapter);
+                                }}
+                              >
+                                <Icon name="trash" size={14} />
+                              </Button>
+                            </div>
                           )}
                         </li>
                       );
@@ -1077,6 +1095,44 @@ export const RoutesCard = memo(function RoutesCard({
       >
         <p className="body">
           {t("routes.removeConfirm", { name: deletingRoute?.name ?? "" })}
+        </p>
+      </Sheet>
+
+      <Sheet
+        open={deletingChapter !== null}
+        title={t("chapters.removeTitle")}
+        onClose={() => {
+          if (!busy) setDeletingChapter(null);
+        }}
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setDeletingChapter(null)}
+            >
+              {t("chapters.cancel")}
+            </Button>
+            <Button
+              variant="danger"
+              disabled={busy || !deletingChapter?.id}
+              onClick={() => {
+                const targetId = deletingChapter?.id;
+                if (!targetId) return;
+                void run(async () => {
+                  await api.deleteChapter(targetId);
+                  setDeletingChapter(null);
+                  setRenamingChapter((current) => (current === targetId ? null : current));
+                }, t("chapters.removed"));
+              }}
+            >
+              {t("chapters.remove")}
+            </Button>
+          </>
+        }
+      >
+        <p className="body">
+          {t("chapters.removeConfirm", { name: deletingChapter?.displayName ?? "" })}
         </p>
       </Sheet>
     </Card>
