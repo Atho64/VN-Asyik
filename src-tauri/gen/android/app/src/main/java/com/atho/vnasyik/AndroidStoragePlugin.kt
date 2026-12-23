@@ -55,8 +55,17 @@ internal fun decodeDocumentUtf8(bytes: ByteArray): String =
 
 /** Ciphertext lives outside Android Auto Backup; the non-exportable key stays in Keystore. */
 internal class SecureVault(private val directory: File, private val alias: String) {
+    private companion object {
+        // Per-profile Screen Translate keys: screen-translate-<profile id>,
+        // where the id is bounded and path-safe (see secrets.rs).
+        val SCREEN_TRANSLATE_PROFILE = Regex("screen-translate-[A-Za-z0-9_-]{1,64}")
+    }
+
     private fun file(name: String): AtomicFile {
-        require(name in setOf("vndb", "discord", "imgbb", "screen-translate")) { "Unknown credential" }
+        require(
+            name in setOf("vndb", "discord", "imgbb", "screen-translate") ||
+                SCREEN_TRANSLATE_PROFILE.matches(name)
+        ) { "Unknown credential" }
         check(directory.isDirectory || directory.mkdirs()) { "Credential directory unavailable" }
         return AtomicFile(File(directory, "$name.enc"))
     }

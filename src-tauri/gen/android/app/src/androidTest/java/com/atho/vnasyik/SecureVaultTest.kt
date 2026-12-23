@@ -35,6 +35,12 @@ class SecureVaultTest {
                 vault.read("chat")
                 fail("Account-bound GCM authentication must reject swapped ciphertext")
             } catch (_: java.security.GeneralSecurityException) { }
+            // Per-profile Screen Translate keys carry the profile id in the name.
+            val profileName = "screen-translate-$id"
+            vault.write(profileName, secret)
+            assertEquals(secret, vault.read(profileName))
+            vault.remove(profileName)
+            assertNull(vault.read(profileName))
             vault.remove("vndb")
             assertNull(vault.read("vndb"))
         } finally {
