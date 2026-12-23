@@ -37,31 +37,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
           RELEASE_NOTES: |
-            ## What's new in v1.0.4
+            ## What's new in v1.0.5
 
-            - **A much more modern UI.** New obsidian/alabaster and Luminous Graphite
-              themes, a regrouped desktop rail, a Home hero spotlight, cover rating
-              badges, and smooth full-page transitions with sliding tab indicators.
-            - **Smaller downloads.** Optimized release builds, a subset font, and
-              per-ABI Android APKs instead of one universal APK.
-              - On Windows, the ONNX Runtime library for Screen Translate now
-                downloads on first use with the OCR models, so the installer no
-                longer bundles it.
-              - Linux now also ships a `.deb` package.
-            - **Storage cleanup.** Settings > Storage shows what the app data uses,
-              with cache limits and a safe cleanup button.
-            - **AI walkthrough translation.** Translate walkthroughs with your own
-              AI provider, which now has its own settings tab.
-            - **Routes and chapters.** Route cards are tidier, and chapters can be
-              soft-deleted.
-            - Screen Translate fixes: test a provider and list its models without
-              enabling the feature, and a calmer overlay tools bar.
+            - **Fix: saving an AI provider API key on Android.** The Android
+              credential vault rejected per-profile Screen Translate keys, so
+              saving a key failed with "system credential storage is unavailable".
+              Keys now save and load correctly.
 
             ## Downloads
 
             - **Windows:** use the `.exe` or `.msi` installer. These builds are unsigned;
               Windows SmartScreen may display a warning.
-            - **Android:** use `VN.Asyik_1.0.4_arm64-v8a-release.apk` on most phones
+            - **Android:** use `VN.Asyik_1.0.5_arm64-v8a-release.apk` on most phones
               (`armeabi-v7a` for older 32-bit devices), signed with the release key,
               package `com.atho.vnasyik`.
             - **Linux (Beta):** use the `.AppImage` or the `.deb` package.
