@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 
 import { useAppStore } from "@/app/store";
 import { useI18n } from "@/app/useI18n";
+import { focusArt } from "@/components/Backdrop";
 import { Button } from "@/components/Button";
 import { PlayButton } from "@/features/game/PlayButton";
 import { titledNames } from "@/features/game/alternateTitles";
@@ -25,6 +26,7 @@ import { Icon } from "@/components/Icon";
 import { ProgressRing } from "@/components/ProgressRing";
 import { Sheet } from "@/components/Sheet";
 import {
+  applyAccent,
   invalidateCustomArt,
   invalidateLocalArt,
   useArtwork,
@@ -268,9 +270,19 @@ export function GameDetailScreen() {
   // and the placeholder card keeps the artwork policy stable across those states.
   const art = useArtwork(card?.game ?? placeholderGame, {
     preferRemote: true,
-    skipPalette: true,
+    skipPalette: !card,
   });
   const concealed = art.policy !== "visible";
+
+  useEffect(() => {
+    if (!card) return;
+    if (concealed) {
+      focusArt(null);
+      return;
+    }
+    applyAccent(art.palette);
+    focusArt(art.backdropUrl ?? art.imageUrl ?? null);
+  }, [card, concealed, art.palette, art.backdropUrl, art.imageUrl]);
 
   const selectSession = useCallback(
     (sessionId: string) => {
