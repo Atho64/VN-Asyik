@@ -219,6 +219,15 @@ describe("presets", () => {
     const ids = THEME_PRESETS.map((preset) => preset.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
+
+  it("derives --bg-raised and --glass-bg from each preset palette", () => {
+    for (const preset of THEME_PRESETS) {
+      const vars = resolveThemeVars(input({ theme: preset, mode: preset.base }));
+      expect(vars["--bg-raised"]).toBe(preset.tokens.surfaceSolid);
+      expect(vars["--glass-bg"]).toBeTruthy();
+      expect(vars["--glass-bg"]).not.toContain("255 255 255");
+    }
+  });
 });
 
 describe("applyThemeVars", () => {

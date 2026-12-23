@@ -7,7 +7,11 @@ import { Button } from "@/components/Button";
 import { Chip } from "@/components/Chip";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
-import { SlidingTabList } from "@/components/TabMotion";
+import {
+  AnimatedTabPanel,
+  SlidingTabList,
+  useDirectionalKey,
+} from "@/components/TabMotion";
 import { CollectionsSheet } from "@/features/collections/CollectionsSheet";
 import { ReorderCollectionSheet } from "@/features/collections/ReorderCollectionSheet";
 import { useCollections } from "@/features/collections/useCollections";
@@ -32,6 +36,7 @@ export function LibraryScreen() {
   const { query, statuses, ratedOnly, view, sort, collectionId } = useAppStore(
     (state) => state.libraryBrowse,
   );
+  const viewDir = useDirectionalKey(view, ["grid", "list", "shelf"]);
   const updateLibraryBrowse = useAppStore((state) => state.updateLibraryBrowse);
   const [addOpen, setAddOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
@@ -292,12 +297,13 @@ export function LibraryScreen() {
           />
         )
       ) : (
-        <VirtualLibrary
-          key={view}
-          cards={filtered}
-          view={view}
-          resetKey={collectionKey}
-        />
+        <AnimatedTabPanel activeKey={view} direction={viewDir}>
+          <VirtualLibrary
+            cards={filtered}
+            view={view}
+            resetKey={collectionKey}
+          />
+        </AnimatedTabPanel>
       )}
 
       {filtersActive ? (

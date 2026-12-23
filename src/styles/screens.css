@@ -122,7 +122,17 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  padding: var(--space-3);
   margin-bottom: var(--space-4);
+  border-radius: var(--radius-l);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-elevated) 84%, transparent);
+  box-shadow: inset 0 1px 0 var(--border-hairline), var(--shadow-1);
+}
+
+:root[data-reduce-effects="true"] .library__bar {
+  background: var(--bg-elevated);
+  box-shadow: none;
 }
 
 .library__filters {
@@ -249,8 +259,8 @@
 /* Lift is the hover language on desktop; on touch it never fires. */
 .cover:hover .cover__frame,
 .cover:focus-visible .cover__frame {
-  transform: translateY(-3px);
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  transform: translateY(-5px);
+  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
   box-shadow: var(--shadow-card-hover);
 }
 
@@ -260,11 +270,11 @@
   object-fit: cover;
   /* Pre-blurred variant for the same cover, used only while loading. */
   background: var(--surface-1);
-  transition: transform var(--dur) var(--ease);
+  transition: transform 280ms var(--ease-spring);
 }
 
 .cover:hover .cover__art:not(.cover__art--blurred) {
-  transform: scale(1.02);
+  transform: scale(1.035);
 }
 
 @media (hover: none) {
@@ -486,12 +496,24 @@
 .detail__hero {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 210px) minmax(0, 1fr);
   align-items: start;
   gap: var(--space-5);
-  padding: var(--space-5) 0 var(--space-5);
+  padding: var(--space-5);
   margin-bottom: var(--space-5);
-  border-bottom: 1px solid var(--border-hairline);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--accent) 10%, var(--bg-elevated)) 0%,
+    var(--bg-elevated) 58%
+  );
+  box-shadow: inset 0 1px 0 var(--border-hairline), var(--shadow-2);
+}
+
+:root[data-reduce-effects="true"] .detail__hero {
+  background: var(--bg-elevated);
+  box-shadow: none;
 }
 
 .detail__art {

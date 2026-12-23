@@ -32,7 +32,8 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .home__continue {
+  .home__continue,
+  .home__stats {
     grid-column: 1 / -1;
   }
 }
@@ -93,42 +94,45 @@
 }
 
 .home__continue-list .row {
-  grid-template-columns: 52px 1fr auto;
+  grid-template-columns: 60px 1fr auto;
   padding: var(--space-3);
-  border-color: var(--border-hairline);
-  background: color-mix(in srgb, var(--bg-elevated) 55%, var(--surface-1));
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--bg-elevated) 62%, var(--surface-1));
 }
 
 .home__continue-list .row:hover {
-  transform: translateY(-2px);
+  transform: translateY(-3px);
   background: var(--surface-2);
-  border-color: color-mix(in srgb, var(--accent) 36%, var(--border));
-  box-shadow: var(--shadow-1);
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--border));
+  box-shadow: var(--shadow-card-hover);
 }
 
 .home__continue-list .row__thumb {
-  width: 52px;
+  width: 60px;
   border-radius: var(--radius-s);
   box-shadow: var(--shadow-1);
 }
 
 .home__stat {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-4);
   border-radius: var(--radius-m);
   border: 1px solid var(--border);
   background: var(--surface-1);
   box-shadow: inset 0 1px 0 var(--border-hairline);
   transition:
     border-color var(--dur-fast) var(--ease),
-    background var(--dur-fast) var(--ease);
+    background var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
 
 .home__stat:hover {
-  border-color: var(--border-strong);
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--border-strong));
   background: var(--surface-2);
 }
 
@@ -143,10 +147,10 @@
 
 .home__stat-value {
   font-family: var(--font-display);
-  font-size: clamp(20px, 1.25vw + 13px, 26px);
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
+  font-size: clamp(22px, 1.6vw + 14px, 30px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
 }
 
 .home__achievement {

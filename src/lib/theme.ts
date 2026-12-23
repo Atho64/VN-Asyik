@@ -295,7 +295,7 @@ function hexToRgb(hex: string): Rgb {
 }
 
 function defaultBg(base: ThemeBase): string {
-  return base === "dark" ? "#0c0e11" : "#f6f7f9";
+  return DEFAULT_THEME_TOKENS[base].bg;
 }
 
 /** Whichever of near-black or white contrasts more with the accent. */
@@ -329,18 +329,22 @@ export function resolveThemeVars(input: ThemeInput): Record<string, string> {
 
   vars["--bg"] = tokens.bg;
   vars["--bg-elevated"] = tokens.bgElevated;
+  vars["--bg-raised"] = tokens.surfaceSolid;
   vars["--surface-solid"] = tokens.surfaceSolid;
 
   // Alpha ramps follow the base, not the chosen colours: a light theme with a
   // dark background would otherwise paint white scrims over black surfaces.
   const ink = light ? "15 23 42" : "255 255 255";
-  vars["--surface-1"] = `rgb(${ink} / ${light ? 0.035 : 0.04})`;
-  vars["--surface-2"] = `rgb(${ink} / ${light ? 0.06 : 0.07})`;
-  vars["--surface-3"] = `rgb(${ink} / ${light ? 0.1 : 0.11})`;
+  const elevatedTriplet = triplet(tokens.bgElevated);
+  vars["--surface-1"] = `rgb(${ink} / ${light ? 0.035 : 0.045})`;
+  vars["--surface-2"] = `rgb(${ink} / ${light ? 0.065 : 0.075})`;
+  vars["--surface-3"] = `rgb(${ink} / ${light ? 0.105 : 0.12})`;
   vars["--border"] = `rgb(${ink} / ${light ? 0.1 : 0.09})`;
   vars["--border-strong"] = `rgb(${ink} / ${light ? 0.19 : 0.17})`;
   vars["--border-hairline"] = `rgb(${ink} / 0.06)`;
-  vars["--field-bg"] = light ? "rgb(255 255 255 / 0.86)" : "rgb(255 255 255 / 0.07)";
+  vars["--field-bg"] = light
+    ? `rgb(${elevatedTriplet} / 0.9)`
+    : "rgb(255 255 255 / 0.07)";
 
   vars["--text"] = tokens.text;
   vars["--text-muted"] = tokens.textMuted;
@@ -356,9 +360,10 @@ export function resolveThemeVars(input: ThemeInput): Record<string, string> {
     : "0 1px 2px rgb(0 0 0 / 0.55), 0 2px 12px rgb(0 0 0 / 0.35)";
 
   const glass = Math.max(0, Math.min(1, tokens.glass));
-  vars["--glass-bg"] = light
-    ? `rgb(255 255 255 / ${(0.25 + 0.3 * glass).toFixed(2)})`
-    : `rgb(255 255 255 / ${(0.06 * glass).toFixed(3)})`;
+  vars["--glass-bg"] =
+    glass === 0
+      ? tokens.bgElevated
+      : `rgb(${elevatedTriplet} / ${(light ? 0.88 - 0.16 * glass : 0.92 - 0.2 * glass).toFixed(2)})`;
   vars["--glass-blur"] = `${Math.round(BASE_RADIUS * glass)}px`;
   vars["--glass-saturate"] = `${(1 + (BASE_SATURATE - 1) * glass).toFixed(2)}`;
 
