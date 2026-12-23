@@ -213,6 +213,7 @@ export function AppShell() {
   const activeNavEntry =
     navEntries.find((entry) => entry.to === routeKey) ?? navEntries[0];
   const isBigPicture = pathname === "/big-picture";
+  const isLibrary = pathname === "/library";
 
   return (
     <div className={isBigPicture ? "app app--big-picture" : "app"}>
@@ -245,42 +246,56 @@ export function AppShell() {
                 {activeNavEntry ? t(activeNavEntry.labelKey) : t("app.name")}
               </span>
             </div>
-            <button
-              type="button"
-              className="topbar__search"
-              onClick={() => setPaletteOpen(true)}
-              aria-label={t("library.search")}
-            >
-              <Icon name="search" size={15} />
-              <span className="topbar__search-text">{t("library.search")}</span>
-              <kbd className="rail__kbd">Ctrl K</kbd>
-            </button>
             <div className="topbar__actions">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="topbar__bp"
-                onClick={() => void navigate("/big-picture")}
-                title={t("bp.entryHint")}
-                aria-label={t("bp.title")}
+              <button
+                type="button"
+                className={
+                  isLibrary ? "topbar__search topbar__search--compact" : "topbar__search"
+                }
+                onClick={() => setPaletteOpen(true)}
+                aria-keyshortcuts="Control+K Meta+K"
+                aria-label={t("library.search")}
+                title={t("library.search")}
               >
-                <Icon name="screen" size={17} />
-              </Button>
-              <Button
-                variant="primary"
-                className="topbar__add"
-                onClick={() => setAddOpen(true)}
-              >
-                <Icon name="plus" size={15} />
-                <span className="topbar__add-label">{t("add.title")}</span>
-              </Button>
+                <Icon name="search" size={15} />
+                {!isLibrary ? (
+                  <span className="topbar__search-text">{t("library.search")}</span>
+                ) : null}
+                <kbd className="rail__kbd">Ctrl K</kbd>
+              </button>
+              {!isLibrary ? (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="topbar__bp"
+                    onClick={() => void navigate("/big-picture")}
+                    title={t("bp.entryHint")}
+                    aria-label={t("bp.title")}
+                  >
+                    <Icon name="screen" size={17} />
+                  </Button>
+                  <Button
+                    variant="primary"
+                    className="topbar__add"
+                    onClick={() => setAddOpen(true)}
+                  >
+                    <Icon name="plus" size={15} />
+                    <span className="topbar__add-label">{t("add.title")}</span>
+                  </Button>
+                </>
+              ) : null}
             </div>
           </header>
         ) : null}
         <main ref={mainRef} className="app__main" id="main-content">
-          <div key={pathname} className="route-stage" data-dir={routeDir}>
+          {isBigPicture ? (
             <Outlet />
-          </div>
+          ) : (
+            <div key={pathname} className="route-stage" data-dir={routeDir}>
+              <Outlet />
+            </div>
+          )}
         </main>
         <NowPlayingBar />
       </div>

@@ -3,7 +3,6 @@ import { NavLink, useLocation } from "react-router";
 
 import { useAppStore } from "@/app/store";
 import { useI18n } from "@/app/useI18n";
-import { Button } from "@/components/Button";
 import { Icon, type IconName } from "@/components/Icon";
 import { indicatorStyle, useSlidingIndicator } from "@/components/TabMotion";
 import { api } from "@/lib/ipc/client";
@@ -42,7 +41,6 @@ export function DesktopRail({
   const { t } = useI18n();
   const { pathname } = useLocation();
   const compact = useAppStore((state) => state.sidebarCompact);
-  const setPaletteOpen = useAppStore((state) => state.setPaletteOpen);
   const navRef = useRef<HTMLDivElement>(null);
   const pendingSave = useRef<boolean | null>(null);
   const saving = useRef(false);
@@ -162,21 +160,6 @@ export function DesktopRail({
             </div>
           );
         })}
-      </div>
-      <div className="rail__footer">
-        <Button
-          variant="ghost"
-          className={compact ? "rail__search rail__search--compact" : "rail__search"}
-          onClick={() => setPaletteOpen(true)}
-          aria-keyshortcuts="Control+K Meta+K"
-          title={compact ? t("library.search") : undefined}
-        >
-          <Icon name="search" />
-          <span className={compact ? "rail__label visually-hidden" : "rail__label"}>
-            {t("library.search")}
-          </span>
-          {!compact ? <kbd className="rail__kbd">Ctrl K</kbd> : null}
-        </Button>
       </div>
     </nav>
   );

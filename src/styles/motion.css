@@ -42,19 +42,18 @@
 
 .route-stage {
   min-width: 0;
-  will-change: transform, opacity;
 }
 
 .route-stage[data-dir="forward"] {
-  animation: route-enter-forward 320ms var(--ease-spring) both;
+  animation: route-enter-forward 320ms var(--ease-spring) backwards;
 }
 
 .route-stage[data-dir="backward"] {
-  animation: route-enter-backward 320ms var(--ease-spring) both;
+  animation: route-enter-backward 320ms var(--ease-spring) backwards;
 }
 
 .route-stage[data-dir="fade"] {
-  animation: route-enter-fade 300ms var(--ease-spring) both;
+  animation: route-enter-fade 300ms var(--ease-spring) backwards;
 }
 
 /* Main screen staggered content choreography */
@@ -163,15 +162,15 @@
 }
 
 .tab-panel[data-dir="forward"] {
-  animation: tab-enter-forward 280ms var(--ease-spring) both;
+  animation: tab-enter-forward 280ms var(--ease-spring) backwards;
 }
 
 .tab-panel[data-dir="backward"] {
-  animation: tab-enter-backward 280ms var(--ease-spring) both;
+  animation: tab-enter-backward 280ms var(--ease-spring) backwards;
 }
 
 .tab-panel[data-dir="fade"] {
-  animation: tab-enter-fade 260ms var(--ease-spring) both;
+  animation: tab-enter-fade 260ms var(--ease-spring) backwards;
 }
 
 /* Sliding tab indicator inside SlidingTabList */
