@@ -19,6 +19,7 @@ import { Button } from "@/components/Button";
 import { Sheet } from "@/components/Sheet";
 import { api } from "@/lib/ipc/client";
 import { DesktopRail, type NavEntry } from "@/app/DesktopRail";
+import appIcon from "@/assets/vn-asyik.svg";
 import {
   indicatorStyle,
   useDirectionalKey,
@@ -209,8 +210,12 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [navigate, setPaletteOpen]);
 
+  const activeNavEntry =
+    navEntries.find((entry) => entry.to === routeKey) ?? navEntries[0];
+  const isBigPicture = pathname === "/big-picture";
+
   return (
-    <div className={pathname === "/big-picture" ? "app app--big-picture" : "app"}>
+    <div className={isBigPicture ? "app app--big-picture" : "app"}>
       {/* A chosen wallpaper replaces the living artwork wash: a wallpaper is a
        * deliberate choice, and two full-screen images fighting over the same
        * pixels is a blur, not a backdrop. */}
@@ -232,6 +237,46 @@ export function AppShell() {
       <DesktopRail entries={navEntries} settingsActive={settingsActive} />
 
       <div className="app__content">
+        {!isBigPicture ? (
+          <header className="topbar">
+            <div className="topbar__left">
+              <img className="topbar__mark" src={appIcon} alt="" />
+              <span className="topbar__section">
+                {activeNavEntry ? t(activeNavEntry.labelKey) : t("app.name")}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="topbar__search"
+              onClick={() => setPaletteOpen(true)}
+              aria-label={t("library.search")}
+            >
+              <Icon name="search" size={15} />
+              <span className="topbar__search-text">{t("library.search")}</span>
+              <kbd className="rail__kbd">Ctrl K</kbd>
+            </button>
+            <div className="topbar__actions">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="topbar__bp"
+                onClick={() => void navigate("/big-picture")}
+                title={t("bp.entryHint")}
+                aria-label={t("bp.title")}
+              >
+                <Icon name="screen" size={17} />
+              </Button>
+              <Button
+                variant="primary"
+                className="topbar__add"
+                onClick={() => setAddOpen(true)}
+              >
+                <Icon name="plus" size={15} />
+                <span className="topbar__add-label">{t("add.title")}</span>
+              </Button>
+            </div>
+          </header>
+        ) : null}
         <main ref={mainRef} className="app__main" id="main-content">
           <div key={pathname} className="route-stage" data-dir={routeDir}>
             <Outlet />

@@ -61,12 +61,12 @@ export interface ThemeMedia {
 
 export const DEFAULT_THEME_TOKENS: Record<ThemeBase, ThemeTokens> = {
   dark: {
-    bg: "#090b10",
-    bgElevated: "#11151d",
-    surfaceSolid: "#181d28",
-    text: "#f3f5f8",
-    textMuted: "#9aa5b5",
-    textFaint: "#7b8798",
+    bg: "#171b24",
+    bgElevated: "#202533",
+    surfaceSolid: "#282f40",
+    text: "#f6f8fc",
+    textMuted: "#b2bdd0",
+    textFaint: "#8795ad",
     radius: "soft",
     density: "comfortable",
     glass: 1,
