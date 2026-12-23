@@ -48,8 +48,10 @@ encoding_rs.workspace = true
 # On Windows, `load-dynamic` keeps the installer small by downloading the
 # pinned official CPU `onnxruntime.dll` on demand alongside the OCR models
 # instead of statically linking ONNX Runtime + bundling 18 MB DirectML.dll.
+# `api-21` avoids `ort`'s `api-22` default `SessionOptionsSetEpSelectionPolicy(MaxEfficiency)`,
+# which triggers a null dereference inside ONNX Runtime 1.22.0 CPU `CreateSession`.
 [target.'cfg(target_os = "windows")'.dependencies]
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-22"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-21"] }
 
 # On 64-bit Android, SELinux blocks dlopen from writable app data directories,
 # so ONNX Runtime stays statically linked into the per-ABI shared library.
